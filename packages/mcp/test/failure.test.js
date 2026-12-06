@@ -8,9 +8,16 @@ import { test } from "node:test";
 import "./helpers.js"; // before @duskfleet/core: drops an inherited CLAUDE_BIN
 
 import {
+  CLAUDE_FAILURES,
   CLAUDE_NOT_FOUND_FIX,
+  CODEX_FAILURES,
+  COPILOT_FAILURES,
+  CURSOR_FAILURES,
   classifyFailure,
   FAILURE_FIXES,
+  FAILURE_LABELS,
+  failureLabel,
+  harnessFailures,
   parseResetTime,
   REVIEW_REASON_FIXES,
   runFixHint,
@@ -189,4 +196,65 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ status: "completed", reviewReasons: [] })), null);
   assert.equal(runFixHint(run({ status: "cancelled", reviewReasons: [] })), null);
+});
+
+test("the setup codes and the lines naming a CLI follow the run's harness (#550)", () => {
+  const withTexts = (texts, error) =>
+    classifyFailure({ outcome: "failed", error, terminalReason: null, subtype: null, stopReason: null, endedAt }, texts)
+      ?.code ?? null;
+  // The stderr texts of the 2026-11-26 harness parity test.
+  assert.equal(
+    withTexts(
+      CURSOR_FAILURES,
+      "exit code 1: Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY environment variable.",
+    ),
+    "auth_required",
+  );
+  assert.equal(
+    withTexts(CODEX_FAILURES, "The 'haiku' model is not supported when using Codex with a ChatGPT account."),
+    "model_not_found",
+  );
+  assert.equal(withTexts(COPILOT_FAILURES, "exit code 1: No authentication information found"), "auth_required");
+  assert.equal(
+    withTexts(COPILOT_FAILURES, "exit code 1: Cannot use this model: no-such-model. Available models: auto"),
+    "model_not_found",
+  );
+  // Claude's wording is Claude's only; the shared transient pattern stays shared.
+  assert.equal(withTexts(CODEX_FAILURES, "Invalid API key · Please run /login"), null);
+  assert.equal(withTexts(CURSOR_FAILURES, "529 overloaded"), "transient_upstream");
+
+  assert.equal(harnessFailures(undefined), CLAUDE_FAILURES, "older rows are Claude Code's");
+  assert.equal(harnessFailures("no-such-harness"), CLAUDE_FAILURES);
+  assert.equal(harnessFailures("cursor"), CURSOR_FAILURES);
+
+  const run = (harness, extra) => ({
+    harness,
+    status: "failed",
+    errorCode: null,
+    errorDetail: null,
+    error: null,
+    reviewReasons: ["nonzero_exit", "failed"],
+    deniedTools: [],
+    ...extra,
+  });
+  for (const [harness, texts] of [
+    ["codex", CODEX_FAILURES],
+    ["cursor", CURSOR_FAILURES],
+    ["copilot", COPILOT_FAILURES],
+  ]) {
+    for (const hint of [
+      runFixHint(run(harness)),
+      runFixHint(run(harness, { errorCode: "auth_required" })),
+      runFixHint(run(harness, { errorCode: "model_not_found" })),
+      runFixHint(run(harness, { error: `spawn /bin/${harness} ENOENT` })),
+    ]) {
+      assert.doesNotMatch(hint, /Claude/, `${harness}: ${hint}`);
+      assert.ok(hint.includes(texts.cli) || hint.includes("model name"), `${harness}: ${hint}`);
+    }
+    assert.equal(runFixHint(run(harness)), texts.fixes.nonzero_exit);
+    assert.equal(failureLabel("auth_required", texts), texts.authLabel);
+  }
+  assert.equal(runFixHint(run("claude")), REVIEW_REASON_FIXES.nonzero_exit);
+  assert.equal(failureLabel("auth_required"), FAILURE_LABELS.auth_required);
+  assert.equal(failureLabel("refusal", CURSOR_FAILURES), FAILURE_LABELS.refusal);
 });

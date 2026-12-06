@@ -233,6 +233,7 @@ export {
   projectAgentGuidance,
   SHIPPED_HARNESSES,
 } from "./execution/harness.js";
+export * from "./execution/harness-failures.js";
 export {
   CappedLogWriter,
   capEventJson,

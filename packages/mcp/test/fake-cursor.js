@@ -6,7 +6,7 @@
  *
  * - `--version` prints the version the MCP fixtures were captured with.
  * - Without `--trust`: nothing on stdout, `untrusted.stderr`, exit 1 (as the real CLI).
- * - `failed-model`: nothing on stdout, `failed-model.stderr`, exit 1.
+ * - `failed-model` / `auth-required`: nothing on stdout, `<name>.stderr`, exit 1.
  * - `killed` prints its lines, then waits; SIGTERM ends it with exit 143 and nothing more.
  * - Like the real CLI, every run creates `$CURSOR_CONFIG_DIR/chats/fake/<session id>/`; `--resume
  *   <id>` reports that id as the session (the real CLI does, known or not).
@@ -51,8 +51,8 @@ function main() {
     return;
   }
   const name = /fixture:([\w-]+)/.exec(prompt)?.[1] ?? (resumeId ? "resume" : "edit");
-  if (name === "failed-model") {
-    process.stderr.write(readFileSync(path.join(fixtures, "failed-model.stderr"), "utf8"), () => process.exit(1));
+  if (name === "failed-model" || name === "auth-required") {
+    process.stderr.write(readFileSync(path.join(fixtures, `${name}.stderr`), "utf8"), () => process.exit(1));
     return;
   }
   let out = readFileSync(path.join(fixtures, `${name}.jsonl`), "utf8");
