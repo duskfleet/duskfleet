@@ -16,6 +16,7 @@ import {
   builtinHarnesses,
   ClaudeCodeExecutor,
   COPILOT_CAPABILITIES,
+  COPILOT_FAILURES,
   COPILOT_PERSONA_AGENT,
   CopilotExecutor,
   copilotEnv,
@@ -31,6 +32,7 @@ import {
   RunManager,
   RunRepository,
   resolveCopilotBinary,
+  runFixHint,
   spawnPlan,
 } from "@duskfleet/core";
 
@@ -319,8 +321,30 @@ test("a denial is needs review; an unknown model fails; COPILOT_ALLOW_ALL stays 
     const failed = await t.runs.waitForRun(bad.id, 15_000);
     assert.equal(failed.status, "failed");
     assert.match(failed.error, /not available/);
+    assert.equal(failed.errorCode, "model_not_found");
   } finally {
     delete process.env.COPILOT_ALLOW_ALL;
+    t.cleanup();
+  }
+});
+
+test("Copilot's no-login and unknown-model messages are classified, the fix names Copilot (#550)", async () => {
+  const t = setup({ helper: "harness: copilot\npermission_mode: dontAsk" });
+  try {
+    const cases = [
+      ["auth-required", "auth_required"],
+      ["unknown-model", "model_not_found"],
+    ];
+    for (const [fixture, code] of cases) {
+      const bad = await t.runs.startRun({ agentId: "helper", projectPath: t.project, prompt: `fixture:${fixture}` });
+      const failed = await t.runs.waitForRun(bad.id, 15_000);
+      assert.equal(failed.status, "failed", fixture);
+      assert.equal(failed.errorCode, code, fixture);
+      const fix = runFixHint(failed);
+      assert.equal(fix, COPILOT_FAILURES.fixes[code], fixture);
+      assert.doesNotMatch(fix, /Claude/, fixture);
+    }
+  } finally {
     t.cleanup();
   }
 });

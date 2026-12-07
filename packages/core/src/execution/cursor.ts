@@ -36,6 +36,7 @@ import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
 import { CURSOR_CAPABILITIES, CURSOR_HARNESS } from "./harness.js";
+import { CURSOR_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
 import type {
@@ -527,14 +528,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      CURSOR_FAILURES,
+    ),
     rawResult: state.result,
     subagents: state.subagents,
   };

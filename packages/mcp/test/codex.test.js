@@ -16,6 +16,7 @@ import {
   builtinHarnesses,
   ClaudeCodeExecutor,
   CODEX_CAPABILITIES,
+  CODEX_FAILURES,
   CodexExecutor,
   childEnv,
   createCodexState,
@@ -28,6 +29,7 @@ import {
   RunManager,
   RunRepository,
   resolveCodexBinary,
+  runFixHint,
   tomlString,
 } from "@duskfleet/core";
 
@@ -357,6 +359,10 @@ test("an unknown model fails with Codex's message; a dontAsk agent runs read-onl
     const failed = await t.runs.waitForRun(bad.id, 15_000);
     assert.equal(failed.status, "failed");
     assert.match(failed.error, /'no-such-model' model is not supported/);
+    // #550: classified with Codex's wording, and the fix names Codex, not Claude Code.
+    assert.equal(failed.errorCode, "model_not_found");
+    assert.equal(runFixHint(failed), CODEX_FAILURES.fixes.model_not_found);
+    assert.doesNotMatch(runFixHint(failed), /Claude/);
     const argv = t.recorded().argv;
     assert.equal(argv[argv.indexOf("-s") + 1], "read-only");
   } finally {
