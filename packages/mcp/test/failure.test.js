@@ -11,6 +11,7 @@ import {
   CLAUDE_NOT_FOUND_FIX,
   CURSOR_MCP_DENIED_FIX,
   CURSOR_PERMISSION_DENIED_FIX,
+  CURSOR_WRITE_DENIED_FIX,
   classifyFailure,
   FAILURE_FIXES,
   parseResetTime,
@@ -218,17 +219,23 @@ test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied
   );
   assert.equal(
     both,
-    `${CURSOR_PERMISSION_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
+    `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
   );
-  // A cursor run stored before rule-syntax names keeps the raw keys: its MCP denial still gets the MCP fix.
+  // A Write denial comes from the Write(**) deny of dontAsk: an allow rule cannot lift it.
+  const writeOnly = runFixHint(run([{ tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" }]));
+  assert.equal(writeOnly, `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt)`);
+  assert.match(writeOnly, /acceptEdits/);
+  assert.doesNotMatch(writeOnly, /add .*allowed_tools/, "never an allow rule the Write(**) deny overrides");
+  // A cursor run stored before rule-syntax names keeps the raw keys: each still gets its own fix.
   const legacy = runFixHint(
     run([
       { tool: "shellToolCall", summary: "git status" },
+      { tool: "editToolCall", summary: "/work/denied.txt" },
       { tool: "mcpToolCall", summary: "probe-secret" },
     ]),
   );
   assert.equal(
     legacy,
-    `${CURSOR_PERMISSION_DENIED_FIX}; denied: shellToolCall. ${CURSOR_MCP_DENIED_FIX}; denied: mcpToolCall`,
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: shellToolCall. ${CURSOR_WRITE_DENIED_FIX}; denied: editToolCall. ${CURSOR_MCP_DENIED_FIX}; denied: mcpToolCall`,
   );
 });
