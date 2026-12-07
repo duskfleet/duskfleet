@@ -27,6 +27,7 @@ import {
   builtinHarnesses,
   ClaudeCodeExecutor,
   CURSOR_CAPABILITIES,
+  CURSOR_FAILURES,
   CursorExecutor,
   childEnv,
   createCursorState,
@@ -42,6 +43,7 @@ import {
   RunManager,
   RunRepository,
   resolveCursorBinary,
+  runFixHint,
   SHIPPED_HARNESSES,
   writeCursorConfig,
 } from "@duskfleet/core";
@@ -302,6 +304,7 @@ test("a run through RunManager: completed, unpriced, body ahead of the task, per
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");
     assert.equal(run.claudeSessionId, sessionOf("edit"), "Cursor's session id is the session");
+    assert.equal(run.claudeCodeVersion, "2026.11.22-e9042b2", "the stream has no version: the CLI's --version");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, cursorPrompt("fixture:edit", "Be brief.\n"), "body block, then the task, on stdin");
@@ -323,7 +326,26 @@ test("an untrusted-folder or unknown-model start fails with the CLI's stderr", a
     assert.equal(failed.status, "failed");
     assert.match(failed.error, /no result line received \(exit 1/);
     assert.match(failed.error, /Cannot use this model/);
+    assert.equal(failed.errorCode, "model_not_found");
+    assert.equal(runFixHint(failed), CURSOR_FAILURES.fixes.model_not_found);
     assert.deepEqual(t.recorded().config.permissions.deny, ["Mcp(*:*)"], "acceptEdits adds no Write deny");
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a run without a Cursor login is auth_required, and its fix names Cursor, not Claude Code (#550)", async () => {
+  const t = setup({ helper: "harness: cursor\npermission_mode: acceptEdits" });
+  try {
+    const bad = await t.runs.startRun({ agentId: "helper", projectPath: t.project, prompt: "fixture:auth-required" });
+    const failed = await t.runs.waitForRun(bad.id, 15_000);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.errorCode, "auth_required");
+    const fix = runFixHint(failed);
+    assert.equal(fix, CURSOR_FAILURES.fixes.auth_required);
+    assert.match(fix, /cursor-agent login/);
+    assert.match(fix, /CURSOR_API_KEY/);
+    assert.doesNotMatch(fix, /Claude/);
   } finally {
     t.cleanup();
   }

@@ -14,9 +14,9 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   AttentionAckRepository,
+  agentBudget,
   type BudgetStatus,
   budgetForScope,
-  budgetPlan,
   budgetStatuses,
   type CostSeries,
   type CostSplit,
@@ -251,9 +251,11 @@ export function listAgents() {
       systemPromptPreview: systemPrompt.length > 400 ? systemPrompt.slice(0, 397) + "..." : systemPrompt,
       systemPromptLength: systemPrompt.length,
       timeoutMinutes: a.timeoutMinutes ?? cfg.claude.defaultTimeoutMinutes,
-      maxBudgetUsd: a.maxBudgetUsd ?? cfg.claude.defaultMaxBudgetUsd,
-      /** Dollars of the budget held back for the wrap-up pass after a budget exhaustion (0 = disabled). */
-      wrapUpReserveUsd: budgetPlan(a, cfg).reserve,
+      /**
+       * maxBudgetUsd: the per-run cap; wrapUpReserveUsd: dollars of it held back for the wrap-up pass
+       * after a budget exhaustion (0 = disabled). Both null when the harness cannot stop at a budget.
+       */
+      ...agentBudget(a, cfg),
       maxConcurrent: a.maxConcurrent ?? cfg.maxConcurrentPerAgent,
       maxConcurrentIsDefault: (a.maxConcurrent ?? cfg.maxConcurrentPerAgent) === cfg.maxConcurrentPerAgent,
       /** Budget set by the agent file itself (null = the global default applies). */

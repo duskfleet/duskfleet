@@ -16,8 +16,10 @@ import {
   builtinHarnesses,
   ClaudeCodeExecutor,
   CODEX_CAPABILITIES,
+  CODEX_FAILURES,
   CodexExecutor,
   childEnv,
+  cliVersionFrom,
   createCodexState,
   HarnessRegistry,
   harnessRefusal,
@@ -28,6 +30,7 @@ import {
   RunManager,
   RunRepository,
   resolveCodexBinary,
+  runFixHint,
   tomlString,
 } from "@duskfleet/core";
 
@@ -203,6 +206,14 @@ test("executor: a resume keeps the thread id; an unknown thread is sessionNotFou
   }
 });
 
+test("cliVersionFrom: the version token of the first line, else the line; null when empty", () => {
+  assert.equal(cliVersionFrom("codex-cli 0.167.1\n"), "0.167.1");
+  assert.equal(cliVersionFrom("2026.11.22-e9042b2\n"), "2026.11.22-e9042b2");
+  assert.equal(cliVersionFrom("\n  2.1.321 (Claude Code)\nmore\n"), "2.1.321");
+  assert.equal(cliVersionFrom("nightly build\n"), "nightly build");
+  assert.equal(cliVersionFrom(" \n"), null);
+});
+
 test("tomlString: quotes, backslashes and control characters are escaped", () => {
   assert.equal(tomlString("plain"), '"plain"');
   assert.equal(tomlString('a"b\\c'), '"a\\"b\\\\c"');
@@ -339,6 +350,10 @@ test("a run through RunManager: completed, unpriced, persona and prompt delivere
     assert.equal(run.claudeSessionId, "01a1f616-dda1-7da0-adb2-81638c8f87ec", "Codex's thread id is the session");
     assert.equal(run.inputTokens, 33451 - 27392);
     assert.deepEqual(run.reviewReasons, []);
+    assert.equal(run.modelUsed, "gpt-5.1-codex-mini", "the stream names no model: the one asked for");
+    assert.equal(run.claudeCodeVersion, "0.167.1", "the stream has no version: the CLI's --version");
+    const init = t.runs.events(started.id).find((e) => e.type === "init");
+    assert.equal(init?.payload.model, "gpt-5.1-codex-mini", "the init event carries the model asked for");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, "fixture:edit", "the prompt went on stdin");
@@ -358,6 +373,10 @@ test("an unknown model fails with Codex's message; a dontAsk agent runs read-onl
     const failed = await t.runs.waitForRun(bad.id, 15_000);
     assert.equal(failed.status, "failed");
     assert.match(failed.error, /'no-such-model' model is not supported/);
+    // #550: classified with Codex's wording, and the fix names Codex, not Claude Code.
+    assert.equal(failed.errorCode, "model_not_found");
+    assert.equal(runFixHint(failed), CODEX_FAILURES.fixes.model_not_found);
+    assert.doesNotMatch(runFixHint(failed), /Claude/);
     const argv = t.recorded().argv;
     assert.equal(argv[argv.indexOf("-s") + 1], "read-only");
   } finally {

@@ -302,7 +302,14 @@ log: <data>/logs/7f3c9a2e-....jsonl
 
 The fix lines come from one table in core (`FAILURE_FIXES` per error code, `REVIEW_REASON_FIXES`
 per review reason, plus a `claude` binary that was not found), the same one `doctor --probe`
-uses for its advice. A permission denial names the denied tools. The exit code is 0 for
+uses for its advice. A line that names the CLI (not logged in, unknown model, non-zero exit,
+binary not found) names the run's own harness: a Cursor run without a login gets
+`Cursor Agent CLI is not authenticated: run "cursor-agent login" ...`, never a Claude Code hint.
+Each harness's error patterns and fix texts live in one file of core
+(`execution/harness-failures.ts`); a harness's own patterns are tried first, then Claude Code's
+generic ones (not logged in, invalid API key, expired token, unknown model) as a fallback. A
+binary not found is only the executor's own spawn error, never a `spawn ... ENOENT` of a tool the
+CLI ran. A permission denial names the denied tools. The exit code is 0 for
 `completed` or, with `--no-wait`, `running`; 1 otherwise.
 
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /
@@ -517,8 +524,8 @@ run. Null when the failure matches no code, and for runs recorded before it exis
 
 | `errorCode` | `errorFamily` | From |
 |---|---|---|
-| `auth_required` | `setup` | "Not logged in", "Please run /login", invalid API key, expired OAuth token; `errorDetail.loginUrl` when the message gives a URL |
-| `model_not_found` | `setup` | "issue with the selected model", a model that does not exist, `not_found_error` on a model |
+| `auth_required` | `setup` | the run's CLI says it has no login. Claude Code: "Not logged in", "Please run /login", invalid API key, expired OAuth token; Cursor: "Authentication required"; Copilot: "No authentication information found". `errorDetail.loginUrl` when the message gives a URL |
+| `model_not_found` | `setup` | the run's CLI refuses the model. Claude Code: "issue with the selected model", a model that does not exist, `not_found_error` on a model; Codex: "model is not supported"; Cursor and Copilot: "Cannot use this model", Copilot also "Model ... is not available" |
 | `max_turns_exhausted` | `limit` | result subtype or terminal reason `max_turns` (`error_max_turns`) |
 | `provider_quota` | `limit` | usage limit reached / "hit your limit" / "hit your 5-hour limit"; `errorDetail.retryNotBefore` (ISO) from `limit reached\|<epoch>`, "resets at <ISO>" or "resets 3pm (Europe/London)" |
 | `transient_upstream` | `transient` | API errors 429, 503, 529, `overloaded`, `rate_limit_error`: a later retry may work |

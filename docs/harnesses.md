@@ -190,7 +190,9 @@ The capability set, as the shipped adapters declare it:
 A harness without `hardBudgetUsd` gets no `--max-budget-usd`-style cap and no wrap-up reserve,
 and refuses a budget set for one run as well as the agent's own: a gate's `budget_usd`, a resume
 budget (the agent's or the schedule's `resume_budget_usd`), with the field named, before
-any row is written. A harness without `resumeSession` refuses `on_failure: resume_once`, and a
+any row is written. Its agents show no budget either: `maxBudgetUsd` and `wrapUpReserveUsd` are
+null in `list_agents`, the run's `run started` log line prints `budgetUsd: null`, and the
+dashboard's agent page reads "none". A harness without `resumeSession` refuses `on_failure: resume_once`, and a
 continued run of it starts a fresh session with a note. A harness without `reportsCostUsd` never
 stores a cost, whatever its adapter returns: every run of it is `unpriced`.
 
@@ -270,6 +272,10 @@ replayed by `fake-codex.js`. What it does and does not do:
   `resume_budget_usd` stays refused (no dollar budget).
 - `effort` is passed as written; a value the model does not know fails the run with Codex's own
   error.
+- The stream names neither the model nor the CLI version. A run records the model it asked for
+  (`-m`, from the run's or the agent's `model`; none when the agent leaves it to the CLI's default,
+  and none on a resume), in its `init` event and on the row. The version is the CLI's own
+  `codex --version` (`codex-cli 0.167.1` is recorded as `0.167.1`), asked when the run starts.
 
 The Copilot adapter (`core/src/execution/copilot.ts`, parser `copilot-jsonl.ts`) is registered
 only when its binary resolves: `COPILOT_BIN`, then `copilot.binary` in `duskfleet.yaml`, then
@@ -346,7 +352,8 @@ What it does and does not do:
   run starts fresh with a note, as for the other harnesses (a `resume_once` retry of it fails).
 - **Final text and model.** `result.result` joins every assistant message with no separator, so
   the final text is the last `assistant` line. The run's model is the one asked for, else the
-  display name `init` reports (`Auto`).
+  display name `init` reports (`Auto`). The stream carries no CLI version: the run records the
+  CLI's own `cursor-agent --version`, asked when the run starts.
 
 ## What is *not* a harness
 
