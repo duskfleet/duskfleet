@@ -104,8 +104,9 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   `/runs/<id>/diff`; changes already there before the run are left out and counted in the
   footer, a file changed again is marked "also changed before the run", and each worktree the
   run created or moved, or the branch of one it removed, gets its own list with its commit count), event timeline with legend and grouped repeats,
-  previous / next run of the same agent, a "run again" CLI command, the `claude --resume`
-  command and the exact command executed. Home paths print as `~/…`; Copy buttons give the
+  previous / next run of the same agent, a "run again" CLI command, the command that resumes the
+  session in the run's own harness (`claude --resume`, `copilot --resume=`, `codex exec resume`,
+  `cursor-agent --resume` with the agent's `CURSOR_CONFIG_DIR`) and the exact command executed. Home paths print as `~/…`; Copy buttons give the
   full value. Every CLI command the dashboard shows (run again, `budgets set` on Costs,
   `install-service` and `schedules` on Schedules) is written for the install it runs from:
   `duskfleet <command>` for a global install, `npx -y duskfleet@<version> <command>` when
