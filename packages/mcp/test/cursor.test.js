@@ -297,6 +297,21 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   ingestCursorLine(other, readCall("started"));
   ingestCursorLine(other, readCall("completed", { permissionDenied: {} }));
   assert.deepEqual(other.deniedTools, [{ tool: "readToolCall", summary: null }]);
+  // A command over 200 characters: the rule names the whole command (whitespace collapsed), the
+  // timeline summary stays shortened.
+  const long = createCursorState();
+  const command = `echo ${"x".repeat(250)}\n  && ls`;
+  const shellCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "s1",
+      tool_call: { shellToolCall: { args: { command }, result } },
+    });
+  ingestCursorLine(long, shellCall("started"));
+  ingestCursorLine(long, shellCall("completed", { rejected: {} }));
+  assert.equal(long.deniedTools[0].tool, `Shell(echo ${"x".repeat(250)} && ls)`);
+  assert.ok(long.deniedTools[0].summary.endsWith("..."), "the summary is still the shortened one");
   assert.equal(parse("mcp-allowed").state.permissionDenials, 0);
 
   const sub = parse("subagent");

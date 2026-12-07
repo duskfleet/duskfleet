@@ -114,14 +114,26 @@ function summaryOf(name: string, args: Record<string, unknown>): string | null {
  * and the fix hint (`CURSOR_PERMISSION_DENIED_FIX`) promises only the Shell and Write rules.
  */
 export function cursorDeniedName(name: string, args: Record<string, unknown>): string {
-  const summary = summaryOf(name, args);
-  if (name === "shellToolCall") return summary ? `Shell(${summary})` : "Shell";
-  if (name === "editToolCall") return summary ? `Write(${summary})` : "Write";
+  // The rule names the whole command or path (never the 200-character timeline summary, which
+  // would end in "..." and not be a valid rule), whitespace collapsed to one line.
+  const full = (key: string): string | null => {
+    const v = str(args[key])?.replace(/\s+/g, " ").trim();
+    return v ? v : null;
+  };
+  if (name === "shellToolCall") {
+    const command = full("command");
+    return command ? `Shell(${command})` : "Shell";
+  }
+  if (name === "editToolCall") {
+    const path = full("path");
+    return path ? `Write(${path})` : "Write";
+  }
   if (name === "mcpToolCall") {
     const server = str(args["providerIdentifier"]);
     const tool = str(args["toolName"]);
     if (server && tool) return `Mcp(${server}:${tool})`;
-    return summary ? `Mcp(${summary})` : "Mcp";
+    const named = full("name");
+    return named ? `Mcp(${named})` : "Mcp";
   }
   return name;
 }

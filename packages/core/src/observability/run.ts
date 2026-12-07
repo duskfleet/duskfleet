@@ -407,8 +407,10 @@ export function runFixHint(
   if (actionable === "permission_denied" && run.deniedTools.length > 0) {
     const tools = [...new Set(run.deniedTools.map((d) => d.tool))];
     if (run.harness === "cursor") {
-      const mcp = tools.filter((t) => /^Mcp\b/.test(t));
-      const rest = tools.filter((t) => !/^Mcp\b/.test(t));
+      // `mcpToolCall`: the raw key that cursor runs stored before rule-syntax names (#551).
+      const isMcp = (t: string) => /^(Mcp\b|mcpToolCall$)/.test(t);
+      const mcp = tools.filter(isMcp);
+      const rest = tools.filter((t) => !isMcp(t));
       const parts: string[] = [];
       if (rest.length > 0) parts.push(`${CURSOR_PERMISSION_DENIED_FIX}; denied: ${rest.join(", ")}`);
       if (mcp.length > 0) parts.push(`${CURSOR_MCP_DENIED_FIX}; denied: ${mcp.join(", ")}`);

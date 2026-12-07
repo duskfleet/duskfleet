@@ -220,4 +220,15 @@ test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied
     both,
     `${CURSOR_PERMISSION_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
   );
+  // A cursor run stored before rule-syntax names keeps the raw keys: its MCP denial still gets the MCP fix.
+  const legacy = runFixHint(
+    run([
+      { tool: "shellToolCall", summary: "git status" },
+      { tool: "mcpToolCall", summary: "probe-secret" },
+    ]),
+  );
+  assert.equal(
+    legacy,
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: shellToolCall. ${CURSOR_MCP_DENIED_FIX}; denied: mcpToolCall`,
+  );
 });
