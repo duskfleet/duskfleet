@@ -45,6 +45,7 @@ import {
 } from "./copilot-jsonl.js";
 import { copilotRuleRefusal } from "./copilot-rules.js";
 import { COPILOT_CAPABILITIES, COPILOT_HARNESS, linkBodyRefusal } from "./harness.js";
+import { COPILOT_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
 import type {
@@ -490,14 +491,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      COPILOT_FAILURES,
+    ),
     rawResult: state.result || input.usageFile ? { result: state.result?.raw ?? null, usage: input.usageFile } : null,
     subagents: [],
   };
