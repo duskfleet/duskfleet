@@ -392,6 +392,9 @@ function linkRemedy(name: string, caps: HarnessCapabilities, harnesses: HarnessL
   return `${parts.join("; ")}.`;
 }
 
+/** How errors name a link's field: `project_agent`, with its older name `claude_agent` (#466). */
+export const LINK_FIELD = "project_agent (claude_agent)";
+
 /**
  * Why a link (`claude_agent`) cannot run on harness `name`, with the remedy; null when it can, or
  * when the harness is unknown (`harnessRefusal` names that). The one message for create, update,
@@ -400,7 +403,8 @@ function linkRemedy(name: string, caps: HarnessCapabilities, harnesses: HarnessL
 export function linkRefusal(name: string, harnesses: HarnessLookup): string | null {
   const caps = harnesses(name);
   if (!caps || caps.projectAgents) return null;
-  return `claude_agent is not supported by harness ${name}: ${linkRemedy(name, caps, harnesses)}`;
+  // Both names of the link field (#466): a caller may have passed either (#557).
+  return `${LINK_FIELD} is not supported by harness ${name}: ${linkRemedy(name, caps, harnesses)}`;
 }
 
 /**

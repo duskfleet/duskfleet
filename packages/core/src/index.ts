@@ -155,6 +155,7 @@ export {
   type ClaudeCodeExecutorOptions,
   resolveClaudeBinary,
 } from "./execution/claude-code.js";
+export { cliVersionFrom } from "./execution/cli-version.js";
 export {
   CODEX_NETWORK_NOTE,
   CODEX_SANDBOX_BY_MODE,
@@ -235,6 +236,7 @@ export {
   SHIPPED_HARNESSES,
   startedSessionId,
 } from "./execution/harness.js";
+export * from "./execution/harness-failures.js";
 export {
   CappedLogWriter,
   capEventJson,
@@ -327,6 +329,7 @@ export { BusyError } from "./orchestration/busy.js";
 export { DailyCapError, utcDayStart } from "./orchestration/daily-cap.js";
 export { ProjectValidationError, validateProjectPath } from "./orchestration/project-validation.js";
 export {
+  agentBudget,
   budgetPlan,
   type ContinueRunInput,
   continueMismatch,

@@ -71,6 +71,7 @@ import {
   subagentView,
   summarizeRun,
 } from "@duskfleet/core";
+import { shippedHarnessLabels } from "./agent-clis.js";
 import { type App, bootstrap } from "./bootstrap.js";
 import { commandHelp, isCommand, unknownCommandText, wantsHelp } from "./cli-help.js";
 import { assertPortFree, ensureWeb, findWeb, parsePort, startDashboard } from "./dashboard.js";
@@ -99,7 +100,7 @@ import {
 } from "./mcp-register.js";
 import { PROBE_COST_NOTE, type ProbeReport, probeNotRun, runProbe } from "./probe.js";
 import {
-  AGENT_CREATE,
+  agentCreateCommand,
   agentKind,
   type DoctorReport,
   linkModelOverrides,
@@ -172,19 +173,22 @@ const INIT_HINT = "First time here? Run: npx duskfleet init";
 
 /** Usage on stderr with exit 2 (a wrong invocation), or on stdout with exit 0 when asked for (`--help`). */
 function usage(asked = false): never {
+  // Built from the registries (#557): a new harness or MCP host needs no edit here.
+  const harnesses = SHIPPED_HARNESSES.join("|");
+  const targets = MCP_TARGETS.join("|");
   (asked ? process.stdout : process.stderr).write(
     [
       "Duskfleet - A fleet of agents for your own machine.",
       "",
       "Usage:",
-      "  duskfleet init [--yes] [--mcp claude-code|claude-desktop|copilot|codex] [--harness claude|copilot|codex|cursor]",
+      `  duskfleet init [--yes] [--mcp ${targets}] [--harness ${harnesses}]`,
       "  duskfleet agents",
-      "  duskfleet agents create <id> [--harness claude|copilot|codex|cursor] [--model <m>] [--effort <level>] [--budget <usd>] [--permission-mode <mode>]",
+      `  duskfleet agents create <id> [--harness ${harnesses}] [--model <m>] [--effort <level>] [--budget <usd>] [--permission-mode <mode>]`,
       "                          [--allowed-tools <a,b>] [--disallowed-tools <a,b>] [--timeout <minutes>]",
       '                          [--description <text>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
       "  duskfleet projects",
       '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"',
-      "  duskfleet run --first [--project <absolute path>] [--harness claude|copilot|codex|cursor]",
+      `  duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
       "  duskfleet runs [--status <status>] [--limit <n>] [--agent <id>]",
       "  duskfleet run-info <run_id> [--events]",
       "  duskfleet repair-subagents",
@@ -198,13 +202,13 @@ function usage(asked = false): never {
       "  duskfleet serve",
       "  duskfleet install-service [--print] [--no-keep-awake]",
       "  duskfleet uninstall-service",
-      "  duskfleet mcp register --target claude-code|claude-desktop|copilot|codex [--dry-run] [--yes]",
+      `  duskfleet mcp register --target ${targets} [--dry-run] [--yes]`,
       "  duskfleet mcp status",
       "  duskfleet doctor [--probe]",
       "  duskfleet --help",
       "  duskfleet --version",
       "",
-      "Agents run on Claude Code, GitHub Copilot CLI or Codex CLI: any one of the three is enough.",
+      `Agents run on ${shippedHarnessLabels()}: any one of them is enough.`,
       "",
       "Any command takes --verbose: info logs on stderr (default: warnings and errors only,",
       "except serve). DUSKFLEET_LOG_LEVEL=debug|info|warn|error overrides both.",
@@ -813,13 +817,17 @@ async function main(): Promise<void> {
         };
       });
       // Human: the empty state is on stdout. --json: the hint on stderr, stdout stays `[]`.
+      // The hint names a harness this process registered (#557): no Claude model without Claude Code.
+      const registered = app.harnesses.names();
       if (agents.length === 0 && jsonOutput) {
-        process.stderr.write(`no agents yet: Duskfleet ships none. Create your first one with\n  ${AGENT_CREATE}\n`);
+        process.stderr.write(
+          `no agents yet: Duskfleet ships none. Create your first one with\n  ${agentCreateCommand(registered)}\n`,
+        );
       }
       // Agent files that do not load: after the table; --json keeps stdout the array, so on stderr.
       const skipped = app.config.skippedAgents ?? [];
       if (jsonOutput) for (const s of skipped) process.stderr.write(`${skippedAgentLine(s)}\n`);
-      print(agents, (value, opts) => renderAgents(value, opts, skipped));
+      print(agents, (value, opts) => renderAgents(value, opts, skipped, registered));
       return done();
     }
     case "projects": {
