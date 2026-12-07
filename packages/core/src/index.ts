@@ -328,6 +328,7 @@ export { BusyError } from "./orchestration/busy.js";
 export { DailyCapError, utcDayStart } from "./orchestration/daily-cap.js";
 export { ProjectValidationError, validateProjectPath } from "./orchestration/project-validation.js";
 export {
+  agentBudget,
   budgetPlan,
   type ContinueRunInput,
   continueMismatch,
