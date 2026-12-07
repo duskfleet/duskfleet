@@ -572,6 +572,9 @@ export function summarizeRun(run: Run) {
     costLabel: runCostLabel(run.billingType),
     /** reported | estimated | unpriced once the run ended; null while it runs. */
     costStatus: run.costStatus ?? null,
+    /** The run's token totals; what `duskfleet runs` shows for an unpriced run. Null when not recorded. */
+    inputTokens: run.inputTokens,
+    outputTokens: run.outputTokens,
     numTurns: run.numTurns,
     toolCalls: run.toolCalls,
     deniedTools: run.deniedTools,

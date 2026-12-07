@@ -287,7 +287,7 @@ A run with no agent, when none exists, fails with
 
 On stderr, the run id and its log as it starts. On stdout, once it ends, one header line
 (`run <id> <glyph status> · <duration> · <cost>`, an estimated cost marked `~`, an unpriced one
-`?`); when the run did not end clean (failed, timed out, cancelled, or completed but
+its tokens in + out, `4.0k tk`, or `?` when none were recorded); when the run did not end clean (failed, timed out, cancelled, or completed but
 [needs review](dashboard.md#needs-review)), three lines follow: the cause in one line, the fix when
 there is one, and where to look next; then the log path. A run against a Claude that is not
 logged in:
@@ -506,7 +506,10 @@ usage` when both kinds are listed. `runs --json` prints the same total as one li
 your Claude subscription`. The human table ends with `total $x · ~ estimated · ? unpriced, not
 in the total (n)`: in its COST column `$0.08` is reported, `~$0.21` estimated (an API value, not
 billed), `<$0.01` (or `~<$0.01`) a run that cost something but less than a cent, and `?` unpriced
-(ended without a cost). The total sums the real values and follows the same rule: `total <$0.01`
+(ended without a cost). An unpriced run that recorded tokens (Codex, Cursor, Copilot) shows them
+instead, in + out, as `4.0k tk`, and the footer then reads `tk unpriced, not in the total (n), tk =
+tokens in + out`; `run-info` prints the full counts on a `tokens` line under Usage (`3,631 in · 325
+out`, cache read and cache write when non-zero) for every run that recorded them. The total sums the real values and follows the same rule: `total <$0.01`
 when the listed runs cost something but less than a cent together, `total $0.00` only when they
 cost nothing (estimates are marked by `· ~ estimated`, not on the number). The same notation is
 used for one run's cost in `run`, in the LAST RUN column of `schedules`, in the `doctor` probe,
