@@ -108,6 +108,11 @@ function dirName(agentId: string | undefined): string {
   return id && id !== "." && id !== ".." ? id : "_unnamed";
 }
 
+/** The configuration directory of one agent under `configRoot` (`<dataDir>/cursor`). */
+export function cursorConfigDir(configRoot: string, agentId: string | undefined): string {
+  return path.join(configRoot, dirName(agentId));
+}
+
 /**
  * Writes the run's permissions into `<dir>/cli-config.json`, keeping what the CLI itself wrote
  * there (its defaults, the login's `authInfo`). `approvalMode: "allowlist"` always.
@@ -210,7 +215,7 @@ export class CursorExecutor implements Executor {
 
   /** The configuration directory of one agent. */
   configDir(agentId: string | undefined): string {
-    return path.join(this.options.configRoot, dirName(agentId));
+    return cursorConfigDir(this.options.configRoot, agentId);
   }
 
   version(): Promise<string> {
