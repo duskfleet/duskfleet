@@ -4,6 +4,7 @@
  * ended by signalling its process group; the run keeps the result's verdict and records a note.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -100,6 +101,53 @@ test("a descendant holding stdout after the child exits is killed with the group
     await app.cleanup();
   }
 });
+
+/**
+ * #542: a descendant that left the process group (setsid, a detached daemon) and keeps stdout
+ * open is out of reach of the group's signals. Once the group had its SIGKILL and the child
+ * exited, the executor stops reading the pipes: the run ends at its timeout (or cancel) plus the
+ * kill grace, not when the descendant exits (30 s in the fake).
+ */
+for (const how of ["timed_out", "cancelled"]) {
+  test(`a detached descendant holding stdout cannot keep a ${how} run alive`, { skip }, async () => {
+    const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "duskfleet-escape-")));
+    let escapedPid = null;
+    try {
+      const executor = new ClaudeCodeExecutor({
+        binary: fakeBinary,
+        strictMcpConfig: true,
+        allowBypassPermissions: false,
+        killGraceMs: 300,
+      });
+      const t0 = Date.now();
+      let cancelled = false;
+      let handle = null;
+      handle = executor.execute(
+        {
+          cwd,
+          prompt: "hang-escape",
+          sessionId: randomUUID(),
+          permissionMode: "acceptEdits",
+          ...(how === "timed_out" ? { timeoutMs: 600 } : {}),
+        },
+        (ev) => {
+          if (how !== "cancelled" || cancelled || ev.type !== "init" || !handle) return;
+          cancelled = true;
+          setTimeout(() => handle.cancel(), 300); // after the fake has started its daemon
+        },
+      );
+      const result = await handle.done;
+      const elapsed = Date.now() - t0;
+      escapedPid = Number(readFileSync(path.join(cwd, "escaped.pid"), "utf8"));
+      assert.equal(result.outcome, how);
+      assert.ok(elapsed < 5_000, `settled after ${elapsed} ms, not when the descendant exits`);
+      assert.equal(alive(escapedPid), true, "the descendant is outside the group: still alive");
+    } finally {
+      if (escapedPid && alive(escapedPid)) process.kill(escapedPid, "SIGKILL");
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+}
 
 test("a child that exits after its result gets no grace kill", { skip }, async () => {
   const app = makeApp();
