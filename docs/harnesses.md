@@ -322,8 +322,10 @@ What it does and does not do:
   it: a session resumed from another directory starts empty, with no error.
 - **Deny by default.** Without a rule, a shell command is rejected without a prompt
   (`result.rejected`), a write under `dontAsk` is `writePermissionDenied`, an MCP call is
-  `permissionDenied`. Each one is a denial of the run (needs review), with the tool and the
-  command, path or MCP tool named. `--force` / `--yolo` are never passed.
+  `permissionDenied`. Each one is a denial of the run (needs review), named in Cursor's own rule
+  syntax (`Shell(git status --short .)`, `Write(<path>)`, `Mcp(<server>:<tool>)`), never the
+  CLI's internal tool-call key; the fix line says that MCP calls cannot be allowed (see below).
+  `--force` / `--yolo` are never passed.
 - **No MCP.** `Mcp(*:*)` is denied in every run and `--approve-mcps` is never passed (it writes a
   lasting approval into the user's home). `inherit_mcp` is refused.
 - **The body is user-turn text.** The CLI has no system prompt option, and neither an `AGENTS.md`

@@ -379,12 +379,22 @@ export const REVIEW_REASON_FIXES: Record<ReviewReason, string> = {
 };
 
 /**
+ * The permission-denied fix of a run on harness cursor (issue #551): its denied tools are named in
+ * Cursor's rule syntax (`cursorDeniedName`), so the fix points at those rules, and an MCP denial
+ * cannot be allowed at all (every Cursor run denies `Mcp(*:*)`, `cursor-rules.ts`).
+ */
+export const CURSOR_PERMISSION_DENIED_FIX =
+  "unattended runs get no permission prompts: add matching Cursor rules (Shell(<command>), Read(<glob>), Write(<glob>), WebFetch(<domain>)) to the agent's allowed_tools";
+export const CURSOR_MCP_DENIED_FIX =
+  "MCP tools are always denied in runs on harness cursor (Mcp(*:*)): drop the MCP call from the task or run the agent on another harness";
+
+/**
  * The one fix line for a run that ended badly, or null when there is nothing to fix: the failure
  * code's fix first (most specific), then a binary that was not found, then the first review
  * reason's. A permission denial names the denied tools.
  */
 export function runFixHint(
-  run: Pick<Run, "status" | "errorCode" | "errorDetail" | "error" | "reviewReasons" | "deniedTools">,
+  run: Pick<Run, "status" | "errorCode" | "errorDetail" | "error" | "reviewReasons" | "deniedTools" | "harness">,
 ): string | null {
   if (run.errorCode) return failureFix(run.errorCode, run.errorDetail);
   if (run.status === "failed" && isClaudeNotFound(run.error)) return CLAUDE_NOT_FOUND_FIX;
@@ -393,8 +403,16 @@ export function runFixHint(
   // nonzero_exit / failed alone say little; a denial or a budget stop listed after them is the actionable one.
   const actionable = run.reviewReasons.find((r) => r !== "nonzero_exit" && r !== "failed") ?? reason;
   if (actionable === "permission_denied" && run.deniedTools.length > 0) {
-    const names = [...new Set(run.deniedTools.map((d) => d.tool))].join(", ");
-    return `${REVIEW_REASON_FIXES.permission_denied}; denied: ${names}`;
+    const tools = [...new Set(run.deniedTools.map((d) => d.tool))];
+    if (run.harness === "cursor") {
+      const mcp = tools.filter((t) => /^Mcp\b/.test(t));
+      const rest = tools.filter((t) => !/^Mcp\b/.test(t));
+      const parts: string[] = [];
+      if (rest.length > 0) parts.push(`${CURSOR_PERMISSION_DENIED_FIX}; denied: ${rest.join(", ")}`);
+      if (mcp.length > 0) parts.push(`${CURSOR_MCP_DENIED_FIX}; denied: ${mcp.join(", ")}`);
+      return parts.join(". ");
+    }
+    return `${REVIEW_REASON_FIXES.permission_denied}; denied: ${tools.join(", ")}`;
   }
   return REVIEW_REASON_FIXES[actionable];
 }

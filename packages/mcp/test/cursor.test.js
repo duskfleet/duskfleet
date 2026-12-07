@@ -259,7 +259,11 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   const denied = parse("shell-denied");
   assert.equal(denied.state.toolCalls, 3);
   assert.equal(denied.state.permissionDenials, 3);
-  assert.deepEqual(denied.state.deniedTools[0], { tool: "shellToolCall", summary: "git status --short ." });
+  assert.deepEqual(
+    denied.state.deniedTools[0],
+    { tool: "Shell(git status --short .)", summary: "git status --short ." },
+    "Cursor's rule syntax, never the internal shellToolCall key (#551)",
+  );
   assert.ok(denied.events.filter((e) => e.type === "bash_result").every((e) => e.isError));
 
   const allowed = parse("shell-allowed");
@@ -267,13 +271,18 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   assert.equal(bash.isError, false);
   assert.match(bash.output, /hello\.txt/);
 
-  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "editToolCall"));
+  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "Write(/work/denied.txt)"));
   const mcp = parse("mcp-denied").state;
   assert.ok(
-    mcp.deniedTools.some((d) => d.tool === "mcpToolCall"),
+    mcp.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"),
     "a blocked MCP call is a denial",
   );
-  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "mcpToolCall"));
+  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"));
+  for (const name of ["shell-denied", "write-denied", "mcp-denied", "mcp-no-rule"])
+    assert.ok(
+      parse(name).state.deniedTools.every((d) => !/ToolCall$/.test(d.tool)),
+      `${name}: no internal tool-call key`,
+    );
   assert.equal(parse("mcp-allowed").state.permissionDenials, 0);
 
   const sub = parse("subagent");

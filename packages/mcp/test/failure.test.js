@@ -9,6 +9,8 @@ import "./helpers.js"; // before @duskfleet/core: drops an inherited CLAUDE_BIN
 
 import {
   CLAUDE_NOT_FOUND_FIX,
+  CURSOR_MCP_DENIED_FIX,
+  CURSOR_PERMISSION_DENIED_FIX,
   classifyFailure,
   FAILURE_FIXES,
   parseResetTime,
@@ -189,4 +191,33 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ status: "completed", reviewReasons: [] })), null);
   assert.equal(runFixHint(run({ status: "cancelled", reviewReasons: [] })), null);
+});
+
+test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied (#551)", () => {
+  const run = (deniedTools) => ({
+    status: "completed",
+    errorCode: null,
+    errorDetail: null,
+    error: null,
+    reviewReasons: ["permission_denied"],
+    deniedTools,
+    harness: "cursor",
+  });
+  assert.equal(
+    runFixHint(run([{ tool: "Shell(git status --short .)", summary: "git status --short ." }])),
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: Shell(git status --short .)`,
+  );
+  const mcpOnly = runFixHint(run([{ tool: "Mcp(probe:secret)", summary: "probe-secret" }]));
+  assert.equal(mcpOnly, `${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`);
+  assert.doesNotMatch(mcpOnly, /add .*allowed_tools/, "never a rule the harness refuses");
+  const both = runFixHint(
+    run([
+      { tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" },
+      { tool: "Mcp(probe:secret)", summary: null },
+    ]),
+  );
+  assert.equal(
+    both,
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
+  );
 });

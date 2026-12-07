@@ -105,6 +105,25 @@ function summaryOf(name: string, args: Record<string, unknown>): string | null {
   return s === null ? null : s.length > 200 ? `${s.slice(0, 197)}...` : s;
 }
 
+/**
+ * A denied call named in Cursor's own rule syntax (issue #551), the form a user writes in
+ * `allowed_tools`: `Shell(<command>)`, `Write(<path>)`, and `Mcp(<server>:<tool>)` for MCP (never
+ * allowed on harness cursor, `runFixHint` says so). Never the internal key such as `shellToolCall`,
+ * except for a kind with no rule (kept as is, so nothing is guessed).
+ */
+export function cursorDeniedName(name: string, args: Record<string, unknown>): string {
+  const summary = summaryOf(name, args);
+  if (name === "shellToolCall") return summary ? `Shell(${summary})` : "Shell";
+  if (name === "editToolCall") return summary ? `Write(${summary})` : "Write";
+  if (name === "mcpToolCall") {
+    const server = str(args["providerIdentifier"]);
+    const tool = str(args["toolName"]);
+    if (server && tool) return `Mcp(${server}:${tool})`;
+    return summary ? `Mcp(${summary})` : "Mcp";
+  }
+  return name;
+}
+
 function inputOf(name: string, args: Record<string, unknown>): unknown {
   if (name === "shellToolCall") return { command: str(args["command"]) ?? "" };
   if (name === "editToolCall") return { path: str(args["path"]) };
@@ -208,7 +227,7 @@ export function ingestCursorLine(state: CursorStreamState, line: string): Execut
       const denial = DENIAL_KINDS.find((k) => obj(result[k]) !== null);
       if (denial) {
         state.permissionDenials += 1;
-        state.deniedTools.push({ tool: tool.name, summary: summaryOf(tool.name, args) });
+        state.deniedTools.push({ tool: cursorDeniedName(tool.name, args), summary: summaryOf(tool.name, args) });
       }
       if (tool.name === "shellToolCall" && callId) {
         const success = obj(result["success"]);
