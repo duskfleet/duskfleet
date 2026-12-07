@@ -232,6 +232,7 @@ export {
   projectAgentFolderOf,
   projectAgentGuidance,
   SHIPPED_HARNESSES,
+  startedSessionId,
 } from "./execution/harness.js";
 export {
   CappedLogWriter,
