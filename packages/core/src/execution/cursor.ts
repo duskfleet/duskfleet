@@ -36,7 +36,7 @@ import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
 import { probeCliVersion } from "./cli-version.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
-import { CURSOR_CAPABILITIES, CURSOR_HARNESS } from "./harness.js";
+import { CURSOR_CAPABILITIES, CURSOR_HARNESS, LINK_FIELD } from "./harness.js";
 import { CURSOR_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
@@ -208,7 +208,7 @@ export class CursorExecutor implements Executor {
   /** The capability check refuses these fields first; a request built elsewhere must not slip through. */
   prepare(request: ExecutionRequest): PrepareResult {
     if (request.inheritMcp) throw new Error("inherit_mcp is not supported by harness cursor");
-    if (request.claudeAgent) throw new Error("claude_agent is not supported by harness cursor");
+    if (request.claudeAgent) throw new Error(`${LINK_FIELD} is not supported by harness cursor`);
     if (request.sandbox) throw new Error("sandbox is not supported by harness cursor");
     if (request.effort) throw new Error("effort is not supported by harness cursor");
     if (request.network) throw new Error("codex_network is not supported by harness cursor");

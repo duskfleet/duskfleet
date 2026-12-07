@@ -103,7 +103,7 @@ test("harnessRefusal names the field; claude accepts every field it accepted bef
     [{ wrap_up_reserve_usd: 0 }, /^wrap_up_reserve_usd is not supported/],
     [{ max_daily_cost_usd: 1 }, /^max_daily_cost_usd is not supported/],
     [{ inherit_mcp: true }, /^inherit_mcp is not supported/],
-    [{ claude_agent: "x" }, /^claude_agent is not supported/],
+    [{ claude_agent: "x" }, /^project_agent \(claude_agent\) is not supported/],
     [{ add_dirs: ["/tmp"] }, /^add_dirs is not supported/],
     [{ skills: ["s"] }, /^skills is not supported/],
     [{ effort: "low" }, /^effort is not supported/],

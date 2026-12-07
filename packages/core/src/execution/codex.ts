@@ -35,7 +35,7 @@ import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
 import { probeCliVersion } from "./cli-version.js";
 import { type CodexStreamState, createCodexState, ingestCodexLine, isCodexSessionNotFound } from "./codex-jsonl.js";
-import { CODEX_CAPABILITIES, CODEX_HARNESS } from "./harness.js";
+import { CODEX_CAPABILITIES, CODEX_HARNESS, LINK_FIELD } from "./harness.js";
 import { CODEX_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
@@ -98,7 +98,7 @@ export class CodexExecutor implements Executor {
     if (request.disallowedTools?.length) throw new Error("disallowed_tools is not supported by harness codex");
     if (request.addDirs?.length) throw new Error("add_dirs is not supported by harness codex");
     if (request.inheritMcp) throw new Error("inherit_mcp is not supported by harness codex");
-    if (request.claudeAgent) throw new Error("claude_agent is not supported by harness codex");
+    if (request.claudeAgent) throw new Error(`${LINK_FIELD} is not supported by harness codex`);
     if (request.sandbox) throw new Error("sandbox is not supported by harness codex");
     if (!request.network) return { notes: [] };
     if (CODEX_SANDBOX_BY_MODE[request.permissionMode as keyof typeof CODEX_SANDBOX_BY_MODE] !== "workspace-write")
