@@ -36,6 +36,7 @@ import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
 import { CURSOR_CAPABILITIES, CURSOR_HARNESS } from "./harness.js";
+import { CURSOR_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
 import type {
@@ -106,6 +107,11 @@ export function cursorPermissions(req: Pick<ExecutionRequest, "allowedTools" | "
 function dirName(agentId: string | undefined): string {
   const id = (agentId ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
   return id && id !== "." && id !== ".." ? id : "_unnamed";
+}
+
+/** The configuration directory of one agent under `configRoot` (`<dataDir>/cursor`). */
+export function cursorConfigDir(configRoot: string, agentId: string | undefined): string {
+  return path.join(configRoot, dirName(agentId));
 }
 
 /**
@@ -210,7 +216,7 @@ export class CursorExecutor implements Executor {
 
   /** The configuration directory of one agent. */
   configDir(agentId: string | undefined): string {
-    return path.join(this.options.configRoot, dirName(agentId));
+    return cursorConfigDir(this.options.configRoot, agentId);
   }
 
   version(): Promise<string> {
@@ -522,14 +528,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      CURSOR_FAILURES,
+    ),
     rawResult: state.result,
     subagents: state.subagents,
   };

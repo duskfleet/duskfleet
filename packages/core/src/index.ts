@@ -194,6 +194,7 @@ export {
   CURSOR_WRITE_DENY,
   CursorExecutor,
   type CursorExecutorOptions,
+  cursorConfigDir,
   cursorPermissions,
   cursorPrompt,
   cursorSessionExists,
@@ -233,6 +234,7 @@ export {
   projectAgentGuidance,
   SHIPPED_HARNESSES,
 } from "./execution/harness.js";
+export * from "./execution/harness-failures.js";
 export {
   CappedLogWriter,
   capEventJson,
@@ -246,6 +248,7 @@ export {
 } from "./execution/log-caps.js";
 export { mergeSubagent, needsRepair, sameSubagent, subagentsFromLog } from "./execution/log-replay.js";
 export { allowListedMcpPrefixes, mcpToolPrefix, missingMcpServers } from "./execution/mcp.js";
+export { type ResumeCommandContext, resumeCommand, shellArg } from "./execution/resume-command.js";
 export {
   SANDBOX_DOMAIN_PATTERN,
   SANDBOX_VIOLATION_KIND,
@@ -324,6 +327,7 @@ export { BusyError } from "./orchestration/busy.js";
 export { DailyCapError, utcDayStart } from "./orchestration/daily-cap.js";
 export { ProjectValidationError, validateProjectPath } from "./orchestration/project-validation.js";
 export {
+  agentBudget,
   budgetPlan,
   type ContinueRunInput,
   continueMismatch,
