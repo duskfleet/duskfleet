@@ -161,7 +161,9 @@ export class CopilotExecutor implements Executor {
         },
         (err, stdout) => {
           if (err) reject(err);
-          else resolve(stdout.trim());
+          // Copilot prints a second line ("Run 'copilot update' ...", seen on 1.0.116, #548):
+          // keep the first one, or the doctor/init lines wrap.
+          else resolve(stdout.trim().split(/\r?\n/, 1)[0]?.trim() ?? "");
         },
       );
     });
