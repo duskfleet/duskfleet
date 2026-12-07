@@ -3,6 +3,7 @@ export {
   AGENT_CREATE,
   type AgentCreated,
   type AgentView,
+  agentCreateCommand,
   agentKind,
   renderAgentCreated,
   renderAgents,

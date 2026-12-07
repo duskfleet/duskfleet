@@ -3,16 +3,10 @@
  * This is what SQLite stores and what MCP tools return.
  */
 
+import { CLAUDE_FAILURES, harnessFailures } from "../execution/harness-failures.js";
 import type { DeniedTool, RunMcpInfo, SubagentRecord, UsageByModel } from "../execution/types.js";
 import { type CostStatus, runCostLabel } from "./billing.js";
-import {
-  CLAUDE_NOT_FOUND_FIX,
-  type FailureCode,
-  type FailureDetail,
-  type FailureFamily,
-  failureFix,
-  isClaudeNotFound,
-} from "./failure.js";
+import { type FailureCode, type FailureDetail, type FailureFamily, failureFix, isClaudeNotFound } from "./failure.js";
 
 export const RUN_STATUSES = ["pending", "running", "completed", "failed", "cancelled", "timed_out"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -367,7 +361,8 @@ export const REVIEW_REASON_FIXES: Record<ReviewReason, string> = {
   budget_exhausted: "raise the agent's max_budget_usd or narrow the task",
   timed_out: "raise the agent's timeout_minutes or narrow the task",
   orphaned: "the process supervising the run is gone (restart, crash): run it again",
-  nonzero_exit: "Claude Code exited with an error: read the error and the run log",
+  // Claude Code's wording; `runFixHint` names the run's own CLI (`harnessFailures`).
+  nonzero_exit: CLAUDE_FAILURES.fixes.nonzero_exit,
   failed: "read the error and the run log",
   permission_denied:
     "unattended runs get no permission prompts: add the denied tools to the agent's allowed_tools (or disallow them)",
@@ -384,10 +379,12 @@ export const REVIEW_REASON_FIXES: Record<ReviewReason, string> = {
  * reason's. A permission denial names the denied tools.
  */
 export function runFixHint(
-  run: Pick<Run, "status" | "errorCode" | "errorDetail" | "error" | "reviewReasons" | "deniedTools">,
+  run: Pick<Run, "status" | "errorCode" | "errorDetail" | "error" | "reviewReasons" | "deniedTools" | "harness">,
 ): string | null {
-  if (run.errorCode) return failureFix(run.errorCode, run.errorDetail);
-  if (run.status === "failed" && isClaudeNotFound(run.error)) return CLAUDE_NOT_FOUND_FIX;
+  // Lines that name the CLI are the run's harness's (issue #550), Claude Code's for older rows.
+  const texts = harnessFailures(run.harness);
+  if (run.errorCode) return failureFix(run.errorCode, run.errorDetail, texts);
+  if (run.status === "failed" && isClaudeNotFound(run.error)) return texts.fixes.not_found;
   const reason = run.reviewReasons[0];
   if (!reason) return null;
   // nonzero_exit / failed alone say little; a denial or a budget stop listed after them is the actionable one.
@@ -396,6 +393,7 @@ export function runFixHint(
     const names = [...new Set(run.deniedTools.map((d) => d.tool))].join(", ");
     return `${REVIEW_REASON_FIXES.permission_denied}; denied: ${names}`;
   }
+  if (actionable === "nonzero_exit") return texts.fixes.nonzero_exit;
   return REVIEW_REASON_FIXES[actionable];
 }
 
@@ -544,6 +542,9 @@ export function summarizeRun(run: Run) {
     costLabel: runCostLabel(run.billingType),
     /** reported | estimated | unpriced once the run ended; null while it runs. */
     costStatus: run.costStatus ?? null,
+    /** The run's token totals; what `duskfleet runs` shows for an unpriced run. Null when not recorded. */
+    inputTokens: run.inputTokens,
+    outputTokens: run.outputTokens,
     numTurns: run.numTurns,
     toolCalls: run.toolCalls,
     deniedTools: run.deniedTools,

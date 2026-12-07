@@ -92,7 +92,7 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   [`billingType`](cli.md#what-a-run-records); the list's cost cell says the same on hover), the
   issues (denied calls highlighted in the timeline, missing MCP servers, context exhaustion,
   the error labelled with its [`errorCode`](cli.md#what-a-run-records) and the quota reset time,
-  a "Claude is not logged in" callout with the login link for `auth_required`, a refusal warning),
+  a "not logged in" callout naming the run's own CLI, with its login fix and link, for `auth_required`, a refusal warning),
   the linked retry when the run resumed an earlier one or was resumed by a later one
   (`on_failure: resume_once`; the list shows "resumes ↗" / "retried ↗" flags),
   final message (long results collapse), a callout when a budget exhaustion was followed by a
@@ -104,8 +104,9 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   `/runs/<id>/diff`; changes already there before the run are left out and counted in the
   footer, a file changed again is marked "also changed before the run", and each worktree the
   run created or moved, or the branch of one it removed, gets its own list with its commit count), event timeline with legend and grouped repeats,
-  previous / next run of the same agent, a "run again" CLI command, the `claude --resume`
-  command and the exact command executed. Home paths print as `~/…`; Copy buttons give the
+  previous / next run of the same agent, a "run again" CLI command, the command that resumes the
+  session in the run's own harness (`claude --resume`, `copilot --resume=`, `codex exec resume`,
+  `cursor-agent --resume` with the agent's `CURSOR_CONFIG_DIR`) and the exact command executed. Home paths print as `~/…`; Copy buttons give the
   full value. Every CLI command the dashboard shows (run again, `budgets set` on Costs,
   `install-service` and `schedules` on Schedules) is written for the install it runs from:
   `duskfleet <command>` for a global install, `npx -y duskfleet@<version> <command>` when
@@ -215,9 +216,10 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
 badge stays in view), lists everything that needs a human, grouped by kind
 in a fixed order. Empty sections are hidden:
 
-1. **Login and quota errors**: one item per cause (`auth_required`, `provider_quota`, a
-   `claude` binary not found), with the runs it failed folded in. "How to fix" opens the fix
-   line in place (the same text as the CLI's hint, core's `FAILURE_FIXES`).
+1. **Login and quota errors**: one item per cause (`auth_required`, `provider_quota`, the
+   harness's binary not found) and per harness (a Cursor login error is not Claude Code's), with
+   the runs it failed folded in. "How to fix" opens the fix line in place (the same text as the
+   CLI's hint, worded for that harness's CLI).
 2. **Agent files that do not load**: one item per agent file the loader skipped (see
    [agents](agents.md)), with its file, source (builtin or user) and the loader's error. Coral; it
    leaves when the file loads again.

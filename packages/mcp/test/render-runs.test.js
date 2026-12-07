@@ -142,6 +142,30 @@ test("renderRuns: the total follows the same rule, never $0.00 over non-zero row
   );
 });
 
+test("renderRuns: an unpriced run with recorded tokens shows them in COST, the footer explains tk", () => {
+  const codex = {
+    ...RUN,
+    id: "7f7f7f7f-0000-4000-8000-000000000004",
+    costUsd: null,
+    costStatus: "unpriced",
+    inputTokens: 3631,
+    outputTokens: 325,
+  };
+  const lines = renderRuns([RUN, codex], plain());
+  assert.equal(
+    lines[2],
+    "7f7f7f7f  ✓ completed     fixer               demo          haiku       2m     12.3s  4.0k tk     14",
+  );
+  assert.equal(lines.at(-3), "total $0.08 · tk unpriced, not in the total (1), tk = tokens in + out");
+  const mixed = renderRuns([codex, { ...codex, id: "8e8e8e8e-0000", inputTokens: null, outputTokens: null }], plain());
+  assert.equal(mixed[2].trimEnd().split(/\s+/).at(-2), "?", "no tokens recorded: still ?");
+  assert.equal(mixed.at(-3), "total $0.00 · ? / tk unpriced, not in the total (2), tk = tokens in + out");
+  assert.ok(
+    renderRuns([codex], plain(80)).every((l) => l.length <= 80),
+    "the token cell fits the 7-column COST at 80 columns",
+  );
+});
+
 test("renderRuns: a filter is named in the footer; the empty state names the command", () => {
   assert.equal(
     renderRuns([RUN], plain(), "status=completed, limit=1").at(-2),
@@ -224,6 +248,60 @@ test("renderRunResult: a clean run is the header and the log; estimated costs re
 });
 
 const rule = (title, width = 100) => `${title} ${"─".repeat(width - title.length - 1)}`;
+
+test("renderRunInfo: an unpriced run prints its recorded tokens under Usage, cache figures only when non-zero", () => {
+  const run = {
+    ...FAILED,
+    status: "completed",
+    reviewReasons: [],
+    errorCode: null,
+    error: null,
+    harness: "codex",
+    agentId: "coder",
+    projectId: null,
+    projectPath: "/srv/demo",
+    scheduleId: null,
+    modelUsed: null,
+    modelRequested: null,
+    claudeCodeVersion: null,
+    claudeSessionId: null,
+    createdAt: "2026-11-09T11:55:00Z",
+    costUsd: null,
+    billingType: null,
+    costStatus: "unpriced",
+    inputTokens: 3631,
+    outputTokens: 325,
+    cacheReadTokens: 0,
+    cacheCreationTokens: null,
+    numTurns: null,
+    toolCalls: 2,
+    exitCode: 0,
+    terminationReason: null,
+    humanIntervention: false,
+    contextExhausted: false,
+    phases: [],
+  };
+  const info = { run, label: "x", costLabel: "API value", diff: null, subagents: [] };
+  const usage = (r) => {
+    const lines = renderRunInfo({ ...info, run: r }, plain());
+    const start = lines.indexOf(rule("Usage"));
+    return lines.slice(start + 1, lines.indexOf("", start));
+  };
+  assert.deepEqual(usage(run), [
+    "  api value     ? (unpriced)",
+    "  tokens        3,631 in · 325 out",
+    "  tool calls    2",
+  ]);
+  assert.equal(
+    usage({ ...run, cacheReadTokens: 1200, cacheCreationTokens: 80 })[1],
+    "  tokens        3,631 in · 325 out · 1,200 cache read · 80 cache write",
+  );
+  assert.deepEqual(
+    usage({ ...run, inputTokens: null, outputTokens: null }),
+    ["  api value     ? (unpriced)", "  tool calls    2"],
+    "no tokens recorded: no line",
+  );
+});
 
 test("renderRunInfo: title, Run, Usage and Outcome with 14-column keys; Subagents, Diff and Events only when there are some", () => {
   const run = {

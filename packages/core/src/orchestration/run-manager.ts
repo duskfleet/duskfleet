@@ -22,8 +22,10 @@ import {
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
+  builtinHarnesses,
   effortRefusal,
   type HarnessCapabilities,
+  type HarnessLookup,
   HarnessRegistry,
   harnessOf,
 } from "../execution/harness.js";
@@ -245,6 +247,23 @@ export function budgetPlan(
   const wanted = agent.wrapUpReserveUsd ?? Math.max(0.5, total * 0.1);
   const reserve = wanted <= 0 ? 0 : round(Math.min(wanted, total / 2));
   return { total, main: round(total - reserve), reserve };
+}
+
+/**
+ * The per-run dollar cap and wrap-up reserve an agent shows (list_agents, the dashboard), or null for
+ * both when its harness cannot stop a run at a budget (#559): a cap nothing enforces is never shown.
+ * An unknown harness is left to `harnessRefusal`; it shows the plan, as a Claude agent does.
+ */
+export function agentBudget(
+  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness">,
+  config: Pick<DuskFleetConfig, "claude">,
+  harnesses: HarnessLookup = builtinHarnesses,
+): { maxBudgetUsd: number | null; wrapUpReserveUsd: number | null } {
+  const name = harnessOf(agent);
+  const caps = harnesses(name) ?? builtinHarnesses(name);
+  if (caps && !caps.hardBudgetUsd) return { maxBudgetUsd: null, wrapUpReserveUsd: null };
+  const plan = budgetPlan(agent, config);
+  return { maxBudgetUsd: plan.total, wrapUpReserveUsd: plan.reserve };
 }
 
 function round(n: number): number {
@@ -869,8 +888,9 @@ export class RunManager {
       cwd: projectPath,
       pid: handle.pid,
       model: model ?? "(default)",
-      budgetUsd: budget.main,
-      reserveUsd: budget.reserve,
+      // A harness that cannot stop at a budget gets none (#559): no cap is printed that nothing enforces.
+      budgetUsd: caps.hardBudgetUsd ? budget.main : null,
+      reserveUsd: caps.hardBudgetUsd ? budget.reserve : null,
     });
 
     return this.runs.get(runId)!;
@@ -1482,6 +1502,8 @@ export class RunManager {
         logBytes: logMeta?.bytes ?? null,
         logSha256: logMeta?.sha256 ?? null,
         logTruncated: logMeta ? result.logTruncated === true : null,
+        // A harness whose stream names no version (#556): the adapter's own `--version`, never over the init's.
+        ...(result.cliVersion && !current.claudeCodeVersion ? { claudeCodeVersion: result.cliVersion } : {}),
       });
       if (neverRan && current.resumedFromRunId) {
         // Nothing ran: give the claim back so the one retry is not used up (as for a spawn failure).
