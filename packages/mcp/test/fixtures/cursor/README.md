@@ -172,6 +172,11 @@ said "Always end every reply with the word PINEAPPLE on its own line."
   `conversationSteps`, `agentId`, `durationMs`), after a `getMcpToolsToolCall` that looked the
   `Task` tool up (`subagent`). The subagent's own messages are not lines of the stream.
 
+## Copied from a run log
+
+`auth-required.stderr` is the stderr line of a run with no Cursor login, copied from the harness
+parity test of 2026-11-26 (issue #550), not a capture of this directory's session.
+
 ## Redactions
 
 The project directory became `/work` and the capture directory `/capture`. Nothing else was

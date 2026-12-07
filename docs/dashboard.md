@@ -92,7 +92,7 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   [`billingType`](cli.md#what-a-run-records); the list's cost cell says the same on hover), the
   issues (denied calls highlighted in the timeline, missing MCP servers, context exhaustion,
   the error labelled with its [`errorCode`](cli.md#what-a-run-records) and the quota reset time,
-  a "Claude is not logged in" callout with the login link for `auth_required`, a refusal warning),
+  a "not logged in" callout naming the run's own CLI, with its login fix and link, for `auth_required`, a refusal warning),
   the linked retry when the run resumed an earlier one or was resumed by a later one
   (`on_failure: resume_once`; the list shows "resumes ↗" / "retried ↗" flags),
   final message (long results collapse), a callout when a budget exhaustion was followed by a
@@ -216,9 +216,10 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
 badge stays in view), lists everything that needs a human, grouped by kind
 in a fixed order. Empty sections are hidden:
 
-1. **Login and quota errors**: one item per cause (`auth_required`, `provider_quota`, a
-   `claude` binary not found), with the runs it failed folded in. "How to fix" opens the fix
-   line in place (the same text as the CLI's hint, core's `FAILURE_FIXES`).
+1. **Login and quota errors**: one item per cause (`auth_required`, `provider_quota`, the
+   harness's binary not found) and per harness (a Cursor login error is not Claude Code's), with
+   the runs it failed folded in. "How to fix" opens the fix line in place (the same text as the
+   CLI's hint, worded for that harness's CLI).
 2. **Agent files that do not load**: one item per agent file the loader skipped (see
    [agents](agents.md)), with its file, source (builtin or user) and the loader's error. Coral; it
    leaves when the file loads again.

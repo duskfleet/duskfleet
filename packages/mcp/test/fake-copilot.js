@@ -189,9 +189,10 @@ function main() {
     }
   }
 
-  if (name === "resume-unknown") {
-    process.stderr.write(readFileSync(path.join(fixtures, "resume-unknown.stderr"), "utf8"));
-    process.exit(1);
+  // Failures before any event: nothing on stdout, the CLI's message on stderr, exit 1.
+  if (name === "resume-unknown" || name === "auth-required" || name === "unknown-model") {
+    process.stderr.write(readFileSync(path.join(fixtures, `${name}.stderr`), "utf8"), () => process.exit(1));
+    return;
   }
   if (name === "resume-unknown-noisy") {
     // The same error between two runs of warnings, each longer than the executor's 4000-character tail.
