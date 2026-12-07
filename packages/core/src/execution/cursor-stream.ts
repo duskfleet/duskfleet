@@ -108,8 +108,10 @@ function summaryOf(name: string, args: Record<string, unknown>): string | null {
 /**
  * A denied call named in Cursor's own rule syntax (issue #551), the form a user writes in
  * `allowed_tools`: `Shell(<command>)`, `Write(<path>)`, and `Mcp(<server>:<tool>)` for MCP (never
- * allowed on harness cursor, `runFixHint` says so). Never the internal key such as `shellToolCall`,
- * except for a kind with no rule (kept as is, so nothing is guessed).
+ * allowed on harness cursor, `runFixHint` says so). Never the internal key such as `shellToolCall`
+ * for those three. Any other kind (a read, a web fetch: no real-run fixture shows how the CLI
+ * reports their denial or names their arguments) keeps the CLI's key as is, so nothing is guessed,
+ * and the fix hint (`CURSOR_PERMISSION_DENIED_FIX`) promises only the Shell and Write rules.
  */
 export function cursorDeniedName(name: string, args: Record<string, unknown>): string {
   const summary = summaryOf(name, args);

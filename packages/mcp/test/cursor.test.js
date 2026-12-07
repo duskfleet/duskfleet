@@ -285,6 +285,18 @@ test("parser: init, final text from the last assistant line, usage, denials and 
       parse(name).state.deniedTools.every((d) => !/ToolCall$/.test(d.tool)),
       `${name}: no internal tool-call key`,
     );
+  // A kind no real-run fixture shows denied keeps the CLI's key: no rule name is guessed.
+  const other = createCursorState();
+  const readCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "r1",
+      tool_call: { readToolCall: { args: { path: "/work/a" }, result } },
+    });
+  ingestCursorLine(other, readCall("started"));
+  ingestCursorLine(other, readCall("completed", { permissionDenied: {} }));
+  assert.deepEqual(other.deniedTools, [{ tool: "readToolCall", summary: null }]);
   assert.equal(parse("mcp-allowed").state.permissionDenials, 0);
 
   const sub = parse("subagent");

@@ -6,6 +6,16 @@ export interface DeniedEntry {
   eventTool?: string;
 }
 
+/**
+ * How a denial reads in the denied-calls list (`call`: `Bash(npm test)`) and in a tooltip line
+ * (`line`: `Bash: npm test`). A denial stored in rule syntax (`eventTool` set, harness cursor)
+ * already carries its argument: `Shell(git status)` is shown as is, never with the summary again.
+ */
+export function deniedLabel(d: DeniedEntry, style: "call" | "line"): string {
+  if (d.eventTool || !d.summary) return d.tool;
+  return style === "call" ? `${d.tool}(${d.summary})` : `${d.tool}: ${d.summary}`;
+}
+
 /** The timeline row fields markDenied reads and sets. */
 export interface DeniableRow {
   toolName: string | null;

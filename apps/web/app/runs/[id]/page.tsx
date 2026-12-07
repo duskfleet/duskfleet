@@ -17,7 +17,7 @@ import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { StatusBadge } from "@/components/StatusBadge";
 import { adjacentRuns, agentSummary, cli, getRun, homeDir, projectLabel } from "@/lib/data";
-import { markDenied } from "@/lib/denied";
+import { deniedLabel, markDenied } from "@/lib/denied";
 import {
   billingNote,
   elapsedSince,
@@ -265,7 +265,7 @@ export default async function RunPage({
                 <ul className="denied-calls">
                   {(run.deniedTools ?? []).map((d, i) => (
                     <li key={i}>
-                      <code>{d.summary ? `${d.tool}(${tildeText(d.summary, home)})` : d.tool}</code>
+                      <code>{tildeText(deniedLabel(d, "call"), home)}</code>
                     </li>
                   ))}
                 </ul>

@@ -381,10 +381,12 @@ export const REVIEW_REASON_FIXES: Record<ReviewReason, string> = {
 /**
  * The permission-denied fix of a run on harness cursor (issue #551): its denied tools are named in
  * Cursor's rule syntax (`cursorDeniedName`), so the fix points at those rules, and an MCP denial
- * cannot be allowed at all (every Cursor run denies `Mcp(*:*)`, `cursor-rules.ts`).
+ * cannot be allowed at all (every Cursor run denies `Mcp(*:*)`, `cursor-rules.ts`). Only the kinds
+ * the parser names (Shell, Write: the denials seen in the real-run fixtures) are offered; another
+ * kind keeps the CLI's own key and gets no promised rule.
  */
 export const CURSOR_PERMISSION_DENIED_FIX =
-  "unattended runs get no permission prompts: add matching Cursor rules (Shell(<command>), Read(<glob>), Write(<glob>), WebFetch(<domain>)) to the agent's allowed_tools";
+  "unattended runs get no permission prompts: add the matching Cursor rule (Shell(<command>), Write(<glob>)) to the agent's allowed_tools";
 export const CURSOR_MCP_DENIED_FIX =
   "MCP tools are always denied in runs on harness cursor (Mcp(*:*)): drop the MCP call from the task or run the agent on another harness";
 

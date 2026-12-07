@@ -128,7 +128,9 @@ the scheduler records on a firing ([schedules](schedules.md#policies)).
     starting with `#` (pass a long PR body with `--body-file`). Verified with Claude Code 2.1.303.
   - **Harness cursor**: the denied calls are named as Cursor rules (`Shell(<command>)`,
     `Write(<path>)`): add a matching rule to `allowed_tools`. A denied `Mcp(<server>:<tool>)`
-    cannot be allowed: every Cursor run denies MCP tools ([harnesses](harnesses.md)).
+    cannot be allowed: every Cursor run denies MCP tools ([harnesses](harnesses.md)). Any other
+    kind keeps the CLI's own key (`readToolCall`): allow it with the matching `Read(<glob>)` or
+    `WebFetch(<domain>)` rule.
   - **A `plan` agent does nothing**: `plan` blocks Bash, MCP and writes regardless of allow-lists.
     Use `dontAsk` with `disallowed_tools: [Edit, Write, NotebookEdit]` for read-only agents.
   - **`bypassPermissions` rejected**: Claude Code refuses it together with

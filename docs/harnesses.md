@@ -325,6 +325,9 @@ What it does and does not do:
   `permissionDenied`. Each one is a denial of the run (needs review), named in Cursor's own rule
   syntax (`Shell(git status --short .)`, `Write(<path>)`, `Mcp(<server>:<tool>)`), never the
   CLI's internal tool-call key; the fix line says that MCP calls cannot be allowed (see below).
+  Only these three kinds are named that way: a denial of any other kind (a read, a web fetch;
+  no real run has shown one yet) keeps the CLI's key, such as `readToolCall`, and the fix line
+  offers only the `Shell` and `Write` rules.
   `--force` / `--yolo` are never passed.
 - **No MCP.** `Mcp(*:*)` is denied in every run and `--approve-mcps` is never passed (it writes a
   lasting approval into the user's home). `inherit_mcp` is refused.
