@@ -7,6 +7,7 @@ import {
   type Run,
   type RunDiff,
   type RunEvent,
+  resumeCommand,
   runLabel,
   wrapUpPhase,
 } from "@duskfleet/core";
@@ -18,7 +19,7 @@ import { Expandable } from "@/components/Expandable";
 import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { StatusBadge } from "@/components/StatusBadge";
-import { adjacentRuns, agentSummary, cli, getRun, homeDir, projectLabel } from "@/lib/data";
+import { adjacentRuns, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
 import {
   billingNote,
   elapsedSince,
@@ -75,9 +76,9 @@ export default async function RunPage({
   const reasons = run.reviewReasons; // stored by RunManager when the run ended
   const needsAttention = reasons.length > 0;
   const hasIssues = needsAttention || Boolean(run.error) || run.errorCode !== null || wrapUp !== null;
-  const resume = run.claudeSessionId
-    ? `cd ${shellQuote(run.projectPath)} && claude --resume ${run.claudeSessionId}`
-    : null;
+  // The run's own harness's resume form (claude, copilot, codex, cursor); null without a session.
+  const sessionCommand = resumeCommand(run, { dataDir: config().dataDir });
+  const resume = sessionCommand ? `cd ${shellQuote(run.projectPath)} && ${sessionCommand}` : null;
   const t0 = new Date(run.startedAt ?? run.createdAt).getTime();
   const fullCommand = `${run.command.binary} ${run.command.argv.map((a) => shellQuote(a, 160)).join(" ")}`;
   const again = [
