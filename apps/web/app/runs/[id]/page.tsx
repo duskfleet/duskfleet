@@ -1,6 +1,8 @@
 import {
   type DiffFileStatus,
   FAILURE_LABELS,
+  failureLabel,
+  harnessFailures,
   REVIEW_REASON_LABELS,
   type Run,
   type RunDiff,
@@ -58,6 +60,8 @@ export default async function RunPage({
   if (!data) notFound();
   const { run, events, diff, resumedFrom, resumedBy } = data;
   const home = homeDir();
+  // Labels and fixes that name a CLI are the run's harness's (#550), Claude Code's for older rows.
+  const failureTexts = harnessFailures(run.harness);
   const live = run.status === "running" || run.status === "pending";
   const duration = live ? elapsedSince(run.startedAt) : run.durationMs;
   const denials = run.permissionDenials ?? 0;
@@ -315,8 +319,8 @@ export default async function RunPage({
           <div className="callout bad">
             <span className="icon">!</span>
             <div>
-              <strong>Claude is not logged in.</strong> Every run on this machine fails until it is: run{" "}
-              <code>claude /login</code> in a terminal
+              <strong>{failureTexts.authLabel}.</strong> Every run of {failureTexts.cli} on this machine fails until it
+              is: {failureTexts.fixes.auth_required}
               {run.errorDetail?.loginUrl ? (
                 <>
                   {" "}
@@ -343,7 +347,7 @@ export default async function RunPage({
           <div className="callout bad">
             <span className="icon">×</span>
             <div>
-              <strong>Error{run.errorCode ? `: ${FAILURE_LABELS[run.errorCode]}` : ""}.</strong>{" "}
+              <strong>Error{run.errorCode ? `: ${failureLabel(run.errorCode, failureTexts)}` : ""}.</strong>{" "}
               {run.errorDetail?.retryNotBefore ? <>Resets {fmtTime(run.errorDetail.retryNotBefore)}. </> : null}
               {tildeText(run.error, home)}
             </div>

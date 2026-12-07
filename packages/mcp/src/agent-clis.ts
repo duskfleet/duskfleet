@@ -40,6 +40,18 @@ export const HARNESS_LABELS: Readonly<Record<string, string>> = {
 
 export const harnessLabel = (name: string): string => HARNESS_LABELS[name] ?? name;
 
+/** `a, b, c or d` (`a` alone, `a or b`): a list of alternatives in running text. */
+export function orList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/**
+ * Every shipped harness's human name, as alternatives: "Claude Code, GitHub Copilot CLI, Codex CLI
+ * or Cursor Agent CLI". Built from `SHIPPED_HARNESSES` (#557), so a new harness needs no text edit.
+ */
+export const shippedHarnessLabels = (): string => orList(SHIPPED_HARNESSES.map(harnessLabel));
+
 export type CliLogin =
   | { state: "logged-in"; method: string | null }
   | { state: "logged-out" }

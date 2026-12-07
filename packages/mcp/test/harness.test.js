@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import "./helpers.js";
 import {
+  agentBudget,
   agentDefinitionHash,
   BudgetError,
   builtinHarnesses,
@@ -102,7 +103,7 @@ test("harnessRefusal names the field; claude accepts every field it accepted bef
     [{ wrap_up_reserve_usd: 0 }, /^wrap_up_reserve_usd is not supported/],
     [{ max_daily_cost_usd: 1 }, /^max_daily_cost_usd is not supported/],
     [{ inherit_mcp: true }, /^inherit_mcp is not supported/],
-    [{ claude_agent: "x" }, /^claude_agent is not supported/],
+    [{ claude_agent: "x" }, /^project_agent \(claude_agent\) is not supported/],
     [{ add_dirs: ["/tmp"] }, /^add_dirs is not supported/],
     [{ skills: ["s"] }, /^skills is not supported/],
     [{ effort: "low" }, /^effort is not supported/],
@@ -213,6 +214,53 @@ test("start refuses a field the harness cannot honour, before any row or spawn",
     assert.equal(t.fake.calls.length + t.fake.prepared.length, 0, "nothing prepared or spawned");
     assert.equal(t.claude.executes, 0);
   } finally {
+    t.cleanup();
+  }
+});
+
+test("agentBudget: no cap and no reserve on a harness without a hard budget (#559)", () => {
+  const claude = { claude: { defaultMaxBudgetUsd: 5 } };
+  const registry = new HarnessRegistry([new FakeHarness()]);
+  assert.deepEqual(agentBudget({}, claude), { maxBudgetUsd: 5, wrapUpReserveUsd: 0.5 }, "claude: the plan");
+  assert.deepEqual(agentBudget({ maxBudgetUsd: 2, wrapUpReserveUsd: 0 }, claude), {
+    maxBudgetUsd: 2,
+    wrapUpReserveUsd: 0,
+  });
+  for (const harness of ["codex", "cursor", "copilot"])
+    assert.deepEqual(agentBudget({ harness }, claude), { maxBudgetUsd: null, wrapUpReserveUsd: null }, harness);
+  assert.deepEqual(
+    agentBudget({ harness: "codex" }, claude, registry.lookup),
+    { maxBudgetUsd: null, wrapUpReserveUsd: null },
+    "a shipped harness not registered on this host keeps its capabilities",
+  );
+  assert.deepEqual(agentBudget({ harness: "fake" }, claude, registry.lookup), {
+    maxBudgetUsd: null,
+    wrapUpReserveUsd: null,
+  });
+});
+
+const infoLogged = !["warn", "error"].includes(process.env.DUSKFLEET_LOG_LEVEL ?? "");
+test("the run log line prints no budget for a harness that cannot stop at one (#559)", {
+  skip: !infoLogged && "DUSKFLEET_LOG_LEVEL hides info lines",
+}, async () => {
+  const t = setup({ other: "harness: fake" });
+  const lines = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk, ...rest) => {
+    lines.push(String(chunk));
+    return write.call(process.stderr, chunk, ...rest);
+  };
+  try {
+    const started = await t.runs.startRun({ agentId: "other", projectPath: t.project, prompt: "go" });
+    process.stderr.write = write;
+    await t.runs.waitForRun(started.id, 10_000);
+    const line = lines.find((l) => l.includes("run started") && l.includes(started.id));
+    assert.ok(line, "the run started line was written");
+    const extra = JSON.parse(line.slice(line.indexOf("{")));
+    assert.equal(extra.budgetUsd, null);
+    assert.equal(extra.reserveUsd, null);
+  } finally {
+    process.stderr.write = write;
     t.cleanup();
   }
 });

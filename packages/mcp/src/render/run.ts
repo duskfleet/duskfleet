@@ -6,7 +6,7 @@
  * cause / fix block on stderr as before; `--full` prints the whole record. The fix line comes from
  * core's hint table (`runFixHint`), the same one `doctor --probe` uses.
  */
-import { FAILURE_LABELS, REVIEW_REASON_LABELS, type Run, runFixHint } from "@duskfleet/core";
+import { failureLabel, harnessFailures, REVIEW_REASON_LABELS, type Run, runFixHint } from "@duskfleet/core";
 import {
   type Cell,
   fmtCost,
@@ -48,10 +48,10 @@ function stateText(run: Run): string {
 
 /** Why the run did not end clean, in one line: the failure label and error, else the review reasons. */
 export function causeText(
-  run: Pick<Run, "errorCode" | "error" | "reviewReasons">,
+  run: Pick<Run, "errorCode" | "error" | "reviewReasons" | "harness">,
   max = CAUSE_MAX_CHARS,
 ): string | null {
-  const label = run.errorCode ? FAILURE_LABELS[run.errorCode] : null;
+  const label = run.errorCode ? failureLabel(run.errorCode, harnessFailures(run.harness)) : null;
   const error = run.error ? oneLine(run.error, max) : null;
   if (label || error) return label && error ? `${label}: ${error}` : (label ?? error);
   const reasons = run.reviewReasons.map((r) => REVIEW_REASON_LABELS[r]).join(", ");
