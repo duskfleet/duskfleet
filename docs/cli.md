@@ -304,7 +304,10 @@ uses for its advice. A line that names the CLI (not logged in, unknown model, no
 binary not found) names the run's own harness: a Cursor run without a login gets
 `Cursor Agent CLI is not authenticated: run "cursor-agent login" ...`, never a Claude Code hint.
 Each harness's error patterns and fix texts live in one file of core
-(`execution/harness-failures.ts`). A permission denial names the denied tools. The exit code is 0 for
+(`execution/harness-failures.ts`); a harness's own patterns are tried first, then Claude Code's
+generic ones (not logged in, invalid API key, expired token, unknown model) as a fallback. A
+binary not found is only the executor's own spawn error, never a `spawn ... ENOENT` of a tool the
+CLI ran. A permission denial names the denied tools. The exit code is 0 for
 `completed` or, with `--no-wait`, `running`; 1 otherwise.
 
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /

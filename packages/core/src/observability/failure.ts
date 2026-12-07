@@ -71,10 +71,14 @@ export const FAILURE_FIXES: Record<FailureCode, string> = {
 /** A run whose `claude` binary could not be spawned (no failure code: the process never started). */
 export const CLAUDE_NOT_FOUND_FIX = CLAUDE_FAILURES.fixes.not_found;
 
-/** True when the run's error says the binary could not be spawned because it does not exist. */
+/**
+ * True when the run's error says the harness's own binary could not be spawned because it does not
+ * exist. Only the executor's spawn error counts: Node's `spawn <bin> ENOENT` at the start of the
+ * error, alone or behind the executors' `spawn failed: ` prefix. A `spawn ... ENOENT` further down
+ * (a tool the CLI ran, quoted in its stderr) is not the CLI missing.
+ */
 export function isClaudeNotFound(error: string | null | undefined): boolean {
-  // Node's spawn error ("spawn /path/to/claude ENOENT"), alone or behind "spawn failed: ".
-  return typeof error === "string" && /\bspawn\b[^\n]*\bENOENT\b/.test(error);
+  return typeof error === "string" && /^(?:spawn failed: (?:Error: )?)?spawn [^\n]*\bENOENT\b/.test(error);
 }
 
 /** The fix line of one code, with what its detail adds (login URL, reset time), worded for harness `texts`. */
@@ -147,11 +151,16 @@ export function classifyFailure(
   const err = (input.error ?? "").slice(0, ERROR_SCAN_CHARS);
   if (!err) return null;
 
-  if (texts.patterns.auth_required?.test(err)) {
+  // The harness's own wording first, then Claude Code's as a fallback: its patterns are generic
+  // enough ("not logged in", "invalid api key", "token expired") that other CLIs' errors matched
+  // them before #550, and a revoked token must not turn into no code at all.
+  const matches = (code: "auth_required" | "model_not_found") =>
+    texts.patterns[code]?.test(err) || (texts !== CLAUDE_FAILURES && CLAUDE_FAILURES.patterns[code]?.test(err));
+  if (matches("auth_required")) {
     const url = /https?:\/\/[^\s"'<>)]+/.exec(err)?.[0];
     return make("auth_required", url ? { loginUrl: url.replace(/[.,;]+$/, "") } : null);
   }
-  if (texts.patterns.model_not_found?.test(err)) return make("model_not_found");
+  if (matches("model_not_found")) return make("model_not_found");
   // "Rate limit reached" is a 429 (transient), not the account's usage limit. No bare "quota":
   // a 429 rate_limit_error message can mention one and is still transient.
   if (/usage limit|hit your (?:[\w-]+ )?limit|(?<!rate )limit reached|out of extra usage/i.test(err)) {

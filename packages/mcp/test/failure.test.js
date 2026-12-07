@@ -18,6 +18,7 @@ import {
   FAILURE_LABELS,
   failureLabel,
   harnessFailures,
+  isClaudeNotFound,
   parseResetTime,
   REVIEW_REASON_FIXES,
   runFixHint,
@@ -175,6 +176,10 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ error: "spawn /opt/bin/claude ENOENT" })), CLAUDE_NOT_FOUND_FIX);
   assert.equal(runFixHint(run({ error: "spawn failed: Error: spawn claude ENOENT" })), CLAUDE_NOT_FOUND_FIX);
+  // Only the executor's own spawn error: a tool the CLI ran, quoted further down, is not the CLI missing.
+  assert.equal(isClaudeNotFound("spawn failed: spawn cursor-agent ENOENT"), true);
+  assert.equal(isClaudeNotFound("exit code 1: Error: spawn rg ENOENT"), false);
+  assert.equal(isClaudeNotFound("exit code 1\nspawn git ENOENT"), false);
   assert.equal(
     runFixHint(run({ reviewReasons: ["nonzero_exit", "budget_exhausted"] })),
     REVIEW_REASON_FIXES.budget_exhausted,
@@ -219,9 +224,14 @@ test("the setup codes and the lines naming a CLI follow the run's harness (#550)
     withTexts(COPILOT_FAILURES, "exit code 1: Cannot use this model: no-such-model. Available models: auto"),
     "model_not_found",
   );
-  // Claude's wording is Claude's only; the shared transient pattern stays shared.
-  assert.equal(withTexts(CODEX_FAILURES, "Invalid API key · Please run /login"), null);
+  // Claude Code's generic patterns stay a fallback after the harness's own: a revoked token on
+  // another CLI is still auth_required, never no code (review of PR #561).
+  assert.equal(withTexts(CODEX_FAILURES, "Invalid API key · Please run /login"), "auth_required");
+  assert.equal(withTexts(COPILOT_FAILURES, "exit code 1: Error: not logged in"), "auth_required");
+  assert.equal(withTexts(CURSOR_FAILURES, "OAuth token has expired"), "auth_required");
+  assert.equal(withTexts(CODEX_FAILURES, "model gpt-x does not exist"), "model_not_found");
   assert.equal(withTexts(CURSOR_FAILURES, "529 overloaded"), "transient_upstream");
+  assert.equal(withTexts(CODEX_FAILURES, "exit code 1: something else broke"), null);
 
   assert.equal(harnessFailures(undefined), CLAUDE_FAILURES, "older rows are Claude Code's");
   assert.equal(harnessFailures("no-such-harness"), CLAUDE_FAILURES);
