@@ -31,6 +31,7 @@ import {
   RunRepository,
   resolveCodexBinary,
   runFixHint,
+  startedSessionId,
   tomlString,
 } from "@duskfleet/core";
 
@@ -342,7 +343,20 @@ test("a run through RunManager: completed, unpriced, persona and prompt delivere
   try {
     const started = await t.runs.startRun({ agentId: "helper", projectPath: t.project, prompt: "fixture:edit" });
     assert.equal(started.harness, "codex");
+    assert.equal(
+      startedSessionId(started, builtinHarnesses),
+      null,
+      "the placeholder is never shown as the session (#554)",
+    );
     const run = await t.runs.waitForRun(started.id, 15_000);
+    assert.equal(
+      startedSessionId({ ...run, continuedFromRunId: "earlier" }, builtinHarnesses),
+      run.claudeSessionId,
+      "a continued session passes a known id: shown",
+    );
+    for (const harness of ["claude", "copilot"])
+      assert.equal(startedSessionId({ ...started, harness }, builtinHarnesses), started.claudeSessionId, harness);
+    assert.equal(startedSessionId({ ...started, harness: "cursor" }, builtinHarnesses), null, "cursor");
     assert.equal(run.status, "completed");
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");

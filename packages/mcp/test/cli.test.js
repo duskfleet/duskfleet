@@ -134,6 +134,11 @@ test("cli run: human result on stdout by default; --json the trimmed record with
     assert.ok(!human.stdout.includes(ESC), "no escape codes in a pipe");
     assert.throws(() => JSON.parse(human.stdout));
     assert.match(human.stderr, /^run \S+ started/m, "the started and log lines stay on stderr");
+    assert.match(
+      human.stderr,
+      /^run \S+ started \(session [0-9a-f-]{36}\)$/m,
+      "Claude Code takes our session id: shown",
+    );
     assert.doesNotMatch(human.stderr, /^cause:/m, "the block is not printed twice");
 
     // Logged out: fake-claude's "auth" prompt fails with "Invalid API key · Please run /login".

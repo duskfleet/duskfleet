@@ -80,6 +80,13 @@ export interface HarnessCapabilities {
    * as written. Absent = every entry is accepted (Claude Code validates its own rules).
    */
   toolRule?: (rule: string) => string | null;
+  /**
+   * The CLI picks a fresh session's id itself (issue #554: Codex's `thread.started`, Cursor's
+   * `init`): until that event the run holds a placeholder, never shown as its session. Absent = the
+   * CLI takes the id Duskfleet passes (Claude Code, Copilot `--session-id`). Informational, no
+   * agent field depends on it, so not in `HARNESS_CAPABILITY_KEYS`.
+   */
+  cliPicksSessionId?: boolean;
 }
 
 /** Capability names, in the order `doctor` and the docs list them. */
@@ -174,6 +181,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze({
   effort: true,
   sandbox: false,
   networkModes: ["acceptEdits"] as const,
+  cliPicksSessionId: true,
 });
 
 /** Name of the Cursor Agent CLI harness (issue #467). */
@@ -202,6 +210,7 @@ export const CURSOR_CAPABILITIES: HarnessCapabilities = Object.freeze({
   effort: false,
   sandbox: false,
   toolRule: cursorRuleRefusal,
+  cliPicksSessionId: true,
 });
 
 /**
@@ -482,4 +491,23 @@ export class HarnessRegistry {
 
   /** The registry as a `HarnessLookup` for `assertAgentFitsHarness`. */
   readonly lookup: HarnessLookup = (name) => this.capabilities(name);
+}
+
+/**
+ * The session id a run that just started really has, or null while it is the placeholder of a
+ * harness that picks its own (issue #554): a fresh Codex or Cursor session gets its id from the
+ * stream's first event. A resumed or continued run passes a known id, so it is shown.
+ */
+export function startedSessionId(
+  run: {
+    harness?: string;
+    claudeSessionId: string | null;
+    resumedFromRunId: string | null;
+    continuedFromRunId: string | null;
+  },
+  harnesses: HarnessLookup,
+): string | null {
+  if (!run.claudeSessionId) return null;
+  if (run.resumedFromRunId || run.continuedFromRunId) return run.claudeSessionId;
+  return harnesses(run.harness ?? DEFAULT_HARNESS)?.cliPicksSessionId ? null : run.claudeSessionId;
 }

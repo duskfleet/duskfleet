@@ -67,6 +67,7 @@ import {
   SHIPPED_HARNESSES,
   sandboxSupport,
   setDefaultLogLevel,
+  startedSessionId,
   subagentView,
   summarizeRun,
 } from "@duskfleet/core";
@@ -1080,7 +1081,9 @@ async function main(): Promise<void> {
       if (values.title !== undefined) input.title = values.title;
 
       let run = await app.runs.startRun(input);
-      process.stderr.write(`run ${run.id} started (session ${run.claudeSessionId})\nlog: ${run.logPath}\n`);
+      // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
+      const session = startedSessionId(run, app.harnesses.lookup);
+      process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
       if (!values["no-wait"]) {
         run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
       }

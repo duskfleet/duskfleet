@@ -234,6 +234,7 @@ export {
   projectAgentFolderOf,
   projectAgentGuidance,
   SHIPPED_HARNESSES,
+  startedSessionId,
 } from "./execution/harness.js";
 export * from "./execution/harness-failures.js";
 export {
