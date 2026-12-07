@@ -34,6 +34,7 @@ import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
+import { probeCliVersion } from "./cli-version.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
 import { CURSOR_CAPABILITIES, CURSOR_HARNESS } from "./harness.js";
 import { CURSOR_FAILURES } from "./harness-failures.js";
@@ -294,6 +295,8 @@ export class CursorExecutor implements Executor {
       return refuse(`could not write the cursor configuration in ${configDir}: ${String(err)}`, false);
     }
     const release = holdConfig(configDir, permissions);
+    // The stream does not carry the CLI version (#556): its own `--version`, asked now.
+    const version = probeCliVersion(() => this.version());
 
     let logStream: CappedLogWriter | null = null;
     if (req.logPath) {
@@ -391,7 +394,8 @@ export class CursorExecutor implements Executor {
       const stdout = createInterface({ input: child.stdout!, crlfDelay: Number.POSITIVE_INFINITY });
       stdout.on("line", (line) => {
         logStream?.write(`${line}\n`);
-        for (const ev of ingestCursorLine(state, line)) emit(ev);
+        for (const ev of ingestCursorLine(state, line))
+          emit(ev.type === "init" ? { ...ev, cliVersion: ev.cliVersion ?? version.current() } : ev);
         armInactivity();
         if (state.result && !resultTimer && !graceKilled && !closed) resultTimer = setTimeout(graceKill, resultGraceMs);
       });
@@ -455,7 +459,8 @@ export class CursorExecutor implements Executor {
       });
     }).then(async (result) => {
       await logStream?.end(); // RunManager hashes the log when the run ends
-      return logStream?.truncated ? { ...result, logTruncated: true } : result;
+      const cliVersion = await version.settled;
+      return { ...result, cliVersion, ...(logStream?.truncated ? { logTruncated: true } : {}) };
     });
 
     if (req.timeoutMs && req.timeoutMs > 0) timeoutTimer = setTimeout(() => terminate("timed_out"), req.timeoutMs);

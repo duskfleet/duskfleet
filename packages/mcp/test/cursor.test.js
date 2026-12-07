@@ -303,6 +303,7 @@ test("a run through RunManager: completed, unpriced, body ahead of the task, per
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");
     assert.equal(run.claudeSessionId, sessionOf("edit"), "Cursor's session id is the session");
+    assert.equal(run.claudeCodeVersion, "2026.11.22-e9042b2", "the stream has no version: the CLI's --version");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, cursorPrompt("fixture:edit", "Be brief.\n"), "body block, then the task, on stdin");
