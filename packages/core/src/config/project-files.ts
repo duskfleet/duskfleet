@@ -37,7 +37,11 @@ export function readUserProjects(file: string): Record<string, Omit<UserProjectE
   return projects && typeof projects === "object" ? (projects as Record<string, Omit<UserProjectEntry, "id">>) : {};
 }
 
-const realOrRaw = (p: string): string => {
+/**
+ * The realpath of a directory, or the path as given when it cannot be resolved (gone, no access).
+ * Runs store the realpath validateProjectPath returns, so a registry entry is compared in this form.
+ */
+export const realOrRaw = (p: string): string => {
   try {
     return realpathSync(p);
   } catch {
