@@ -227,7 +227,12 @@ export function ingestCursorLine(state: CursorStreamState, line: string): Execut
       const denial = DENIAL_KINDS.find((k) => obj(result[k]) !== null);
       if (denial) {
         state.permissionDenials += 1;
-        state.deniedTools.push({ tool: cursorDeniedName(tool.name, args), summary: summaryOf(tool.name, args) });
+        const deniedName = cursorDeniedName(tool.name, args);
+        state.deniedTools.push({
+          tool: deniedName,
+          summary: summaryOf(tool.name, args),
+          ...(deniedName !== tool.name ? { eventTool: tool.name } : {}),
+        });
       }
       if (tool.name === "shellToolCall" && callId) {
         const success = obj(result["success"]);

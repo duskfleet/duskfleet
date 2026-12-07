@@ -261,9 +261,11 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   assert.equal(denied.state.permissionDenials, 3);
   assert.deepEqual(
     denied.state.deniedTools[0],
-    { tool: "Shell(git status --short .)", summary: "git status --short ." },
-    "Cursor's rule syntax, never the internal shellToolCall key (#551)",
+    { tool: "Shell(git status --short .)", summary: "git status --short .", eventTool: "shellToolCall" },
+    "Cursor's rule syntax, never the internal shellToolCall key (#551); the event's name kept for matching",
   );
+  const shellUse = denied.events.find((e) => e.type === "tool_use");
+  assert.equal(shellUse.name, denied.state.deniedTools[0].eventTool, "eventTool is the tool_use event's name");
   assert.ok(denied.events.filter((e) => e.type === "bash_result").every((e) => e.isError));
 
   const allowed = parse("shell-allowed");
