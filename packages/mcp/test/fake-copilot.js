@@ -30,7 +30,8 @@ const flag = (name) => {
 };
 
 if (argv[0] === "--version") {
-  process.stdout.write("GitHub Copilot CLI 1.0.112.\n");
+  // Two lines, as Copilot CLI 1.0.116 prints them (#548).
+  process.stdout.write("GitHub Copilot CLI 1.0.112.\nRun 'copilot update' to check for updates.\n");
   process.exit(0);
 }
 

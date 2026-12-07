@@ -215,6 +215,11 @@ test("binary: COPILOT_BIN, then copilot.binary, then PATH; a missing path is nul
   assert.equal(copilotEnv([], { PATH: "/usr/bin", COPILOT_BIN: fakeCopilot }).COPILOT_BIN, undefined, "never passed");
 });
 
+test("version: only the first line of copilot --version, the update hint dropped (#548)", async () => {
+  const copilot = new CopilotExecutor({ binary: fakeCopilot });
+  assert.equal(await copilot.version(), "GitHub Copilot CLI 1.0.112.");
+});
+
 function parse(name) {
   const state = createCopilotState();
   const events = readFileSync(path.join(fixtures, `${name}.jsonl`), "utf8")
