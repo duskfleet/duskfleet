@@ -195,6 +195,7 @@ export {
   CURSOR_WRITE_DENY,
   CursorExecutor,
   type CursorExecutorOptions,
+  cursorConfigDir,
   cursorPermissions,
   cursorPrompt,
   cursorSessionExists,
@@ -247,6 +248,7 @@ export {
 } from "./execution/log-caps.js";
 export { mergeSubagent, needsRepair, sameSubagent, subagentsFromLog } from "./execution/log-replay.js";
 export { allowListedMcpPrefixes, mcpToolPrefix, missingMcpServers } from "./execution/mcp.js";
+export { type ResumeCommandContext, resumeCommand, shellArg } from "./execution/resume-command.js";
 export {
   SANDBOX_DOMAIN_PATTERN,
   SANDBOX_VIOLATION_KIND,
