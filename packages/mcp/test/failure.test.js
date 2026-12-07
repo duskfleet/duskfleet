@@ -206,7 +206,6 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   assert.equal(runFixHint(run({ status: "cancelled", reviewReasons: [] })), null);
 });
 
-<<<<<<< HEAD
 test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied (#551)", () => {
   const run = (deniedTools) => ({
     status: "completed",
