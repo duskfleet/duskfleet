@@ -1479,6 +1479,8 @@ export class RunManager {
         logBytes: logMeta?.bytes ?? null,
         logSha256: logMeta?.sha256 ?? null,
         logTruncated: logMeta ? result.logTruncated === true : null,
+        // A harness whose stream names no version (#556): the adapter's own `--version`, never over the init's.
+        ...(result.cliVersion && !current.claudeCodeVersion ? { claudeCodeVersion: result.cliVersion } : {}),
       });
       if (neverRan && current.resumedFromRunId) {
         // Nothing ran: give the claim back so the one retry is not used up (as for a spawn failure).

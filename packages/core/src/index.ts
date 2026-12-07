@@ -155,6 +155,7 @@ export {
   type ClaudeCodeExecutorOptions,
   resolveClaudeBinary,
 } from "./execution/claude-code.js";
+export { cliVersionFrom } from "./execution/cli-version.js";
 export {
   CODEX_NETWORK_NOTE,
   CODEX_SANDBOX_BY_MODE,

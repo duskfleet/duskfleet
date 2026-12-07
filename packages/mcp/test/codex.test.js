@@ -18,6 +18,7 @@ import {
   CODEX_CAPABILITIES,
   CodexExecutor,
   childEnv,
+  cliVersionFrom,
   createCodexState,
   HarnessRegistry,
   harnessRefusal,
@@ -203,6 +204,14 @@ test("executor: a resume keeps the thread id; an unknown thread is sessionNotFou
   }
 });
 
+test("cliVersionFrom: the version token of the first line, else the line; null when empty", () => {
+  assert.equal(cliVersionFrom("codex-cli 0.167.1\n"), "0.167.1");
+  assert.equal(cliVersionFrom("2026.11.22-e9042b2\n"), "2026.11.22-e9042b2");
+  assert.equal(cliVersionFrom("\n  2.1.321 (Claude Code)\nmore\n"), "2.1.321");
+  assert.equal(cliVersionFrom("nightly build\n"), "nightly build");
+  assert.equal(cliVersionFrom(" \n"), null);
+});
+
 test("tomlString: quotes, backslashes and control characters are escaped", () => {
   assert.equal(tomlString("plain"), '"plain"');
   assert.equal(tomlString('a"b\\c'), '"a\\"b\\\\c"');
@@ -338,6 +347,10 @@ test("a run through RunManager: completed, unpriced, persona and prompt delivere
     assert.equal(run.claudeSessionId, "01a1f616-dda1-7da0-adb2-81638c8f87ec", "Codex's thread id is the session");
     assert.equal(run.inputTokens, 33451 - 27392);
     assert.deepEqual(run.reviewReasons, []);
+    assert.equal(run.modelUsed, "gpt-5.1-codex-mini", "the stream names no model: the one asked for");
+    assert.equal(run.claudeCodeVersion, "0.167.1", "the stream has no version: the CLI's --version");
+    const init = t.runs.events(started.id).find((e) => e.type === "init");
+    assert.equal(init?.payload.model, "gpt-5.1-codex-mini", "the init event carries the model asked for");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, "fixture:edit", "the prompt went on stdin");
