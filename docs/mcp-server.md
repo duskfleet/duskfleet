@@ -39,10 +39,12 @@ agent runs on the harness its file names (`harness:`, [Harnesses](harnesses.md))
 
 | Host (`--target`) | Registered through | Can run agents on |
 |---|---|---|
-| Claude Code (`claude-code`) | `claude mcp add --scope user` | claude, copilot, codex |
-| Claude Desktop (`claude-desktop`) | `claude_desktop_config.json` (diff, backup) | claude, copilot, codex |
-| Copilot CLI (`copilot`) | `copilot mcp add` | claude, copilot, codex |
-| Codex CLI (`codex`) | `codex mcp add` | claude, copilot, codex |
+| Claude Code (`claude-code`) | `claude mcp add --scope user` | claude, copilot, codex, cursor |
+| Claude Desktop (`claude-desktop`) | `claude_desktop_config.json` (diff, backup) | claude, copilot, codex, cursor |
+| Copilot CLI (`copilot`) | `copilot mcp add` | claude, copilot, codex, cursor |
+| Codex CLI (`codex`) | `codex mcp add` | claude, copilot, codex, cursor |
+
+Cursor Agent CLI is a harness, not a host: there is no `--target cursor`.
 
 A harness is usable when its CLI is installed on this host (`doctor` lists them); a field the
 harness cannot honour is refused by name when the agent is created (`create_agent` says which
@@ -149,7 +151,7 @@ recurse into itself.
 |---|---|
 | `list_agents` | Builtin (`config/agents`) and user (`user_agents_dir`) agents with their `source` and `kind`, grouped in `byProject` |
 | `create_agent` | Write a user agent. **`kind` is required**: `own` (new persona, `system_prompt` required) or `link` (reuse an agent from a project folder: `project_agent` (older name `claude_agent`, never both) + `project_path` or `project`, target verified in the agent's harness's folder; a Copilot link takes no `system_prompt`; a new folder is registered in `data/projects.yaml`). Then `id`, optional `name`, `description`, `model`, `permission_mode`, `allowed_tools`, `disallowed_tools`, `effort`, `timeout_minutes`, `max_budget_usd`, `wrap_up_reserve_usd` (see [budget reserve](agents.md#budget-reserve-and-wrap-up-pass)), `on_failure`, `resume_budget_usd` (see [resume once](agents.md#resume-once-on-failure)), `system_prompt`, `inherit_mcp`, `add_dirs`, `project_agent`, `project`. `overwrite: true` replaces a user agent or overrides a builtin. `bypassPermissions` is not offered. |
-| `list_project_agents` | Agents a project defines in one harness's folder (`harness`, default `claude`: `.claude/agents/*.md`; `copilot`: `.github/agents/`; `codex`: `.codex/agents/*.toml`): name, description, tools, model, plus `linkable` (can a link run them) and a hint. Reuse a linkable one (`claude`, `copilot`) via `project_agent`; otherwise use `kind: "own"` ([Agents](agents.md#project-agents-per-harness)) |
+| `list_project_agents` | Agents a project defines in one harness's folder (`harness`, default `claude`: `.claude/agents/*.md`; `copilot`: `.github/agents/`; `codex`: `.codex/agents/*.toml`; `cursor`: `.cursor/agents/*.md`): name, description, tools, model, plus `linkable` (can a link run them) and a hint. Reuse a linkable one (`claude`, `copilot`) via `project_agent`; otherwise use `kind: "own"` ([Agents](agents.md#project-agents-per-harness)) |
 | `update_agent` | Merge fields into a user agent; `clear: [...]` removes optional fields. Pass `kind` to convert: `link` (with `project_agent`) or `own` (with a `system_prompt`); `clear: ["project_agent"]` (or `"claude_agent"`) unlinks and therefore needs a prompt. Builtins are read-only (override them instead). |
 | `delete_agent` | Remove a user agent file; the builtin with the same id, if any, takes over again |
 | `list_projects` | Named projects, allowed roots, executor info |

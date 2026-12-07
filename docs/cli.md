@@ -114,7 +114,9 @@ What the list commands show:
 - `agents`: id, kind (`own` / `link`), source (`builtin` / `user`), model (`default` = the Claude
   Code default, `agent` = a link that uses its project agent's model), bound project (`none`),
   budget and timeout per run, description. With no agent: `no agents yet` and the `agents create`
-  command (with `--json`: `[]`, the hint on stderr).
+  command (with `--json`: `[]`, the hint on stderr). That command, here and in `doctor`, is Claude
+  Code's (`--model haiku`) when Claude Code is found, else `--harness <name>` of the first agent
+  CLI found, with no Claude model.
 - `projects`: the `allowed_project_roots` in the header (`any directory` when there are none),
   then id, path (home as `~`) and the agents bound to each project (`+n` when they do not fit).
 - `schedules`: the scheduler first (enabled or disabled, whether a process ticks, its holder and

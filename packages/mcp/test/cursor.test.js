@@ -222,7 +222,8 @@ test("capabilities: Cursor rules only, no MCP rule, no budget, effort, sandbox, 
     [{ sandbox: true }, "sandbox"],
     [{ skills: ["s"] }, "skills"],
     [{ inherit_mcp: true }, "inherit_mcp"],
-    [{ claude_agent: "x" }, "claude_agent"],
+    // Both names of the link field (#557): the caller may have passed project_agent.
+    [{ claude_agent: "x" }, "project_agent (claude_agent)"],
     [{ codex_network: true }, "codex_network"],
   ]) {
     const why = harnessRefusal({ harness: "cursor", ...fields }, builtinHarnesses);
@@ -341,6 +342,7 @@ test("a run through RunManager: completed, unpriced, body ahead of the task, per
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");
     assert.equal(run.claudeSessionId, sessionOf("edit"), "Cursor's session id is the session");
+    assert.equal(run.claudeCodeVersion, "2026.11.22-e9042b2", "the stream has no version: the CLI's --version");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, cursorPrompt("fixture:edit", "Be brief.\n"), "body block, then the task, on stdin");

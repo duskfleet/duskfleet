@@ -19,6 +19,7 @@ import {
   CODEX_FAILURES,
   CodexExecutor,
   childEnv,
+  cliVersionFrom,
   createCodexState,
   HarnessRegistry,
   harnessRefusal,
@@ -30,6 +31,7 @@ import {
   RunRepository,
   resolveCodexBinary,
   runFixHint,
+  startedSessionId,
   tomlString,
 } from "@duskfleet/core";
 
@@ -205,6 +207,14 @@ test("executor: a resume keeps the thread id; an unknown thread is sessionNotFou
   }
 });
 
+test("cliVersionFrom: the version token of the first line, else the line; null when empty", () => {
+  assert.equal(cliVersionFrom("codex-cli 0.167.1\n"), "0.167.1");
+  assert.equal(cliVersionFrom("2026.11.22-e9042b2\n"), "2026.11.22-e9042b2");
+  assert.equal(cliVersionFrom("\n  2.1.321 (Claude Code)\nmore\n"), "2.1.321");
+  assert.equal(cliVersionFrom("nightly build\n"), "nightly build");
+  assert.equal(cliVersionFrom(" \n"), null);
+});
+
 test("tomlString: quotes, backslashes and control characters are escaped", () => {
   assert.equal(tomlString("plain"), '"plain"');
   assert.equal(tomlString('a"b\\c'), '"a\\"b\\\\c"');
@@ -231,7 +241,8 @@ test("every field Codex cannot honour is refused, by name", () => {
   for (const [fields, name] of cases) {
     const why = harnessRefusal({ harness: "codex", ...fields }, builtinHarnesses);
     // claude_agent adds the remedy after a colon (#494); every other field is the bare refusal.
-    if (name === "claude_agent") assert.match(why, /^claude_agent is not supported by harness codex: .*kind "own"/);
+    if (name === "claude_agent")
+      assert.match(why, /^project_agent \(claude_agent\) is not supported by harness codex: .*kind "own"/);
     else assert.equal(why, `${name} is not supported by harness codex`);
   }
   for (const mode of ["plan", "auto", "default", "bypassPermissions"]) {
@@ -332,7 +343,20 @@ test("a run through RunManager: completed, unpriced, persona and prompt delivere
   try {
     const started = await t.runs.startRun({ agentId: "helper", projectPath: t.project, prompt: "fixture:edit" });
     assert.equal(started.harness, "codex");
+    assert.equal(
+      startedSessionId(started, builtinHarnesses),
+      null,
+      "the placeholder is never shown as the session (#554)",
+    );
     const run = await t.runs.waitForRun(started.id, 15_000);
+    assert.equal(
+      startedSessionId({ ...run, continuedFromRunId: "earlier" }, builtinHarnesses),
+      run.claudeSessionId,
+      "a continued session passes a known id: shown",
+    );
+    for (const harness of ["claude", "copilot"])
+      assert.equal(startedSessionId({ ...started, harness }, builtinHarnesses), started.claudeSessionId, harness);
+    assert.equal(startedSessionId({ ...started, harness: "cursor" }, builtinHarnesses), null, "cursor");
     assert.equal(run.status, "completed");
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");
@@ -340,6 +364,10 @@ test("a run through RunManager: completed, unpriced, persona and prompt delivere
     assert.equal(run.claudeSessionId, "01a1f616-dda1-7da0-adb2-81638c8f87ec", "Codex's thread id is the session");
     assert.equal(run.inputTokens, 33451 - 27392);
     assert.deepEqual(run.reviewReasons, []);
+    assert.equal(run.modelUsed, "gpt-5.1-codex-mini", "the stream names no model: the one asked for");
+    assert.equal(run.claudeCodeVersion, "0.167.1", "the stream has no version: the CLI's --version");
+    const init = t.runs.events(started.id).find((e) => e.type === "init");
+    assert.equal(init?.payload.model, "gpt-5.1-codex-mini", "the init event carries the model asked for");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, "fixture:edit", "the prompt went on stdin");
