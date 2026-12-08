@@ -194,7 +194,8 @@ test("a project registered through a symlink: runs started with its path (as wri
     new RunRepository(db),
     new ClaudeCodeExecutor({ binary: config.claude.binary, strictMcpConfig: true, allowBypassPermissions: false }),
   );
-  const run = async (target) => runs.waitForRun((await runs.startRun({ prompt: "ok", agentId: "free", ...target })).id, 15_000);
+  const run = async (target) =>
+    runs.waitForRun((await runs.startRun({ prompt: "ok", agentId: "free", ...target })).id, 15_000);
   try {
     // Started with the registered (symlinked) path: recognised as the project, settings and all.
     const byPath = await run({ projectPath: linkedProj });
@@ -204,7 +205,11 @@ test("a project registered through a symlink: runs started with its path (as wri
     const budget = runs.setBudget({ scope: "project", scopeId: "symproj", amountUsd: 0.005 });
     assert.equal(runs.budgetStatuses()[0].spentUsd, 0.0123);
     for (const target of [{ projectId: "symproj" }, { projectPath: linkedProj }, { projectPath: realProj }]) {
-      await assert.rejects(runs.startRun({ prompt: "ok", agentId: "free", ...target }), BudgetError, JSON.stringify(target));
+      await assert.rejects(
+        runs.startRun({ prompt: "ok", agentId: "free", ...target }),
+        BudgetError,
+        JSON.stringify(target),
+      );
     }
 
     // A row of an older build: realpath stored, no project id. Still counted by the project's path.
