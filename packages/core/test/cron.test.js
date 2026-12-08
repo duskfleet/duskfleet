@@ -48,6 +48,44 @@ test("DST: clocks go back on 2026-10-25, a 09:00 London job fires once at 09:00 
   assert.equal(mon.toISOString(), "2026-10-26T09:00:00.000Z");
 });
 
+test("DST: clocks go back on 2026-10-25, a 01:30 London job in the repeated hour fires once, at 01:30 BST", () => {
+  const spec = parseCron("30 1 * * *");
+  assert.equal(spec.fixedTime, true);
+  const first = nextFire(spec, new Date("2026-10-24T02:00:00Z"), LONDON);
+  assert.equal(first.toISOString(), "2026-10-25T00:30:00.000Z", "first occurrence, 01:30 BST");
+  const next = nextFire(spec, first, LONDON);
+  assert.equal(next.toISOString(), "2026-10-26T01:30:00.000Z", "not again at 01:30 GMT");
+  // Created after the first occurrence: the repeated 01:30 GMT is still not a fire.
+  assert.equal(nextFire(spec, new Date("2026-10-25T00:45:00Z"), LONDON).toISOString(), "2026-10-26T01:30:00.000Z");
+});
+
+test("DST: clocks go back on 2026-11-01, a 01:15 New York job fires once", () => {
+  const spec = parseCron("15 1 * * *");
+  const first = nextFire(spec, new Date("2026-10-31T12:00:00Z"), "America/New_York");
+  assert.equal(first.toISOString(), "2026-11-01T05:15:00.000Z", "01:15 EDT");
+  assert.equal(nextFire(spec, first, "America/New_York").toISOString(), "2026-11-02T06:15:00.000Z");
+});
+
+test("DST: clocks go back, jobs with * in the minute or hour field fire in both copies of the hour", () => {
+  const every30 = parseCron("*/30 1 * * *");
+  assert.equal(every30.fixedTime, false);
+  const fires = [];
+  let t = new Date("2026-10-24T23:00:00Z");
+  for (let i = 0; i < 4; i++) {
+    t = nextFire(every30, t, LONDON);
+    fires.push(t.toISOString());
+  }
+  assert.deepEqual(fires, [
+    "2026-10-25T00:00:00.000Z",
+    "2026-10-25T00:30:00.000Z",
+    "2026-10-25T01:00:00.000Z",
+    "2026-10-25T01:30:00.000Z",
+  ]);
+  const hourly = parseCron("30 * * * *");
+  assert.equal(hourly.fixedTime, false);
+  assert.equal(nextFire(hourly, new Date("2026-10-25T00:30:00Z"), LONDON).toISOString(), "2026-10-25T01:30:00.000Z");
+});
+
 test("DST: clocks go forward on 2026-03-29, a 01:30 London job that does not exist that night is skipped to the next day", () => {
   const spec = parseCron("30 1 * * *");
   const next = nextFire(spec, new Date("2026-03-28T02:00:00Z"), LONDON); // Sat 02:00 GMT

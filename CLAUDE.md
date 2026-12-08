@@ -87,7 +87,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
 
 - Scheduler (`packages/core/src/scheduler/`): schedules are DB rows (migration 4), cron is the
   in-house 5-field parser in `cron.ts` (no dependency; DST-safe by re-deriving local time per
-  candidate minute). Only the SQLite lease holder ticks; the holder is `<role>@host:pid`
+  candidate minute; a `fixedTime` spec, no `*` in minute or hour, fires once in the repeated
+  hour when clocks go back, at the first occurrence). Only the SQLite lease holder ticks; the holder is `<role>@host:pid`
   (`serve` / `mcp` / `cli`, `parseHolder`). Busy is never a queue: one deferred fire per
   schedule (`scheduler.defer_busy`, migration 22, `deferred_until` = next cron occurrence),
   retried every tick, a busy retry writes no row, expiry = `skipped_busy`, pause drops it;

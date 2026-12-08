@@ -10,7 +10,8 @@
  *
  * `nextFire` walks forward one minute (or one hour when the hour cannot match)
  * and re-derives the local time of each candidate through Intl, so DST shifts
- * cannot make it skip a valid instant.
+ * cannot make it skip a valid instant. A fixed-time job (`fixedTime`) skips the second
+ * occurrence of a local time repeated when clocks go back, so it fires once that night.
  */
 
 export interface CronSpec {
@@ -22,6 +23,13 @@ export interface CronSpec {
   dayOfWeek: Set<number>;
   domRestricted: boolean;
   dowRestricted: boolean;
+  /**
+   * Neither the minute nor the hour field contains `*` (as in Vixie cron): a fixed local
+   * time such as `30 1 * * *`. On the night clocks go back it fires once, at the first
+   * occurrence of the repeated local time; jobs with `*` there (every N minutes, `0 * * * *`)
+   * fire on both, since they count elapsed time.
+   */
+  fixedTime: boolean;
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -46,6 +54,7 @@ export function parseCron(expression: string): CronSpec {
     dayOfWeek: normalizeDow(parseField(dow, 0, 7, DAYS, "day-of-week")),
     domRestricted: dom !== "*",
     dowRestricted: dow !== "*",
+    fixedTime: !min.includes("*") && !hr.includes("*"),
   };
 }
 
@@ -162,6 +171,26 @@ function matches(spec: CronSpec, p: LocalParts): boolean {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+/** Local wall time of `p` read as if it were UTC, in ms (minute precision). */
+function wallMs(p: LocalParts): number {
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+}
+
+/**
+ * True when the local wall time `p` of the whole-minute instant `t` already occurred earlier,
+ * i.e. `t` is in the hour repeated after clocks go back. The UTC offset three hours before is
+ * the pre-change one (no zone changes twice within three hours); when it is larger, the same
+ * wall time happened `offset difference` ms earlier, provided that earlier instant still shows it.
+ */
+function isRepeatedWallTime(t: number, p: LocalParts, timeZone: string): boolean {
+  const offset = wallMs(p) - t;
+  const before = t - 3 * HOUR;
+  const offsetBefore = wallMs(localParts(new Date(before), timeZone)) - before;
+  if (offsetBefore <= offset) return false;
+  const earlier = t - (offsetBefore - offset);
+  return wallMs(localParts(new Date(earlier), timeZone)) === wallMs(p);
+}
+
 /**
  * First instant strictly after `after` that matches the spec in `timeZone`.
  * Returns null when nothing matches within `horizonDays`.
@@ -172,7 +201,7 @@ export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonD
   while (t <= limit) {
     const d = new Date(t);
     const p = localParts(d, timeZone);
-    if (matches(spec, p)) return d;
+    if (matches(spec, p) && !(spec.fixedTime && isRepeatedWallTime(t, p, timeZone))) return d;
     // Nothing in this hour can match: jump to the next hour boundary (DST-safe, re-derived each loop).
     if (!spec.hour.has(p.hour) || !spec.month.has(p.month)) t += (60 - p.minute) * MINUTE;
     else t += MINUTE;

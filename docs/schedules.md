@@ -16,6 +16,11 @@ to one) and model and effort overrides.
 
 The cron parser is in-house (no dependency) and DST-safe: it re-derives local time per
 candidate minute, so a schedule at 08:00 fires at 08:00 on both sides of a clock change.
+On the night clocks go back, a fixed-time schedule (no `*` in the minute or hour field, such
+as `30 1 * * *`) whose time falls in the repeated hour fires once, at the first occurrence of
+that local time; schedules with `*` there (`*/30 1 * * *`, `30 * * * *`) fire in both copies
+of the hour, since they count elapsed time. A time skipped when clocks go forward does not
+fire that day.
 
 Coming from `claude -p` in cron, launchd or a systemd timer? The guide
 [Run Claude Code on a schedule on your own machine](guides/run-claude-code-on-a-schedule.md)
