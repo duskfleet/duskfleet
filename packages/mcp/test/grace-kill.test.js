@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -128,21 +128,32 @@ for (const how of ["timed_out", "cancelled"]) {
           prompt: "hang-escape",
           sessionId: randomUUID(),
           permissionMode: "acceptEdits",
-          ...(how === "timed_out" ? { timeoutMs: 600 } : {}),
+          // Long enough for a slow machine's node to start the fake and its daemon first: a
+          // timeout before the daemon exists would test nothing (and leave no escaped.pid).
+          ...(how === "timed_out" ? { timeoutMs: 3_000 } : {}),
         },
         (ev) => {
           if (how !== "cancelled" || cancelled || ev.type !== "init" || !handle) return;
           cancelled = true;
-          setTimeout(() => handle.cancel(), 300); // after the fake has started its daemon
+          // Cancel once the fake has started its daemon (it writes escaped.pid right after).
+          const pidFile = path.join(cwd, "escaped.pid");
+          const poll = setInterval(() => {
+            if (!existsSync(pidFile)) return;
+            clearInterval(poll);
+            handle.cancel();
+          }, 50);
         },
       );
       const result = await handle.done;
       const elapsed = Date.now() - t0;
       escapedPid = Number(readFileSync(path.join(cwd, "escaped.pid"), "utf8"));
       assert.equal(result.outcome, how);
-      assert.ok(elapsed < 5_000, `settled after ${elapsed} ms, not when the descendant exits`);
+      // The daemon holds stdout for 30 s: settling well before that is the point.
+      assert.ok(elapsed < 15_000, `settled after ${elapsed} ms, not when the descendant exits`);
       assert.equal(alive(escapedPid), true, "the descendant is outside the group: still alive");
     } finally {
+      const pidFile = path.join(cwd, "escaped.pid");
+      if (!escapedPid && existsSync(pidFile)) escapedPid = Number(readFileSync(pidFile, "utf8"));
       if (escapedPid && alive(escapedPid)) process.kill(escapedPid, "SIGKILL");
       rmSync(cwd, { recursive: true, force: true });
     }
