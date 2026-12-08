@@ -233,7 +233,10 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `bootstrap.ts`; `assertAgentFitsHarness` refuses (create / update and `startRun`, field named) any
   field the adapter's `capabilities` cannot honour, never drops or approximates it. CLI-specific
   pre-flight (link's project agent, required MCP servers, shadowed skills) is the adapter's
-  `prepare`; `RunManager` never names a harness. Copilot (`execution/copilot.ts`, parser
+  `prepare`; `RunManager` never names a harness. Failure wording is per harness too (#550,
+  `execution/harness-failures.ts`): the `auth_required` / `model_not_found` patterns each executor
+  passes to `classifyFailure`, and every fix line or label naming the CLI (`runFixHint`,
+  `failureLabel` pick by `run.harness`); never a Claude Code hint on another harness's run. Copilot (`execution/copilot.ts`, parser
   `copilot-jsonl.ts`, rules `copilot-rules.ts`) takes Copilot's own tool rules verbatim (`toolRule`
   capability; Claude rules refused by name), is registered only when its binary resolves
   (`COPILOT_BIN` > `copilot.binary` > PATH), and its parser follows the real-run fixtures in
