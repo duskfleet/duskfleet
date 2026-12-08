@@ -178,7 +178,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `config.skippedAgents` (`loadAgentDir`, #462), its id is unavailable (a broken user file never
   falls back to the builtin of the same id; `skippedAgentError` names the file for runs, schedules
   and gates), and `list_agents`, `agents` and `doctor` list it. `duskfleet.yaml` and the
-  `projects.yaml` files stay fatal (`writeGlobalFile` relies on the throw). That path is one, in core
+  `projects.yaml` files stay fatal (`writeGlobalFile` relies on the throw; an unknown key in
+  `duskfleet.yaml`, top level or nested, is refused too, #526: `globalSchema` is `.strict()`). That path is one, in core
   (`core/src/config/agent-create.ts`); never re-implement it in a caller. They also refuse home paths and secret-looking values in any field
   (`assertAgentSpecClean`, `core/src/config/agent-lint.ts`); `add_dirs` under home become `~/...`.
 - **Two agent kinds, always explicit**: `own` (persona written here, body = system prompt,

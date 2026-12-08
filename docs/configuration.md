@@ -96,6 +96,17 @@ scheduler:
 Config is re-read on every run and every `list_*` tool call: edits apply without restarting
 anything.
 
+A key the loader does not know, at the top level or inside a section, is an error, never ignored:
+a misspelled `claude.default_max_budget` would otherwise leave every run on the default cap. The
+error names the file and the key, with the key it most likely meant:
+
+```text
+invalid config file <config>/duskfleet.yaml: unknown key "claude.default_max_budget" (did you mean claude.default_max_budget_usd?)
+```
+
+Like any other error in this file, it stops the CLI, the MCP server and `serve` at start; a
+process already running keeps its last good configuration until the file loads again.
+
 The dashboard's [Settings page](dashboard.md) edits most of these keys in this same file
 (comments kept; a value the loader refuses is rolled back), so a hand edit and a dashboard edit
 are the same thing. There are no overrides stored elsewhere.
