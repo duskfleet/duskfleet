@@ -32,7 +32,7 @@ import {
   upsertUserProject,
   validateProjectPath,
 } from "@duskfleet/core";
-import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel } from "./agent-clis.js";
+import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel, shippedHarnessLabels } from "./agent-clis.js";
 import type { App } from "./bootstrap.js";
 
 export const FIRST_RUN_AGENT_ID = "first-run";
@@ -290,8 +290,7 @@ async function chooseHarness(
   const byDefault = defaultHarness(usable);
   if (!byDefault) {
     return {
-      refused:
-        "no agent CLI is usable (Claude Code, GitHub Copilot CLI or Codex CLI; any one is enough): run duskfleet init to see what is missing",
+      refused: `no agent CLI is usable (${shippedHarnessLabels()}; any one is enough): run duskfleet init to see what is missing`,
     };
   }
   if (!options.askHarness || usable.length < 2) return { harness: byDefault };

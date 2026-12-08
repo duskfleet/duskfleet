@@ -5,6 +5,7 @@ import {
   RUN_TITLE_MAX,
   type Run,
   type RunAgent,
+  resumeCommand,
   runCostLabel,
   runLabel,
   subagentView,
@@ -17,7 +18,7 @@ import { errorResult, jsonResult, type ToolContext } from "../server.js";
 const MAX_WAIT_SECONDS = 300;
 const OUTPUT_LIMIT = 8_000;
 
-function presentRun(run: Run, includeOutput: boolean) {
+function presentRun(run: Run, includeOutput: boolean, ctx: ToolContext) {
   const { rawResultJson, resultText, ...rest } = run;
   return {
     ...rest,
@@ -25,7 +26,8 @@ function presentRun(run: Run, includeOutput: boolean) {
     costLabel: runCostLabel(run.billingType),
     /** What to list the run under: its title, else the first prompt line. */
     label: runLabel(run),
-    resumeCommand: run.claudeSessionId ? `claude --resume ${run.claudeSessionId}` : null,
+    /** The run's own harness's resume form, to run inside the project; null without a session or a known harness. */
+    resumeCommand: resumeCommand(run, { dataDir: ctx.runs.config.dataDir }),
     resultText: includeOutput
       ? resultText
       : resultText && resultText.length > 300
@@ -120,7 +122,7 @@ export function registerRunTools(server: McpServer, ctx: ToolContext): void {
         if (args.wait_seconds) {
           run = await ctx.runs.waitForRun(run.id, args.wait_seconds * 1000);
         }
-        return jsonResult(presentRun(run, Boolean(args.wait_seconds)));
+        return jsonResult(presentRun(run, Boolean(args.wait_seconds), ctx));
       } catch (err) {
         return errorResult(err);
       }
@@ -143,7 +145,7 @@ export function registerRunTools(server: McpServer, ctx: ToolContext): void {
     async ({ run_id, include_output }) => {
       const run = ctx.runs.getRun(run_id);
       if (!run) return errorResult(`run not found: ${run_id}`);
-      const view = presentRun(run, Boolean(include_output));
+      const view = presentRun(run, Boolean(include_output), ctx);
       const subagents = ctx.runs.agents(run_id).map((s) => presentSubagent(s, Boolean(include_output)));
       /** The run that continued this one's session after a budget / timeout failure (on_failure: resume_once), or null. */
       const resumedByRunId = ctx.runs.resumedBy(run_id)?.id ?? null;
@@ -209,7 +211,7 @@ export function registerRunTools(server: McpServer, ctx: ToolContext): void {
       try {
         ctx.runs.cancelRun(run_id);
         const run = await ctx.runs.waitForRun(run_id, 8_000);
-        return jsonResult(presentRun(run, false));
+        return jsonResult(presentRun(run, false, ctx));
       } catch (err) {
         return errorResult(err);
       }

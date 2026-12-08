@@ -9,9 +9,9 @@
  */
 import {
   type BudgetStatus,
-  CLAUDE_NOT_FOUND_FIX,
-  FAILURE_FIXES,
   type FailureCode,
+  failureFix,
+  harnessFailures,
   isClaudeNotFound,
   isOrphaned,
   linkFolder,
@@ -61,18 +61,29 @@ export type Tone = "bad" | "warn" | "neutral";
 /** The codes of the login section: setup errors of the whole machine, not of one agent. */
 export type LoginCode = "auth_required" | "provider_quota" | "claude_not_found";
 
-/** The fix text "How to fix" opens: core's `FAILURE_FIXES`, one place with the CLI's hint table. */
+/**
+ * The fix text "How to fix" opens, for a run of `harness` (#550: Claude Code's when absent): core's
+ * `failureFix` and the harness's not-found line, one place with the CLI's hint table.
+ */
+export function loginFix(code: LoginCode, harness?: string | null): string {
+  const texts = harnessFailures(harness);
+  return code === "claude_not_found" ? texts.fixes.not_found : failureFix(code, null, texts);
+}
+
+/** Claude Code's fixes (the default harness); `loginFix` gives another harness's. */
 export const LOGIN_FIXES: Record<LoginCode, string> = {
-  auth_required: FAILURE_FIXES.auth_required,
-  provider_quota: FAILURE_FIXES.provider_quota,
-  claude_not_found: CLAUDE_NOT_FOUND_FIX,
+  auth_required: loginFix("auth_required"),
+  provider_quota: loginFix("provider_quota"),
+  claude_not_found: loginFix("claude_not_found"),
 };
 
-const LOGIN_LABELS: Record<LoginCode, { badge: string; summary: string }> = {
-  auth_required: { badge: "Login error", summary: "Not logged in" },
-  provider_quota: { badge: "Quota", summary: "Usage limit reached" },
-  claude_not_found: { badge: "Claude not found", summary: "Claude Code not found" },
-};
+/** Badge and summary of a login code on a run of `harness`; the not-found ones name the CLI. */
+function loginLabels(code: LoginCode, harness: string): { badge: string; summary: string } {
+  if (code === "auth_required") return { badge: "Login error", summary: "Not logged in" };
+  if (code === "provider_quota") return { badge: "Quota", summary: "Usage limit reached" };
+  const name = `${harness.charAt(0).toUpperCase()}${harness.slice(1)}`;
+  return { badge: `${name} not found`, summary: `${harnessFailures(harness).cli} not found` };
+}
 
 /**
  * What every item carries for the "seen" state (DS-32, issue #430). The ack key is
@@ -99,8 +110,10 @@ export interface LoginItem extends ItemBase {
   key: string;
   tone: "bad";
   code: LoginCode;
+  /** The harness whose CLI failed (`claude` for older rows): one item per harness and code. */
+  harness: string;
   badge: string;
-  /** "claude CLI · 3 agents" */
+  /** "claude CLI · 3 agents", "cursor CLI · 1 agent" */
   title: string;
   detail: string;
   agents: string[];
@@ -243,7 +256,7 @@ export type AttentionRun = Pick<
   | "errorCode"
   | "reviewReasons"
   | "deniedTools"
-> & { projectLabel: string };
+> & { projectLabel: string; harness?: string | undefined };
 
 export type AttentionSchedule = Pick<
   Schedule,
@@ -348,39 +361,48 @@ function reviewDetail(run: AttentionRun): string {
 
 function loginItems(runs: AttentionRun[]): { items: LoginItem[]; folded: Set<string> } {
   const folded = new Set<string>();
-  const byCode = new Map<LoginCode, AttentionRun[]>();
-  const done = new Set<LoginCode>();
-  // Newest first: a code's runs count until a later run (any agent) ended without that code.
+  // One group per harness and code (#550): a Cursor login error is not Claude Code's.
+  const byGroup = new Map<string, { code: LoginCode; harness: string; list: AttentionRun[] }>();
+  const done = new Set<string>();
+  // Newest first: a code's runs count until a later run of the same harness (any agent) ended without that code.
   for (const run of runs) {
+    const harness = run.harness ?? "claude";
     const code = loginCode(run);
     for (const c of ["auth_required", "provider_quota", "claude_not_found"] as const) {
-      if (c !== code) done.add(c);
+      if (c !== code) done.add(`${harness}:${c}`);
     }
-    if (!code || done.has(code)) continue;
-    byCode.set(code, [...(byCode.get(code) ?? []), run]);
+    const group = `${harness}:${code}`;
+    if (!code || done.has(group)) continue;
+    const entry = byGroup.get(group) ?? { code, harness, list: [] };
+    entry.list.push(run);
+    byGroup.set(group, entry);
   }
   const items: LoginItem[] = [];
-  for (const [code, list] of byCode) {
+  for (const { code, harness, list } of byGroup.values()) {
     for (const r of list) folded.add(r.id);
     const agents = [...new Set(list.map((r) => r.agentId))];
-    const label = LOGIN_LABELS[code];
+    const label = loginLabels(code, harness);
+    // Claude Code keeps its pre-#550 subject, so its key does not change.
+    const subjectId = harness === "claude" ? code : `${harness}:${code}`;
     items.push({
       kind: "login",
-      key: `login:${code}`,
-      subjectId: code,
+      key: `login:${subjectId}`,
+      subjectId,
       eventId: list[0]!.id,
       dismissable: false,
-      label: `claude CLI · ${label.badge.toLowerCase()}`,
+      label: `${harness} CLI · ${label.badge.toLowerCase()}`,
       tone: "bad",
       code,
+      harness,
       badge: label.badge,
-      title: `claude CLI · ${plural(agents.length, "agent")}`,
-      detail: `${label.summary}: ${plural(list.length, "run")} failed with ${code} (${agents.join(", ")})`,
+      title: `${harness} CLI · ${plural(agents.length, "agent")}`,
+      // `claude_not_found` is the code's historic name; the text says what happened, for any CLI.
+      detail: `${label.summary}: ${plural(list.length, "run")} failed with ${code === "claude_not_found" ? "spawn ENOENT" : code} (${agents.join(", ")})`,
       agents,
       runs: list.length,
       runId: list[0]!.id,
       at: at(list[0]!),
-      fix: LOGIN_FIXES[code],
+      fix: loginFix(code, harness),
     });
   }
   return { items: items.sort(newestFirst), folded };
