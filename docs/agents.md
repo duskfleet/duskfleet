@@ -82,7 +82,9 @@ see [where the unattended envelope lives](security.md#where-the-unattended-envel
 
 An agent file you edit by hand can break: invalid frontmatter (or an opening `---` that is never
 closed), an id another file in the same
-directory already has, or a `project:` that is not in `projects.yaml`. Duskfleet skips that one
+directory already has, no `id:` with a file name that is not a valid agent id (lowercase letters,
+digits, `-` or `_`: `My Agent.md` and `rev.agent.md` are skipped; add an `id:` or rename the
+file), or a `project:` that is not in `projects.yaml`. Duskfleet skips that one
 file and loads everything else, so the other agents keep running and their schedules keep firing.
 
 A frontmatter key Duskfleet does not know counts as invalid frontmatter: it is never dropped.

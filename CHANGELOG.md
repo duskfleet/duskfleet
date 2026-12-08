@@ -8,6 +8,10 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **An agent file with no `id:` whose file name is not a valid agent id** (`My Agent.md`, `rev.agent.md`) is now skipped and listed by `list_agents`, `agents` and `doctor`, like a declared invalid `id:`. It used to load under its file name, which `update_agent` and `delete_agent` refuse. An agent that loaded that way stops loading: add an `id:` or rename the file ([#535](https://github.com/duskfleet/duskfleet/issues/535)).
+
 ## [0.6.0] - 2026-11-26
 
 Four schema migrations (32 to 35) run on the first open of an existing database; nothing to do by hand.

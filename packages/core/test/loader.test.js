@@ -128,6 +128,28 @@ test("a misspelled frontmatter key skips the file, naming the key and the one it
   assert.match(s.error, /unknown frontmatter key "flavour"(;|$)/, "no guess when nothing is close");
 });
 
+test("a file without id: whose name is not a valid agent id is skipped, naming the file (#535)", () => {
+  const { configDir, dataDir } = makeConfig({
+    userAgents: {
+      "My Agent": agentFile("hand written"),
+      "x.y": agentFile("dotted"),
+      named: agentFile("declared", "id: fine-id\n"),
+      "Declared Ok": agentFile("declared in a badly named file", "id: declared-ok\n"),
+      plain_ok: agentFile("valid file name"),
+    },
+  });
+  const config = loadConfig(configDir);
+  assert.deepEqual([...config.agents.keys()].sort(), ["declared-ok", "fine-id", "plain_ok"]);
+  const byId = new Map(config.skippedAgents.map((s) => [s.id, s]));
+  assert.deepEqual([...byId.keys()].sort(), ["My Agent", "x.y"]);
+  const s = byId.get("My Agent");
+  assert.equal(s.sourcePath, path.join(dataDir, "agents", "My Agent.md"));
+  assert.equal(s.source, "user");
+  assert.match(s.error, /My Agent\.md/);
+  assert.match(s.error, /file name "My Agent" is not a valid agent id \(lowercase letters, digits, - or _\)/);
+  assert.match(byId.get("x.y").error, /file name "x\.y" is not a valid agent id/);
+});
+
 /** A UTF-8 byte order mark, built from its code point so the source holds no invisible character. */
 const BOM = String.fromCharCode(0xfeff);
 
