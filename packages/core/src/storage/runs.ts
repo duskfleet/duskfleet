@@ -579,7 +579,10 @@ export class RunRepository {
       where.push("EXISTS (SELECT 1 FROM json_each(COALESCE(review_reasons_json, '[]')) WHERE value = ?)");
       values.push(filter.reason);
     }
-    const limit = Math.min(Math.max(filter.limit ?? 20, 1), 200);
+    // A non-finite limit (NaN from a caller's Number("abc")) is the default; a fraction is floored:
+    // node:sqlite refuses to bind either as `LIMIT ?` (#529).
+    const requested = filter.limit !== undefined && Number.isFinite(filter.limit) ? Math.floor(filter.limit) : 20;
+    const limit = Math.min(Math.max(requested, 1), 200);
     values.push(limit);
     const sql = `SELECT * FROM runs ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT ?`;
     return (this.db.prepare(sql).all(...values) as unknown as RunRow[]).map(rowToRun);

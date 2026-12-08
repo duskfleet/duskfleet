@@ -1096,6 +1096,10 @@ async function main(): Promise<void> {
       if (values.status && !(RUN_STATUSES as readonly string[]).includes(values.status)) {
         commandUsage("runs", `unknown status "${values.status}": one of ${RUN_STATUSES.join(", ")}`);
       }
+      // Whole numbers from 1 only: anything else used to reach SQLite as `LIMIT ?` (#529).
+      if (values.limit !== undefined && !/^\s*[1-9]\d*\s*$/.test(values.limit)) {
+        commandUsage("runs", `--limit must be a whole number from 1, got "${values.limit}"`);
+      }
       const app = await open();
       const filter: Parameters<typeof app.runs.listRuns>[0] = {};
       if (values.status) filter.status = values.status as RunStatus;

@@ -18,7 +18,7 @@ npx duskfleet run --no-wait --project /path -- "..."     # return immediately (s
 npx duskfleet run --project my-app --title "fix #381" -- "..."   # list the run under a title instead of the first prompt line (max 120 chars)
 npx duskfleet run --project . --agent fixer -- "..."     # relative path: resolved from the shell's directory
 npx duskfleet run --first [--project /path]              # the guided first run of init again (haiku, costs cents)
-npx duskfleet runs --status completed --limit 10
+npx duskfleet runs --status completed --limit 10   # --limit: a whole number from 1 (default 20, at most 200)
 npx duskfleet run-info <run_id> --events   # includes subagents; --events adds the timeline
 npx duskfleet repair-subagents             # backfill subagent rows of finished runs from their logs
 npx duskfleet agents                                     # empty list + a hint to agents create on a fresh install
