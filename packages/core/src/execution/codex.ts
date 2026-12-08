@@ -33,8 +33,10 @@ import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
+import { probeCliVersion } from "./cli-version.js";
 import { type CodexStreamState, createCodexState, ingestCodexLine, isCodexSessionNotFound } from "./codex-jsonl.js";
-import { CODEX_CAPABILITIES, CODEX_HARNESS } from "./harness.js";
+import { CODEX_CAPABILITIES, CODEX_HARNESS, LINK_FIELD } from "./harness.js";
+import { CODEX_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
 import { releaseStdioAfterExit } from "./stdio-release.js";
@@ -99,7 +101,7 @@ export class CodexExecutor implements Executor {
     if (request.disallowedTools?.length) throw new Error("disallowed_tools is not supported by harness codex");
     if (request.addDirs?.length) throw new Error("add_dirs is not supported by harness codex");
     if (request.inheritMcp) throw new Error("inherit_mcp is not supported by harness codex");
-    if (request.claudeAgent) throw new Error("claude_agent is not supported by harness codex");
+    if (request.claudeAgent) throw new Error(`${LINK_FIELD} is not supported by harness codex`);
     if (request.sandbox) throw new Error("sandbox is not supported by harness codex");
     if (!request.network) return { notes: [] };
     if (CODEX_SANDBOX_BY_MODE[request.permissionMode as keyof typeof CODEX_SANDBOX_BY_MODE] !== "workspace-write")
@@ -181,6 +183,10 @@ export class CodexExecutor implements Executor {
     }
 
     const state = createCodexState();
+    // The stream names neither the CLI version nor the model (#556): `--version`, and the model asked
+    // for (`-m`; a resume passes none, so it records none).
+    const version = probeCliVersion(() => this.version());
+    const model = req.resumeSessionId ? null : (req.model ?? null);
     let outcome: ExecutionResult["outcome"] | null = null; // set by cancel / timeout
     let inactive = false;
     let closed = false;
@@ -242,7 +248,7 @@ export class CodexExecutor implements Executor {
         signal: null,
         state,
         sessionId: req.resumeSessionId ?? req.sessionId,
-        model: req.resumeSessionId ? null : (req.model ?? null),
+        model,
         sessionNotFound: false,
       });
       return { command, pid: null, cancel: () => {}, done: ended.then(() => result) };
@@ -276,7 +282,12 @@ export class CodexExecutor implements Executor {
       const stdout = createInterface({ input: child.stdout!, crlfDelay: Number.POSITIVE_INFINITY });
       stdout.on("line", (line) => {
         logStream?.write(`${line}\n`);
-        for (const ev of ingestCodexLine(state, line)) emit(ev);
+        for (const ev of ingestCodexLine(state, line))
+          emit(
+            ev.type === "init"
+              ? { ...ev, model: ev.model ?? model, cliVersion: ev.cliVersion ?? version.current() }
+              : ev,
+          );
         armInactivity();
         if (state.turnEnd && !resultTimer && !graceKilled && !closed)
           resultTimer = setTimeout(graceKill, resultGraceMs);
@@ -336,14 +347,15 @@ export class CodexExecutor implements Executor {
             signal: sig,
             state,
             sessionId: req.resumeSessionId ?? req.sessionId,
-            model: req.resumeSessionId ? null : (req.model ?? null),
+            model,
             sessionNotFound,
           }),
         );
       });
     }).then(async (result) => {
       await logStream?.end(); // RunManager hashes the log when the run ends
-      return logStream?.truncated ? { ...result, logTruncated: true } : result;
+      const cliVersion = await version.settled;
+      return { ...result, cliVersion, ...(logStream?.truncated ? { logTruncated: true } : {}) };
     });
 
     if (req.timeoutMs && req.timeoutMs > 0) timeoutTimer = setTimeout(() => terminate("timed_out"), req.timeoutMs);
@@ -422,14 +434,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      CODEX_FAILURES,
+    ),
     rawResult: state.turnEnd?.raw ?? null,
     subagents: [],
   };

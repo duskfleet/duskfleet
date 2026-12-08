@@ -237,6 +237,11 @@ export interface ExecutionResult {
   subagents: SubagentRecord[];
   /** The log writer stopped at `maxLogBytes` (the log ends with the `duskfleet_log_truncated` line). */
   logTruncated?: boolean;
+  /**
+   * The CLI's version from its own `--version`, for a harness whose stream reports none (Codex,
+   * Cursor: `cli-version.ts`). Executors whose `init` carries it leave it out.
+   */
+  cliVersion?: string | null;
 }
 
 export interface ExecutionHandle {
