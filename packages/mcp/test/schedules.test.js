@@ -205,6 +205,18 @@ test("schedules over MCP: create, list, update, run now, delete; validation erro
       }),
       /5 fields/,
     );
+    // A cron with no real calendar day is refused, not stored enabled with nextRunAt null (#514).
+    fails(
+      await client.callTool({
+        name: "create_schedule",
+        arguments: { name: "never", agent_id: "coder", prompt: "ok", cron: "0 9 31 2 *" },
+      }),
+      /cron "0 9 31 2 \*" never fires: day 31 does not exist in feb/,
+    );
+    fails(
+      await client.callTool({ name: "update_schedule", arguments: { id: created.schedule.id, cron: "0 9 31 4 *" } }),
+      /never fires: day 31 does not exist in apr/,
+    );
     fails(
       await client.callTool({
         name: "create_schedule",
