@@ -14,6 +14,7 @@ import {
   fmtDuration,
   fmtPercent,
   fmtRelative,
+  fmtTokensShort,
   fmtUsd,
   kv,
   oneLine,
@@ -121,6 +122,27 @@ test("formatting helpers", () => {
   assert.equal(costCell({ costUsd: 0.084, costStatus: "reported" }), "$0.08");
   assert.equal(costCell({ costUsd: null, costStatus: null }), "-");
   assert.equal(costCell({ costUsd: null, costStatus: "unpriced" }), "?");
+  assert.equal(
+    costCell({ costUsd: null, costStatus: "unpriced", inputTokens: 3631, outputTokens: 325 }),
+    "4.0k tk",
+    "unpriced with tokens: in + out",
+  );
+  assert.equal(costCell({ costUsd: null, costStatus: "unpriced", inputTokens: null, outputTokens: 12 }), "12 tk");
+  assert.equal(
+    costCell({ costUsd: null, costStatus: "unpriced", inputTokens: null, outputTokens: null }),
+    "?",
+    "no tokens recorded either",
+  );
+  assert.equal(fmtTokensShort(0), "0");
+  assert.equal(fmtTokensShort(956), "956");
+  assert.equal(fmtTokensShort(3956), "4.0k");
+  assert.equal(fmtTokensShort(9949), "9.9k");
+  assert.equal(fmtTokensShort(9950), "10k");
+  assert.equal(fmtTokensShort(40_400), "40k");
+  assert.equal(fmtTokensShort(999_499), "999k");
+  assert.equal(fmtTokensShort(999_600), "1.0M", "never 1000k");
+  assert.equal(fmtTokensShort(12_345_678), "12M");
+  assert.equal(fmtTokensShort(null), "-");
   assert.equal(fmtPercent(0.8), "80%");
   assert.equal(fmtPercent(null), "-");
 
