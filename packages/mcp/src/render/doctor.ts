@@ -17,7 +17,7 @@ import {
 } from "@duskfleet/core";
 import type { ProbeReport } from "../probe.js";
 import type { KeepAwakeStatus, ServiceStatus } from "../service.js";
-import { AGENT_CREATE } from "./agents.js";
+import { agentCreateCommand } from "./agents.js";
 import { fmtCents, fmtCost, fmtDuration, jsonLine, oneLine, type RenderOpts } from "./primitives.js";
 import { GLYPH, paint } from "./theme.js";
 
@@ -264,6 +264,10 @@ function claudeCheck(r: DoctorReport, opts: RenderOpts): Check {
   return ok("claude", `${r.claudeVersion ?? "version unknown"} · ${r.claudeBinary}`);
 }
 
+/** Registered harnesses whose version could be read; undefined in reports without harnesses. */
+const usableHarnesses = (r: DoctorReport): string[] | undefined =>
+  r.harnesses?.registered.filter((h) => !h.error).map((h) => h.name);
+
 /** The loaded agents, then one advice line per skipped file (a warning: those ids are unavailable). */
 function agentsCheck(r: DoctorReport, opts: RenderOpts): Check {
   const skipped = r.skippedAgents ?? [];
@@ -271,7 +275,7 @@ function agentsCheck(r: DoctorReport, opts: RenderOpts): Check {
   if (!r.agents.length) {
     return warn("agents", skipped.length ? `none loaded · ${skipped.length} skipped` : "none yet", [
       ...advice,
-      ...(skipped.length ? [] : [paint("accent", AGENT_CREATE, opts)]),
+      ...(skipped.length ? [] : [paint("accent", agentCreateCommand(usableHarnesses(r)), opts)]),
     ]);
   }
   const value = `${r.agents.length}: ${r.agents.join(", ")}${skipped.length ? ` · ${skipped.length} skipped` : ""}`;
