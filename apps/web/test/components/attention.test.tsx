@@ -34,6 +34,7 @@ const login: AttentionSection = {
       label: "claude CLI · login error",
       tone: "bad",
       code: "auth_required",
+      harness: "claude",
       badge: "Login error",
       title: "claude CLI · 3 agents",
       detail: "Not logged in: 3 runs failed with auth_required (a, b, c)",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FAILURE_FIXES } from "@duskfleet/core";
+import { CODEX_FAILURES, CURSOR_FAILURES, FAILURE_FIXES } from "@duskfleet/core";
 import {
   ackKey,
   acksFor,
@@ -105,6 +105,34 @@ test("loginCode: auth, quota and a binary not found; other codes stay with the a
   assert.equal(loginCode({ status: "failed", error: null, errorCode: "provider_quota" }), "provider_quota");
   assert.equal(loginCode({ status: "failed", error: "spawn claude ENOENT", errorCode: null }), "claude_not_found");
   assert.equal(loginCode({ status: "failed", error: null, errorCode: "model_not_found" }), null);
+  // A tool the CLI ran, quoted in its stderr, is not the CLI missing.
+  assert.equal(loginCode({ status: "failed", error: "exit code 1: Error: spawn rg ENOENT", errorCode: null }), null);
+});
+
+test("login items follow the run's harness: one per harness and code, with that CLI's fix (#550)", () => {
+  const runs = [
+    run({ agentId: "c1", harness: "cursor", status: "failed", errorCode: "auth_required", minAgo: 2 }),
+    run({ agentId: "a", status: "completed", minAgo: 3 }),
+    run({ agentId: "c2", harness: "cursor", status: "failed", errorCode: "auth_required", minAgo: 4 }),
+    run({ agentId: "x", harness: "codex", status: "failed", error: "spawn failed: spawn codex ENOENT", minAgo: 5 }),
+    run({ agentId: "b", status: "failed", errorCode: "auth_required", minAgo: 6 }),
+  ];
+  const [login] = sections({ runs });
+  assert.equal(login.kind, "login");
+  const cursor = login.items.find((i) => i.harness === "cursor");
+  assert.equal(cursor.title, "cursor CLI · 2 agents", "a later clean Claude run does not clear Cursor's error");
+  assert.equal(cursor.key, "login:cursor:auth_required");
+  assert.equal(cursor.fix, CURSOR_FAILURES.fixes.auth_required);
+  assert.doesNotMatch(`${cursor.label} ${cursor.detail} ${cursor.fix}`, /claude/i);
+  const codex = login.items.find((i) => i.harness === "codex");
+  assert.equal(codex.badge, "Codex not found");
+  assert.equal(codex.fix, CODEX_FAILURES.fixes.not_found);
+  assert.doesNotMatch(`${codex.title} ${codex.detail} ${codex.fix}`, /claude/i);
+  assert.equal(
+    login.items.find((i) => i.harness === "claude"),
+    undefined,
+    "Claude's error was cleared by a later clean Claude run",
+  );
 });
 
 test("failed runs: one item per agent with the count, orphaned and timed out named, newest first", () => {
