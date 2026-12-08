@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
  */
 import { parseArgs, styleText } from "node:util";
 import {
+  AGENT_ID_PATTERN,
   assertAgentIdFree,
   type BudgetInput,
   budgetLabel,
@@ -57,6 +58,7 @@ import {
   linkToolCheck,
   loadConfig,
   mcpServerConfig,
+  PERMISSION_MODES,
   parseHolder,
   pathDefaulted,
   RUN_STATUSES,
@@ -304,6 +306,28 @@ function numberFlag(name: string, value: string): number {
   return n;
 }
 
+/** Permission modes `agents create` may write: bypassPermissions stays a hand-edited choice. */
+const CLI_PERMISSION_MODES: readonly string[] = PERMISSION_MODES.filter((m) => m !== "bypassPermissions");
+
+/** The `agents create` flag that sets an agent field, to name it in a schema refusal (#509). */
+const AGENT_CREATE_FLAGS: Readonly<Record<string, string>> = {
+  id: "agent id",
+  description: "--description",
+  harness: "--harness",
+  permission_mode: "--permission-mode",
+  allowed_tools: "--allowed-tools",
+  disallowed_tools: "--disallowed-tools",
+  timeout_minutes: "--timeout",
+  max_budget_usd: "--budget",
+  model: "--model",
+  effort: "--effort",
+  system_prompt: "system prompt",
+};
+
+function agentCreateFlag(field: string): string {
+  return Object.hasOwn(AGENT_CREATE_FLAGS, field) ? (AGENT_CREATE_FLAGS[field] as string) : field;
+}
+
 /** `agents create <id> [flags] -- "<system prompt>"` to the raw fields of a kind `own` agent. */
 function parseAgentCreate(args: string[]): { id: string; fields: Record<string, unknown>; force: boolean } {
   const { values, positionals } = parseArgs({
@@ -325,6 +349,25 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
   });
   const [id, ...words] = positionals;
   if (!id) commandUsage("agents", 'agents create needs an agent id: agents create <id> -- "<system prompt>"');
+  // Named here, like --harness, rather than as the schema's issue list (#509).
+  if (!AGENT_ID_PATTERN.test(id)) {
+    commandUsage(
+      "agents",
+      `agent id must be lowercase letters, digits, - or _, starting with a letter or digit, got "${id}"`,
+    );
+  }
+  const permissionMode = values["permission-mode"];
+  // bypassPermissions is a valid mode this command refuses with its own message, below.
+  if (
+    permissionMode !== undefined &&
+    permissionMode !== "bypassPermissions" &&
+    !CLI_PERMISSION_MODES.includes(permissionMode)
+  ) {
+    commandUsage(
+      "agents",
+      `--permission-mode must be one of ${CLI_PERMISSION_MODES.join(", ")}, got "${permissionMode}"`,
+    );
+  }
   const harness = values.harness ?? DEFAULT_HARNESS;
   // Own keys only: a plain-object lookup would let --harness toString or __proto__ through.
   const defaults = Object.hasOwn(AGENT_CREATE_DEFAULTS, harness) ? AGENT_CREATE_DEFAULTS[harness] : undefined;
@@ -785,7 +828,14 @@ async function main(): Promise<void> {
         const app = await open();
         const config = app.config;
         const existing = assertAgentIdFree(config, id, force, "--force", null);
-        const agent = createAgentFromFields("own", fields, config, () => app.runs.reloadConfig(), app.harnesses.lookup);
+        const agent = createAgentFromFields(
+          "own",
+          fields,
+          config,
+          () => app.runs.reloadConfig(),
+          app.harnesses.lookup,
+          agentCreateFlag,
+        );
         const { systemPrompt: _p, ...shown } = agent;
         // Human: the acknowledgement on stdout says it. --json: on stderr, stdout stays the object.
         if (jsonOutput) {

@@ -142,6 +142,24 @@ export const agentSpecSchema = agentSpecInputSchema
   );
 export type AgentSpec = z.output<typeof agentSpecSchema>;
 
+/**
+ * Parses raw fields into a spec, like `agentSpecSchema.parse`, but a refusal is one line,
+ * `<field>: <message>` per problem joined with "; " (the loader's form), never the ZodError's
+ * JSON issue list (#509). `label` renames a field for the caller (the CLI names its flags); a
+ * message that starts with the field's own name drops it, so the field is not named twice.
+ */
+export function parseAgentSpec(fields: unknown, label: (field: string) => string = (field) => field): AgentSpec {
+  const parsed = agentSpecSchema.safeParse(fields);
+  if (parsed.success) return parsed.data;
+  const problems = parsed.error.issues.map((issue) => {
+    const [head, ...rest] = issue.path.map(String);
+    if (head === undefined) return issue.message;
+    const message = issue.message.startsWith(`${head} `) ? issue.message.slice(head.length + 1) : issue.message;
+    return `${[label(head), ...rest].join(".")}: ${message}`;
+  });
+  throw new Error(problems.join("; "));
+}
+
 export function agentFilePath(dir: string, id: string): string {
   if (!AGENT_ID_PATTERN.test(id)) throw new Error(`invalid agent id "${id}"`);
   return path.join(dir, `${id}.md`);

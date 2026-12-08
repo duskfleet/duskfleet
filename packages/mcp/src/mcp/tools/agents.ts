@@ -4,7 +4,6 @@ import {
   type AgentDefinition,
   agentBudget,
   agentKind,
-  agentSpecSchema,
   agentToSpec,
   assertAgentIdFree,
   assertAgentSpecClean,
@@ -31,6 +30,7 @@ import {
   MAX_TIMEOUT_MINUTES,
   ON_FAILURE_POLICIES,
   PERMISSION_MODES,
+  parseAgentSpec,
   projectAgentFile,
   projectAgentFolderOf,
   projectAgentGuidance,
@@ -559,7 +559,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           delete merged[k];
           if (k === "project_agent") delete merged["claude_agent"];
         }
-        const spec = assertAgentSpecClean(agentSpecSchema.parse(merged));
+        const spec = assertAgentSpecClean(parseAgentSpec(merged));
         const kind = requestedKind ?? agentKind(spec);
         assertAgentWritable(kind, spec, cfgNow, stored.skills ?? [], ctx.runs.harnesses.lookup);
         const fresh = writeAgentAndVerify(cfgNow, spec, () => ctx.config);
