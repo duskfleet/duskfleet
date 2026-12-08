@@ -8,6 +8,10 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`max_daily_cost_usd` counts runs of unknown cost at their cap.** A run of today that crashed, timed out or is still running, with no recorded cost, now counts as the cap it started with, like the monthly budgets' stand-in, instead of $0. An agent whose runs keep failing is now stopped earlier in the day, often after one such run ([#537](https://github.com/duskfleet/duskfleet/issues/537)).
+
 ## [0.6.0] - 2026-11-26
 
 Four schema migrations (32 to 35) run on the first open of an existing database; nothing to do by hand.
