@@ -338,6 +338,29 @@ test("schedules over MCP: create, list, update, run now, delete; validation erro
       }),
       /cannot be used together/,
     );
+    // A value and the flag that clears it are refused for every pair, and the schedule is left as it was (#532)
+    for (const [extra, message] of [
+      [{ effort: "high", clear_effort: true }, /effort and clear_effort cannot be used together/],
+      [{ model: "sonnet", clear_model: true }, /model and clear_model cannot be used together/],
+      [
+        { on_failure: "resume_once", clear_on_failure: true },
+        /on_failure and clear_on_failure cannot be used together/,
+      ],
+      [
+        { resume_budget_usd: 3, clear_on_failure: true },
+        /resume_budget_usd and clear_on_failure cannot be used together/,
+      ],
+      [{ gate: { command: "true" }, clear_gate: true }, /gate and clear_gate cannot be used together/],
+    ]) {
+      fails(
+        await client.callTool({ name: "update_schedule", arguments: { id: created.schedule.id, ...extra } }),
+        message,
+      );
+    }
+    const untouched = ok(await client.callTool({ name: "list_schedules", arguments: {} })).schedules.find(
+      (s) => s.id === created.schedule.id,
+    );
+    assert.equal(untouched.onFailure, null, "a refused update writes nothing");
 
     const deleted = ok(await client.callTool({ name: "delete_schedule", arguments: { id: created.schedule.id } }));
     assert.equal(deleted.deleted, true);
