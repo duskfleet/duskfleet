@@ -639,3 +639,89 @@ test("a linked folder under the home directory is registered as ~/..., without t
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a refused create_agent or update_agent with project_path leaves the project registry as it was (#536)", async () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "duskfleet-link-rollback-")));
+  const configDir = path.join(root, "config");
+  mkdirSync(path.join(configDir, "agents"), { recursive: true });
+  writeFileSync(path.join(configDir, "duskfleet.yaml"), `data_dir: ../data\nclaude:\n  binary: "${fakeBinary}"\n`);
+  const defineAgent = (dir) => {
+    mkdirSync(path.join(dir, ".claude", "agents"), { recursive: true });
+    writeFileSync(
+      path.join(dir, ".claude", "agents", "reviewer.md"),
+      "---\nname: reviewer\ndescription: reviews\ntools: Read, Grep\n---\nReview.\n",
+    );
+  };
+  const proj = path.join(root, "proj");
+  const other = path.join(root, "other");
+  defineAgent(proj);
+  defineAgent(other);
+  const registry = path.join(root, "data", "projects.yaml");
+  const userAgent = path.join(root, "data", "agents", "rev-link.md");
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverEntry],
+    env: testEnv({ DUSKFLEET_CONFIG: configDir, DUSKFLEET_LOG_LEVEL: "warn" }),
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "test-client", version: "0.0.0" });
+  try {
+    await client.connect(transport);
+    const base = { id: "rev-link", kind: "link", project_agent: "reviewer" };
+    const tooMuchReserve = { max_budget_usd: 0.1, wrap_up_reserve_usd: 5 };
+
+    // no registry yet: the refused create leaves none behind, and writes no agent
+    fails(
+      await client.callTool({ name: "create_agent", arguments: { ...base, project_path: proj, ...tooMuchReserve } }),
+      /cannot exceed half of the budget/,
+    );
+    assert.equal(existsSync(registry), false, "no registry file left by a refused create");
+    assert.equal(existsSync(userAgent), false);
+    const projects = ok(await client.callTool({ name: "list_projects", arguments: {} })).projects;
+    assert.ok(!projects.some((p) => sameDir(p.path, proj)), "the folder is not a project");
+
+    // the retry with the id the user chose registers the folder under it
+    const created = ok(
+      await client.callTool({ name: "create_agent", arguments: { ...base, project_path: proj, project: "reviews" } }),
+    );
+    assert.equal(created.agent.project, "reviews");
+    const text = readFileSync(registry, "utf8");
+    assert.match(text, /reviews:\n\s+path: /);
+
+    // an existing registry keeps its exact content when an update moving the link to a new folder is refused
+    fails(
+      await client.callTool({
+        name: "update_agent",
+        arguments: { id: "rev-link", project_path: other, ...tooMuchReserve },
+      }),
+      /cannot exceed half of the budget/,
+    );
+    assert.equal(readFileSync(registry, "utf8"), text, "the refused update registered nothing");
+    assert.equal(
+      ok(await client.callTool({ name: "list_agents", arguments: {} })).agents.find((a) => a.id === "rev-link").project,
+      "reviews",
+    );
+
+    // and a refused create onto the existing registry too
+    fails(
+      await client.callTool({
+        name: "create_agent",
+        arguments: { ...base, id: "rev-other", project_path: other, ...tooMuchReserve },
+      }),
+      /cannot exceed half of the budget/,
+    );
+    assert.equal(readFileSync(registry, "utf8"), text, "the refused create registered nothing");
+  } finally {
+    await client.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const sameDir = (a, b) => {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return a === b;
+  }
+};
