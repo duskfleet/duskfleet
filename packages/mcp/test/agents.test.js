@@ -35,6 +35,43 @@ function fails(result, pattern) {
   assert.match(result.content[0].text, pattern);
 }
 
+test("list_agents shows no budget for an agent whose harness cannot stop at one (#559)", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "duskfleet-agents-"));
+  const configDir = path.join(root, "config");
+  mkdirSync(path.join(configDir, "agents"), { recursive: true });
+  writeFileSync(
+    path.join(configDir, "duskfleet.yaml"),
+    `data_dir: ../data\nclaude:\n  binary: "${fakeBinary}"\n  default_max_budget_usd: 5\n`,
+  );
+  writeFileSync(path.join(configDir, "agents", "coder.md"), `---\nname: Coder\n---\nBe brief.\n`);
+  for (const harness of ["codex", "cursor"])
+    writeFileSync(
+      path.join(configDir, "agents", `${harness}-agent.md`),
+      `---\nharness: ${harness}\npermission_mode: dontAsk\n---\nBe brief.\n`,
+    );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverEntry],
+    env: testEnv({ DUSKFLEET_CONFIG: configDir, DUSKFLEET_LOG_LEVEL: "warn" }),
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "test-client", version: "0.0.0" });
+  try {
+    await client.connect(transport);
+    const listed = ok(await client.callTool({ name: "list_agents", arguments: {} }));
+    const byId = Object.fromEntries(listed.agents.map((a) => [a.id, a]));
+    assert.equal(byId.coder.maxBudgetUsd, 5, "claude: the global default");
+    assert.equal(byId.coder.wrapUpReserveUsd, 0.5);
+    for (const id of ["codex-agent", "cursor-agent"]) {
+      assert.equal(byId[id].maxBudgetUsd, null, `${id}: no cap that nothing enforces`);
+      assert.equal(byId[id].wrapUpReserveUsd, null, `${id}: no wrap-up reserve`);
+    }
+  } finally {
+    await client.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("agents can be created, updated, run and deleted over MCP without touching config/agents", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "duskfleet-agents-"));
   const configDir = path.join(root, "config");

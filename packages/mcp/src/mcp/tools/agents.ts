@@ -2,13 +2,13 @@ import path from "node:path";
 import {
   AGENT_ID_PATTERN,
   type AgentDefinition,
+  agentBudget,
   agentKind,
   agentSpecSchema,
   agentToSpec,
   assertAgentIdFree,
   assertAgentSpecClean,
   assertAgentWritable,
-  budgetPlan,
   builtinHarnesses,
   CLAUDE_PROJECT_AGENTS,
   createAgentFromFields,
@@ -18,6 +18,7 @@ import {
   EFFORT_LEVELS,
   effectiveAgentFields,
   envPassthroughSchema,
+  type HarnessLookup,
   harnessGrantWarnings,
   harnessNameSchema,
   harnessOf,
@@ -140,7 +141,7 @@ function agentWarnings(a: AgentDefinition, config: DuskFleetConfig): string[] {
   ];
 }
 
-function presentAgent(a: AgentDefinition, config: DuskFleetConfig) {
+function presentAgent(a: AgentDefinition, config: DuskFleetConfig, harnesses: HarnessLookup = builtinHarnesses) {
   // A link that leaves description / model out lists the project agent's (issue #459).
   const folder = linkFolder(a);
   const effective = effectiveAgentFields(a, linkProjectPath(a, config.projects), folder);
@@ -161,9 +162,11 @@ function presentAgent(a: AgentDefinition, config: DuskFleetConfig) {
     disallowedTools: a.disallowedTools ?? [],
     effort: a.effort ?? null,
     timeoutMinutes: a.timeoutMinutes ?? config.claude.defaultTimeoutMinutes,
-    maxBudgetUsd: a.maxBudgetUsd ?? config.claude.defaultMaxBudgetUsd,
-    /** Dollars of maxBudgetUsd kept for the wrap-up pass after a budget exhaustion (0 = no wrap-up). */
-    wrapUpReserveUsd: budgetPlan(a, config).reserve,
+    /**
+     * maxBudgetUsd: the per-run cap. wrapUpReserveUsd: dollars of it kept for the wrap-up pass after
+     * a budget exhaustion (0 = no wrap-up). Both null on a harness that cannot stop a run at a budget.
+     */
+    ...agentBudget(a, config, harnesses),
     onFailure: a.onFailure ?? "none",
     resumeBudgetUsd: a.resumeBudgetUsd ?? null,
     inheritMcp: a.inheritMcp ?? false,
@@ -403,7 +406,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
     },
     async () => {
       const config = ctx.config;
-      const agents = [...config.agents.values()].map((a) => presentAgent(a, config));
+      const agents = [...config.agents.values()].map((a) => presentAgent(a, config, ctx.runs?.harnesses.lookup));
       const byProject: Record<string, string[]> = {};
       for (const a of agents) (byProject[a.project ?? "(any project)"] ??= []).push(a.id);
       return jsonResult({
@@ -478,7 +481,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           kind,
           overrode: existing?.source ?? null,
           ...(registeredProject ? { project: cfg.projects.get(registeredProject) } : {}),
-          agent: presentAgent(fresh, after),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -593,7 +596,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         return jsonResult({
           updated: true,
           kind,
-          agent: presentAgent(fresh, after),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -649,7 +652,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         return jsonResult({
           deleted: true,
           files: removedFiles,
-          nowResolvesTo: after ? presentAgent(after, ctx.config) : null,
+          nowResolvesTo: after ? presentAgent(after, ctx.config, ctx.runs?.harnesses.lookup) : null,
         });
       } catch (err) {
         return errorResult(err);
