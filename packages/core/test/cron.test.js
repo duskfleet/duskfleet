@@ -1,7 +1,7 @@
 /** Cron parser and next-fire computation, including London DST transitions. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeCron, localParts, nextFire, parseCron } from "@duskfleet/core";
+import { assertCronFires, describeCron, localParts, nextFire, nextRunAtFor, parseCron } from "@duskfleet/core";
 
 const LONDON = "Europe/London";
 
@@ -52,6 +52,34 @@ test("DST: clocks go forward on 2026-03-29, a 01:30 London job that does not exi
   const spec = parseCron("30 1 * * *");
   const next = nextFire(spec, new Date("2026-03-28T02:00:00Z"), LONDON); // Sat 02:00 GMT
   assert.equal(next.toISOString(), "2026-03-30T00:30:00.000Z", "Monday 01:30 BST");
+});
+
+test("29 February fires on the next leap day, across a non-leap century year (#514)", () => {
+  const spec = parseCron("0 9 29 2 *");
+  assert.equal(
+    nextRunAtFor("0 9 29 2 *", LONDON, new Date("2026-11-25T06:30:00Z")),
+    "2028-02-29T09:00:00.000Z",
+    "from a non-leap year",
+  );
+  const first = nextFire(spec, new Date("2028-01-01T00:00:00Z"), LONDON);
+  assert.equal(first.toISOString(), "2028-02-29T09:00:00.000Z");
+  assert.equal(nextFire(spec, first, LONDON).toISOString(), "2032-02-29T09:00:00.000Z", "four years later");
+  // 2100 is not a leap year: 2096 to 2104 is the longest gap, eight years.
+  const after2096 = nextFire(spec, new Date("2096-02-29T09:00:00Z"), LONDON);
+  assert.equal(after2096.toISOString(), "2104-02-29T09:00:00.000Z");
+  assert.doesNotThrow(() => assertCronFires(spec));
+});
+
+test("a cron with no real calendar day never fires and is refused (#514)", () => {
+  assert.throws(() => assertCronFires(parseCron("0 9 31 2 *")), /never fires: day 31 does not exist in feb/);
+  assert.throws(() => assertCronFires(parseCron("0 9 31 4 *")), /never fires: day 31 does not exist in apr/);
+  assert.throws(() => assertCronFires(parseCron("0 9 30,31 2 *")), /day 30,31 does not exist in feb/);
+  assert.throws(() => assertCronFires(parseCron("0 9 31 apr,jun,sep,nov *")), /in apr,jun,sep,nov/);
+  // One real day among them, or a restricted weekday (cron ORs the two), is enough.
+  assert.doesNotThrow(() => assertCronFires(parseCron("0 9 31 2,3 *")));
+  assert.doesNotThrow(() => assertCronFires(parseCron("0 9 31 2 mon")));
+  assert.doesNotThrow(() => assertCronFires(parseCron("0 9 * * *")));
+  assert.equal(nextFire(parseCron("0 9 31 2 *"), new Date("2026-11-25T06:30:00Z"), LONDON), null);
 });
 
 test("hourly jobs in a zone far from UTC", () => {
