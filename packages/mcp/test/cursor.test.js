@@ -262,7 +262,13 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   const denied = parse("shell-denied");
   assert.equal(denied.state.toolCalls, 3);
   assert.equal(denied.state.permissionDenials, 3);
-  assert.deepEqual(denied.state.deniedTools[0], { tool: "shellToolCall", summary: "git status --short ." });
+  assert.deepEqual(
+    denied.state.deniedTools[0],
+    { tool: "Shell(git status --short .)", summary: "git status --short .", eventTool: "shellToolCall" },
+    "Cursor's rule syntax, never the internal shellToolCall key (#551); the event's name kept for matching",
+  );
+  const shellUse = denied.events.find((e) => e.type === "tool_use");
+  assert.equal(shellUse.name, denied.state.deniedTools[0].eventTool, "eventTool is the tool_use event's name");
   assert.ok(denied.events.filter((e) => e.type === "bash_result").every((e) => e.isError));
 
   const allowed = parse("shell-allowed");
@@ -270,13 +276,45 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   assert.equal(bash.isError, false);
   assert.match(bash.output, /hello\.txt/);
 
-  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "editToolCall"));
+  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "Write(/work/denied.txt)"));
   const mcp = parse("mcp-denied").state;
   assert.ok(
-    mcp.deniedTools.some((d) => d.tool === "mcpToolCall"),
+    mcp.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"),
     "a blocked MCP call is a denial",
   );
-  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "mcpToolCall"));
+  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"));
+  for (const name of ["shell-denied", "write-denied", "mcp-denied", "mcp-no-rule"])
+    assert.ok(
+      parse(name).state.deniedTools.every((d) => !/ToolCall$/.test(d.tool)),
+      `${name}: no internal tool-call key`,
+    );
+  // A kind no real-run fixture shows denied keeps the CLI's key: no rule name is guessed.
+  const other = createCursorState();
+  const readCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "r1",
+      tool_call: { readToolCall: { args: { path: "/work/a" }, result } },
+    });
+  ingestCursorLine(other, readCall("started"));
+  ingestCursorLine(other, readCall("completed", { permissionDenied: {} }));
+  assert.deepEqual(other.deniedTools, [{ tool: "readToolCall", summary: null }]);
+  // A command over 200 characters: the rule names the whole command (whitespace collapsed), the
+  // timeline summary stays shortened.
+  const long = createCursorState();
+  const command = `echo ${"x".repeat(250)}\n  && ls`;
+  const shellCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "s1",
+      tool_call: { shellToolCall: { args: { command }, result } },
+    });
+  ingestCursorLine(long, shellCall("started"));
+  ingestCursorLine(long, shellCall("completed", { rejected: {} }));
+  assert.equal(long.deniedTools[0].tool, `Shell(echo ${"x".repeat(250)} && ls)`);
+  assert.ok(long.deniedTools[0].summary.endsWith("..."), "the summary is still the shortened one");
   assert.equal(parse("mcp-allowed").state.permissionDenials, 0);
 
   const sub = parse("subagent");
