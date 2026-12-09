@@ -13,6 +13,9 @@ import {
   CODEX_FAILURES,
   COPILOT_FAILURES,
   CURSOR_FAILURES,
+  CURSOR_MCP_DENIED_FIX,
+  CURSOR_PERMISSION_DENIED_FIX,
+  CURSOR_WRITE_DENIED_FIX,
   classifyFailure,
   FAILURE_FIXES,
   FAILURE_LABELS,
@@ -201,6 +204,52 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ status: "completed", reviewReasons: [] })), null);
   assert.equal(runFixHint(run({ status: "cancelled", reviewReasons: [] })), null);
+});
+
+test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied (#551)", () => {
+  const run = (deniedTools) => ({
+    status: "completed",
+    errorCode: null,
+    errorDetail: null,
+    error: null,
+    reviewReasons: ["permission_denied"],
+    deniedTools,
+    harness: "cursor",
+  });
+  assert.equal(
+    runFixHint(run([{ tool: "Shell(git status --short .)", summary: "git status --short ." }])),
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: Shell(git status --short .)`,
+  );
+  const mcpOnly = runFixHint(run([{ tool: "Mcp(probe:secret)", summary: "probe-secret" }]));
+  assert.equal(mcpOnly, `${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`);
+  assert.doesNotMatch(mcpOnly, /add .*allowed_tools/, "never a rule the harness refuses");
+  const both = runFixHint(
+    run([
+      { tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" },
+      { tool: "Mcp(probe:secret)", summary: null },
+    ]),
+  );
+  assert.equal(
+    both,
+    `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
+  );
+  // A Write denial comes from the Write(**) deny of dontAsk: an allow rule cannot lift it.
+  const writeOnly = runFixHint(run([{ tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" }]));
+  assert.equal(writeOnly, `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt)`);
+  assert.match(writeOnly, /acceptEdits/);
+  assert.doesNotMatch(writeOnly, /add .*allowed_tools/, "never an allow rule the Write(**) deny overrides");
+  // A cursor run stored before rule-syntax names keeps the raw keys: each still gets its own fix.
+  const legacy = runFixHint(
+    run([
+      { tool: "shellToolCall", summary: "git status" },
+      { tool: "editToolCall", summary: "/work/denied.txt" },
+      { tool: "mcpToolCall", summary: "probe-secret" },
+    ]),
+  );
+  assert.equal(
+    legacy,
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: shellToolCall. ${CURSOR_WRITE_DENIED_FIX}; denied: editToolCall. ${CURSOR_MCP_DENIED_FIX}; denied: mcpToolCall`,
+  );
 });
 
 test("the setup codes and the lines naming a CLI follow the run's harness (#550)", () => {
