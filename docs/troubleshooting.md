@@ -126,6 +126,14 @@ the scheduler records on a firing ([schedules](schedules.md#policies)).
     different command. Some shapes are refused whatever the rules say: an unquoted
     `@{upstream}`, a GraphQL fragment in `gh api graphql`, and a quoted argument with a line
     starting with `#` (pass a long PR body with `--body-file`). Verified with Claude Code 2.1.303.
+  - **Harness cursor**: the denied calls are named as Cursor rules (`Shell(<command>)`,
+    `Write(<path>)`). A denied `Shell(...)`: add a matching rule to `allowed_tools`. A denied
+    `Write(...)` comes from the `Write(**)` deny that `dontAsk` adds to every Cursor run, and no
+    allow rule lifts it: set `permission_mode: acceptEdits` (and check `disallowed_tools`), or
+    keep the task read-only. A denied `Mcp(<server>:<tool>)`
+    cannot be allowed: every Cursor run denies MCP tools ([harnesses](harnesses.md)). Any other
+    kind keeps the CLI's own key (`readToolCall`): allow it with the matching `Read(<glob>)` or
+    `WebFetch(<domain>)` rule.
   - **A `plan` agent does nothing**: `plan` blocks Bash, MCP and writes regardless of allow-lists.
     Use `dontAsk` with `disallowed_tools: [Edit, Write, NotebookEdit]` for read-only agents.
   - **`bypassPermissions` rejected**: Claude Code refuses it together with
