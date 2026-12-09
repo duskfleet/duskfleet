@@ -15,7 +15,7 @@ import {
 import { effortRefusal } from "../execution/harness.js";
 import { isResumable, type LastRunSummary, lastRunSummary, normalizeRunTitle, type Run } from "../observability/run.js";
 import type { ScheduleRepository } from "../storage/schedules.js";
-import { assertTimeZone, CronError, nextFire, parseCron } from "./cron.js";
+import { assertCronFires, assertTimeZone, CronError, nextFire, parseCron } from "./cron.js";
 import { validateGate } from "./gate.js";
 import { parseNoopPattern } from "./idle.js";
 import {
@@ -54,7 +54,7 @@ export function validateScheduleInput(
   if (!input.name?.trim()) throw new Error("name is required");
   if (!input.prompt?.trim()) throw new Error("prompt is required");
   try {
-    parseCron(input.cron);
+    assertCronFires(parseCron(input.cron));
     assertTimeZone(input.timeZone ?? DEFAULT_TIME_ZONE);
   } catch (err) {
     if (err instanceof CronError) throw new Error(err.message);
