@@ -100,6 +100,10 @@ test("a missing required argument is named with that command's usage, exit 2, be
     [["agents", "nope"], /^error: unknown agents subcommand: nope\n/, "agents"],
     [["budgets", "set", "global"], /^error: budgets set needs --amount <usd>\n/, "budgets"],
     [["runs", "--status", "done"], /^error: unknown status "done": one of /, "runs"],
+    [["runs", "--limit", "abc"], /^error: --limit must be a whole number from 1, got "abc"\n/, "runs"],
+    [["runs", "--limit", "1.5"], /^error: --limit must be a whole number from 1, got "1\.5"\n/, "runs"],
+    [["runs", "--limit", "0"], /^error: --limit must be a whole number from 1, got "0"\n/, "runs"],
+    [["--json", "runs", "--limit", "abc"], /^error: --limit must be a whole number from 1, got "abc"\n/, "runs"],
     [["mcp", "nope"], /^error: unknown mcp subcommand: nope\n/, "mcp"],
   ];
   for (const [args, first, command] of cases) {
