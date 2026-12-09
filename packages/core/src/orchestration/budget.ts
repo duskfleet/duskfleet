@@ -188,8 +188,22 @@ export function unknownCostRuns(
   b: Pick<Budget, "scope" | "scopeId">,
   now: Date = new Date(),
 ): UnknownCostRun[] {
+  return unknownCostRunsSince(source, config, b, utcMonthStart(now));
+}
+
+/**
+ * The runs of a scope created since `sinceIso` whose cost is unknown, each with its stand-in (same
+ * rule as unknownCostRuns). The one definition of "unknown cost" shared by the monthly budgets and
+ * the daily cost cap (`max_daily_cost_usd`, from the UTC day start).
+ */
+export function unknownCostRunsSince(
+  source: Pick<BudgetSource, "unknownCostSince">,
+  config: BudgetConfig,
+  b: Pick<Budget, "scope" | "scopeId">,
+  sinceIso: string,
+): UnknownCostRun[] {
   const projectPath = b.scope === "project" ? (config.projects.get(b.scopeId ?? "")?.path ?? null) : null;
-  return source.unknownCostSince(b, utcMonthStart(now), projectPath).map((r) => ({
+  return source.unknownCostSince(b, sinceIso, projectPath).map((r) => ({
     id: r.id,
     agentId: r.agentId,
     kind: r.kind,

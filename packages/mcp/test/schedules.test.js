@@ -730,6 +730,39 @@ test("max_daily_cost_usd: refused once today's recorded cost reaches the cap; a 
   }
 });
 
+test("max_daily_cost_usd: a run of today with no recorded cost counts as the cap it started with (#537)", async () => {
+  const { root, configDir } = makeRoot();
+  // A crashed run records no cost: it counts as its max_budget_usd (0.5), over the $0.01 cap.
+  writeFileSync(
+    path.join(configDir, "agents", "crashy.md"),
+    `---\nproject: demo\nmax_budget_usd: 0.5\nmax_daily_cost_usd: 0.01\n---\nCrashes.\n`,
+  );
+  // Control: same caps, one completed run ($0.0123 recorded) is what stops it, not before.
+  writeFileSync(
+    path.join(configDir, "agents", "priced.md"),
+    `---\nproject: demo\nmax_budget_usd: 0.5\nmax_daily_cost_usd: 0.02\n---\nCompletes.\n`,
+  );
+  const t = makeScheduler(configDir);
+  try {
+    assert.equal(t.runs.dailyCapReason("crashy"), null, "nothing used yet today");
+    const crashed = await t.runs.startRun({ prompt: "crash", agentId: "crashy" });
+    const ended = await t.runs.waitForRun(crashed.id, 15_000);
+    assert.equal(ended.status, "failed");
+    assert.equal(ended.costUsd ?? null, null, "the crash recorded no cost");
+    assert.match(
+      t.runs.dailyCapReason("crashy"),
+      /daily cap: agent crashy already counts \$0\.\d+ today \(UTC\): \$0 recorded plus \$0\.\d+ standing in for 1 run\(s\) of unknown cost, each at the cap it started with; max_daily_cost_usd is 0\.01/,
+    );
+    await assert.rejects(t.runs.startRun({ prompt: "crash", agentId: "crashy" }), DailyCapError);
+
+    const ok = await t.runs.startRun({ prompt: "ok", agentId: "priced" });
+    assert.equal((await t.runs.waitForRun(ok.id, 15_000)).status, "completed");
+    assert.equal(t.runs.dailyCapReason("priced"), null, "$0.0123 recorded is under $0.02");
+  } finally {
+    await t.close(root);
+  }
+});
+
 test("a run request (dashboard 'Run now') is fired by the lease holder on its next tick, even when paused, and cleared", async () => {
   const { root, configDir } = makeRoot();
   const config = loadConfig(configDir);
