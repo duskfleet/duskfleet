@@ -61,6 +61,11 @@ the guide [Run Claude Code on a schedule on your own machine](guides/run-claude-
   later, the group gets SIGTERM, then SIGKILL after 5 s more. The run keeps the result's verdict
   and its events carry a note "still running 5 s after the result line". Keep
   `setting_sources` anyway: a hook that blocks before the result is not covered.
+- **A daemon started by a run outlives it**: a process that left the run's process group
+  (`setsid`, `nohup ... &`, a detached child) is out of reach of the group's signals, so a
+  timeout, a cancel or the grace kill does not stop it. It cannot keep the run open, though: once
+  the group has had its SIGKILL and the CLI has exited, Duskfleet stops reading the CLI's output
+  and the run ends (at its timeout or cancel plus 5 s at most). Stop the daemon yourself.
 - **Runs failed with "orphaned: owning process ... is gone"**: the Duskfleet process that
   started them (named in the error) exited or crashed while they were running. Runs of a live
   process (another MCP server, `serve`) are never touched. Resume the Claude session with the
