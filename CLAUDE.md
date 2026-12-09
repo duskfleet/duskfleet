@@ -212,6 +212,7 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `deferred` / `skipped_busy` on `instanceof BusyError`, never by matching text.
   Daily caps (`max_daily_runs`, `max_daily_cost_usd`, UTC day, counted from `runs`) are checked
   there too but throw `DailyCapError` (`orchestration/daily-cap.ts`, not a BusyError): `skipped_daily_cap`.
+  The cost cap counts a run of unknown cost at its stand-in (`unknownCostRunsSince`, the budgets' one definition, #537).
   Monthly budgets (`budgets` table, migration 18; scope global / agent / project, UTC month) come
   last: a spent `hard_stop` one throws `BudgetError` (`orchestration/budget.ts`), pauses the
   scope's schedules and the tick is `skipped_budget`; nothing resumes them automatically.
