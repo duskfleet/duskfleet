@@ -374,6 +374,22 @@ export const REVIEW_REASON_FIXES: Record<ReviewReason, string> = {
 };
 
 /**
+ * The permission-denied fix of a run on harness cursor (issue #551): its denied tools are named in
+ * Cursor's rule syntax (`cursorDeniedName`), so the fix points at those rules, and an MCP denial
+ * cannot be allowed at all (every Cursor run denies `Mcp(*:*)`, `cursor-rules.ts`). A Write denial
+ * is not fixed by an allow rule either: under `dontAsk` every Cursor run denies `Write(**)`
+ * (`CURSOR_WRITE_DENY`), so the fix is `permission_mode: acceptEdits`. Only the kinds the parser
+ * names (Shell, Write: the denials seen in the real-run fixtures) get their own line; another kind
+ * keeps the CLI's own key and falls under the allowed_tools advice.
+ */
+export const CURSOR_PERMISSION_DENIED_FIX =
+  "unattended runs get no permission prompts: add the matching Cursor rule (Shell(<command>)) to the agent's allowed_tools";
+export const CURSOR_WRITE_DENIED_FIX =
+  "runs on harness cursor under permission_mode dontAsk deny every write (Write(**)), an allowed_tools rule cannot lift it: set permission_mode acceptEdits on the agent (and check its disallowed_tools) or drop the write from the task";
+export const CURSOR_MCP_DENIED_FIX =
+  "MCP tools are always denied in runs on harness cursor (Mcp(*:*)): drop the MCP call from the task or run the agent on another harness";
+
+/**
  * The one fix line for a run that ended badly, or null when there is nothing to fix: the failure
  * code's fix first (most specific), then a binary that was not found, then the first review
  * reason's. A permission denial names the denied tools.
@@ -390,8 +406,22 @@ export function runFixHint(
   // nonzero_exit / failed alone say little; a denial or a budget stop listed after them is the actionable one.
   const actionable = run.reviewReasons.find((r) => r !== "nonzero_exit" && r !== "failed") ?? reason;
   if (actionable === "permission_denied" && run.deniedTools.length > 0) {
-    const names = [...new Set(run.deniedTools.map((d) => d.tool))].join(", ");
-    return `${REVIEW_REASON_FIXES.permission_denied}; denied: ${names}`;
+    const tools = [...new Set(run.deniedTools.map((d) => d.tool))];
+    if (run.harness === "cursor") {
+      // `mcpToolCall`: the raw key that cursor runs stored before rule-syntax names (#551).
+      const isMcp = (t: string) => /^(Mcp\b|mcpToolCall$)/.test(t);
+      // `editToolCall`: the raw key of a write denial in runs stored before rule-syntax names.
+      const isWrite = (t: string) => /^(Write\b|editToolCall$)/.test(t);
+      const mcp = tools.filter(isMcp);
+      const write = tools.filter(isWrite);
+      const rest = tools.filter((t) => !isMcp(t) && !isWrite(t));
+      const parts: string[] = [];
+      if (rest.length > 0) parts.push(`${CURSOR_PERMISSION_DENIED_FIX}; denied: ${rest.join(", ")}`);
+      if (write.length > 0) parts.push(`${CURSOR_WRITE_DENIED_FIX}; denied: ${write.join(", ")}`);
+      if (mcp.length > 0) parts.push(`${CURSOR_MCP_DENIED_FIX}; denied: ${mcp.join(", ")}`);
+      return parts.join(". ");
+    }
+    return `${REVIEW_REASON_FIXES.permission_denied}; denied: ${tools.join(", ")}`;
   }
   if (actionable === "nonzero_exit") return texts.fixes.nonzero_exit;
   return REVIEW_REASON_FIXES[actionable];
