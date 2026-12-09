@@ -345,6 +345,7 @@ export {
 export { assertTransition, IllegalTransitionError } from "./orchestration/run-state.js";
 export { allowListedMcpMissing, summarizeToolInput } from "./orchestration/tool-summary.js";
 export {
+  assertCronFires,
   assertTimeZone,
   CronError,
   type CronSpec,

@@ -57,6 +57,24 @@ function normalizeDow(set: Set<number>): Set<number> {
   return set;
 }
 
+/** Days in each month (1-12), February counted with its leap day. */
+const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Refuse a cron with no calendar day to fire on: a day-of-month that none of its months has
+ * (`0 9 31 2 *`, `0 9 31 4 *`), with day-of-week unrestricted (a restricted one fires on its
+ * weekdays too). 29 February is a real day: `nextFire` reaches the next leap day.
+ */
+export function assertCronFires(spec: CronSpec): void {
+  if (!spec.domRestricted || spec.dowRestricted) return;
+  const months = [...spec.month];
+  if (months.some((m) => [...spec.dayOfMonth].some((d) => d <= MONTH_DAYS[m - 1]!))) return;
+  const names = months.sort((a, b) => a - b).map((m) => MONTHS[m - 1]);
+  throw new CronError(
+    `cron "${spec.expression}" never fires: day ${[...spec.dayOfMonth].sort((a, b) => a - b).join(",")} does not exist in ${names.join(",")}`,
+  );
+}
+
 function parseField(field: string, min: number, max: number, names: string[] | null, label: string): Set<number> {
   const out = new Set<number>();
   for (const part of field.split(",")) {
@@ -150,7 +168,12 @@ export function localParts(date: Date, timeZone: string): LocalParts {
 }
 
 function matches(spec: CronSpec, p: LocalParts): boolean {
-  if (!spec.minute.has(p.minute) || !spec.hour.has(p.hour) || !spec.month.has(p.month)) return false;
+  return spec.minute.has(p.minute) && spec.hour.has(p.hour) && dayMatches(spec, p);
+}
+
+/** The local day of `p` (month, day-of-month, weekday) is one the spec fires on. */
+function dayMatches(spec: CronSpec, p: LocalParts): boolean {
+  if (!spec.month.has(p.month)) return false;
   const domOk = spec.dayOfMonth.has(p.day);
   const dowOk = spec.dayOfWeek.has(p.weekday);
   if (spec.domRestricted && spec.dowRestricted) return domOk || dowOk;
@@ -164,9 +187,10 @@ const HOUR = 60 * MINUTE;
 
 /**
  * First instant strictly after `after` that matches the spec in `timeZone`.
- * Returns null when nothing matches within `horizonDays`.
+ * Returns null when nothing matches within `horizonDays`. The default covers the longest gap
+ * between two 29 Februaries (eight years, across a century year such as 2100).
  */
-export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 400): Date | null {
+export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 8 * 366 + 1): Date | null {
   let t = Math.floor(after.getTime() / MINUTE) * MINUTE + MINUTE; // next whole minute
   const limit = after.getTime() + horizonDays * 24 * HOUR;
   while (t <= limit) {
@@ -174,7 +198,11 @@ export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonD
     const p = localParts(d, timeZone);
     if (matches(spec, p)) return d;
     // Nothing in this hour can match: jump to the next hour boundary (DST-safe, re-derived each loop).
-    if (!spec.hour.has(p.hour) || !spec.month.has(p.month)) t += (60 - p.minute) * MINUTE;
+    // When nothing on this local day can match, first jump to 23:00 (a clock change on the way lands
+    // an hour early or at midnight, never past it): years of non-matching days stay cheap.
+    const dayOk = dayMatches(spec, p);
+    if (!dayOk && p.hour < 23) t += ((23 - p.hour) * 60 - p.minute) * MINUTE;
+    else if (!dayOk || !spec.hour.has(p.hour)) t += (60 - p.minute) * MINUTE;
     else t += MINUTE;
   }
   return null;
