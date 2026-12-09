@@ -276,6 +276,15 @@ export function registerScheduleTools(server: McpServer, ctx: ToolContext): void
         if (args.effort !== undefined && args.clear_effort) {
           throw new Error("effort and clear_effort cannot be used together");
         }
+        if (args.model !== undefined && args.clear_model) {
+          throw new Error("model and clear_model cannot be used together");
+        }
+        if (args.on_failure !== undefined && args.clear_on_failure) {
+          throw new Error("on_failure and clear_on_failure cannot be used together");
+        }
+        if (args.resume_budget_usd !== undefined && args.clear_on_failure) {
+          throw new Error("resume_budget_usd and clear_on_failure cannot be used together");
+        }
         const patch: Parameters<typeof ctx.scheduler.update>[1] = {};
         if (args.on_failure !== undefined) patch.onFailure = args.on_failure;
         if (args.resume_budget_usd !== undefined) patch.resumeBudgetUsd = args.resume_budget_usd;
@@ -296,7 +305,7 @@ export function registerScheduleTools(server: McpServer, ctx: ToolContext): void
         if (args.time_zone !== undefined) patch.timeZone = args.time_zone;
         if (args.project_id !== undefined) patch.projectId = args.project_id;
         if (args.model !== undefined) patch.model = args.model;
-        if (args.clear_model) patch.model = null;
+        else if (args.clear_model) patch.model = null;
         if (args.effort !== undefined) patch.effort = args.effort;
         else if (args.clear_effort) patch.effort = null;
         if (args.enabled !== undefined) patch.enabled = args.enabled;
