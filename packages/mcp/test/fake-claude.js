@@ -8,6 +8,9 @@
  *   "error"    -> result with is_error=true
  *   "auth"     -> like "error", with a logged-out result text (doctor --probe advice)
  *   "hang"     -> emits init then sleeps forever (for cancel / timeout tests)
+ *   "hang-escape" -> like "hang", after starting a detached descendant (its own session, out
+ *                 of the process group) that keeps stdout open for 30 s; its pid goes to
+ *                 ./escaped.pid
  *   "crash"    -> exits 3 with no result line
  *   "empty"    -> text only, no tool_use, then a successful result (a run that did no work)
  *   "subagent" -> delegates to a project agent "reviewer" (task_started, nested
@@ -302,6 +305,16 @@ if (resumeIdx >= 0) {
   });
   process.exit(1);
 } else if (prompt === "hang") {
+  setInterval(() => {}, 1000); // keep alive until killed
+} else if (prompt === "hang-escape") {
+  // A daemon started with setsid: its own session (out of our process group, so the group's
+  // signals miss it) that inherits stdout and outlives us. Its pid goes to escaped.pid in the cwd.
+  const daemon = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    detached: true,
+    stdio: ["ignore", "inherit", "ignore"],
+  });
+  daemon.unref();
+  writeFileSync("escaped.pid", String(daemon.pid));
   setInterval(() => {}, 1000); // keep alive until killed
 } else if (prompt === "crash") {
   process.exit(3);

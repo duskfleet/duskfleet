@@ -124,6 +124,7 @@ export {
   readUserProjects,
   registryPath,
   sameDirectory,
+  snapshotUserProjects,
   type UserProjectEntry,
   upsertUserProject,
 } from "./config/project-files.js";
@@ -344,6 +345,7 @@ export {
 export { assertTransition, IllegalTransitionError } from "./orchestration/run-state.js";
 export { allowListedMcpMissing, summarizeToolInput } from "./orchestration/tool-summary.js";
 export {
+  assertCronFires,
   assertTimeZone,
   CronError,
   type CronSpec,
