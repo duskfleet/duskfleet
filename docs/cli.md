@@ -243,7 +243,8 @@ skips that question), then:
    step's promise: `permission_mode: dontAsk`, Edit, Write and NotebookEdit disallowed, no
    write, Bash or MCP tool allowed, `inherit_mcp` off, a budget of at most $0.25, and no binding
    to another project. Otherwise the step stops before registering anything and names what
-   to change. On the other CLIs the agent has only fields that CLI honours: Copilot gets
+   to change. A `first-run` file that does not load (a skipped agent, `duskfleet agents` lists
+   it) is never written over: the step stops the same way and names the file. On the other CLIs the agent has only fields that CLI honours: Copilot gets
    `harness: copilot`, no model, no budget, `allowed_tools: [read]`, `disallowed_tools: [write,
    shell]`; Codex gets `harness: codex`, no model, no budget, no tool rules, and `dontAsk` (its
    read-only sandbox). Without `--harness`, an existing `first-run` whose CLI is usable here
