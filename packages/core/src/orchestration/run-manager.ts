@@ -86,10 +86,11 @@ import {
   budgetStatusOf,
   type UnknownCostRun,
   unknownCostRuns,
+  unknownCostRunsSince,
   validateBudgetInput,
 } from "./budget.js";
 import { BusyError } from "./busy.js";
-import { DailyCapError, dailyCapReason, utcDayStart } from "./daily-cap.js";
+import { DailyCapError, type DailyUsage, dailyCapReason, utcDayStart } from "./daily-cap.js";
 import { validateProjectPath } from "./project-validation.js";
 import { assertTransition } from "./run-state.js";
 import { allowListedMcpMissing, summarizeToolInput } from "./tool-summary.js";
@@ -1225,10 +1226,26 @@ export class RunManager {
     return null;
   }
 
-  /** The daily caps (max_daily_runs, max_daily_cost_usd, UTC day): why one more run is refused, or null. */
+  /**
+   * The daily caps (max_daily_runs, max_daily_cost_usd, UTC day): why one more run is refused, or
+   * null. The cost cap counts today's runs of unknown cost at the cap they started with, the same
+   * stand-in as the monthly budgets (unknownCostRunsSince): unknown costs fail closed.
+   */
   private dailyCapError(agent: AgentDefinition): string | null {
     if (agent.maxDailyRuns === undefined && agent.maxDailyCostUsd === undefined) return null;
-    return dailyCapReason(agent, this.runs.agentUsageSince(agent.id, utcDayStart(new Date())));
+    const since = utcDayStart(new Date());
+    const used: DailyUsage = this.runs.agentUsageSince(agent.id, since);
+    if (agent.maxDailyCostUsd !== undefined) {
+      const unknown = unknownCostRunsSince(
+        this.runs.budgets,
+        this.config,
+        { scope: "agent", scopeId: agent.id },
+        since,
+      );
+      used.unknownRuns = unknown.length;
+      used.standInUsd = unknown.reduce((sum, r) => sum + r.standInUsd, 0);
+    }
+    return dailyCapReason(agent, used);
   }
 
   /**
