@@ -4,7 +4,7 @@
  * registered project yet: the folder becomes a project so the agent can be
  * bound to it and runs know their cwd.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -59,6 +59,19 @@ export const sameDirectory = (a: string, b: string): boolean => a === b || realO
 export function registryPath(p: string, home: string = homedir()): string {
   const collapsed = collapseHome(p, home);
   return collapsed !== p || !home ? collapsed : collapseHome(p, realOrRaw(home));
+}
+
+/**
+ * The registry file as it is now, and the function that puts it back: the same content, or no
+ * file when there was none. For a caller that registers a project before a step that may still
+ * refuse (create_agent / update_agent with project_path, #536): a refusal leaves nothing behind.
+ */
+export function snapshotUserProjects(file: string): () => void {
+  const before = existsSync(file) ? readFileSync(file, "utf8") : null;
+  return () => {
+    if (before === null) rmSync(file, { force: true });
+    else writeFileSync(file, before, "utf8");
+  };
 }
 
 /**

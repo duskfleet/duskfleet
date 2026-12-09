@@ -124,6 +124,7 @@ export {
   readUserProjects,
   registryPath,
   sameDirectory,
+  snapshotUserProjects,
   type UserProjectEntry,
   upsertUserProject,
 } from "./config/project-files.js";
