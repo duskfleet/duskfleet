@@ -14,6 +14,11 @@ to one) and model and effort overrides.
 45 7 * * 1-5       weekdays at 07:45
 ```
 
+A yearly date fires on that date every year; `0 9 29 2 *` fires on each 29 February, the
+next leap day (up to eight years away, as from 2096 to 2104). A cron with no real calendar
+day, such as `0 9 31 2 *` or `0 9 31 4 *`, is refused at create and update ("never fires")
+instead of being stored as an enabled schedule with no next run.
+
 The cron parser is in-house (no dependency) and DST-safe: it re-derives local time per
 candidate minute, so a schedule at 08:00 fires at 08:00 on both sides of a clock change.
 On the night clocks go back, a fixed-time schedule (no `*` in the minute or hour field, such
