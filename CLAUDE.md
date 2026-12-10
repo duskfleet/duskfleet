@@ -87,7 +87,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
 
 - Scheduler (`packages/core/src/scheduler/`): schedules are DB rows (migration 4), cron is the
   in-house 5-field parser in `cron.ts` (no dependency; DST-safe by re-deriving local time per
-  candidate minute). Only the SQLite lease holder ticks; the holder is `<role>@host:pid`
+  candidate minute; a `fixedTime` spec, no `*` in minute or hour, fires once in the repeated
+  hour when clocks go back, at the first occurrence). Only the SQLite lease holder ticks; the holder is `<role>@host:pid`
   (`serve` / `mcp` / `cli`, `parseHolder`). Busy is never a queue: one deferred fire per
   schedule (`scheduler.defer_busy`, migration 22, `deferred_until` = next cron occurrence),
   retried every tick, a busy retry writes no row, expiry = `skipped_busy`, pause drops it;
@@ -178,7 +179,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `config.skippedAgents` (`loadAgentDir`, #462), its id is unavailable (a broken user file never
   falls back to the builtin of the same id; `skippedAgentError` names the file for runs, schedules
   and gates), and `list_agents`, `agents` and `doctor` list it. `duskfleet.yaml` and the
-  `projects.yaml` files stay fatal (`writeGlobalFile` relies on the throw). That path is one, in core
+  `projects.yaml` files stay fatal (`writeGlobalFile` relies on the throw; an unknown key in
+  `duskfleet.yaml`, top level or nested, is refused too, #526: `globalSchema` is `.strict()`). That path is one, in core
   (`core/src/config/agent-create.ts`); never re-implement it in a caller. They also refuse home paths and secret-looking values in any field
   (`assertAgentSpecClean`, `core/src/config/agent-lint.ts`); `add_dirs` under home become `~/...`.
 - **Two agent kinds, always explicit**: `own` (persona written here, body = system prompt,
@@ -211,6 +213,7 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `deferred` / `skipped_busy` on `instanceof BusyError`, never by matching text.
   Daily caps (`max_daily_runs`, `max_daily_cost_usd`, UTC day, counted from `runs`) are checked
   there too but throw `DailyCapError` (`orchestration/daily-cap.ts`, not a BusyError): `skipped_daily_cap`.
+  The cost cap counts a run of unknown cost at its stand-in (`unknownCostRunsSince`, the budgets' one definition, #537).
   Monthly budgets (`budgets` table, migration 18; scope global / agent / project, UTC month) come
   last: a spent `hard_stop` one throws `BudgetError` (`orchestration/budget.ts`), pauses the
   scope's schedules and the tick is `skipped_budget`; nothing resumes them automatically.

@@ -95,77 +95,112 @@ export function expandHome(p: string): string {
   return p;
 }
 
-const globalSchema = z.object({
-  // null = the default: ../data next to a repo-local or DUSKFLEET_CONFIG config, the user-level
-  // data directory next to the user-level config (see dataDirFor).
-  data_dir: z.string().nullable().default(null),
-  user_agents_dir: z.string().nullable().default(null),
-  user_projects_file: z.string().nullable().default(null),
-  allowed_project_roots: z.array(z.string()).default([]),
-  default_agent: z.string().nullable().default(null),
-  max_concurrent_runs: z.number().int().positive().default(2),
-  max_concurrent_per_project: z.number().int().positive().default(1),
-  max_concurrent_per_agent: z.number().int().positive().default(1),
-  claude: z
-    .object({
-      binary: z.string().nullable().default(null),
-      strict_mcp_config: z.boolean().default(true),
-      setting_sources: z
-        .array(z.enum(["user", "project", "local"]))
-        .nullable()
-        .default(null),
-      allow_bypass_permissions: z.boolean().default(false),
-      default_timeout_minutes: timeoutMinutesSchema("claude.default_timeout_minutes").default(30),
-      default_max_budget_usd: z.number().positive().default(5),
-      env_passthrough: envPassthroughSchema.default([]),
-      max_event_bytes: z.number().int().min(1024).default(DEFAULT_MAX_EVENT_BYTES),
-      max_log_bytes: z.number().int().min(1024).default(DEFAULT_MAX_LOG_BYTES),
+const globalSchema = z
+  .object({
+    // null = the default: ../data next to a repo-local or DUSKFLEET_CONFIG config, the user-level
+    // data directory next to the user-level config (see dataDirFor).
+    data_dir: z.string().nullable().default(null),
+    user_agents_dir: z.string().nullable().default(null),
+    user_projects_file: z.string().nullable().default(null),
+    allowed_project_roots: z.array(z.string()).default([]),
+    default_agent: z.string().nullable().default(null),
+    max_concurrent_runs: z.number().int().positive().default(2),
+    max_concurrent_per_project: z.number().int().positive().default(1),
+    max_concurrent_per_agent: z.number().int().positive().default(1),
+    claude: z
+      .object({
+        binary: z.string().nullable().default(null),
+        strict_mcp_config: z.boolean().default(true),
+        setting_sources: z
+          .array(z.enum(["user", "project", "local"]))
+          .nullable()
+          .default(null),
+        allow_bypass_permissions: z.boolean().default(false),
+        default_timeout_minutes: timeoutMinutesSchema("claude.default_timeout_minutes").default(30),
+        default_max_budget_usd: z.number().positive().default(5),
+        env_passthrough: envPassthroughSchema.default([]),
+        max_event_bytes: z.number().int().min(1024).default(DEFAULT_MAX_EVENT_BYTES),
+        max_log_bytes: z.number().int().min(1024).default(DEFAULT_MAX_LOG_BYTES),
+      })
+      .strict()
+      .prefault({}),
+    copilot: z
+      .object({
+        binary: z.string().nullable().default(null),
+      })
+      .strict()
+      .prefault({}),
+    codex: z
+      .object({
+        binary: z.string().nullable().default(null),
+      })
+      .strict()
+      .prefault({}),
+    cursor: z
+      .object({
+        binary: z.string().nullable().default(null),
+      })
+      .strict()
+      .prefault({}),
+    scheduler: z
+      .object({
+        enabled: z.boolean().default(true),
+        tick_seconds: z.number().int().min(5).max(300).default(30),
+        default_time_zone: z.string().default("Europe/London"),
+        // A bad marker only feeds the idle-cost stats: warn and use the default rather than
+        // failing every config reload (every run, list_* call and scheduler tick).
+        noop_pattern: z
+          .string()
+          .default(DEFAULT_NOOP_PATTERN)
+          .transform((p) => {
+            try {
+              parseNoopPattern(p);
+              return p;
+            } catch (err) {
+              log.warn("scheduler.noop_pattern ignored, using the default", {
+                err: err instanceof Error ? err.message : String(err),
+                default: DEFAULT_NOOP_PATTERN,
+              });
+              return DEFAULT_NOOP_PATTERN;
+            }
+          }),
+        auto_pause: z.boolean().default(true),
+        auto_pause_after: z.number().int().min(0).default(5),
+        allow_command_gates: z.boolean().default(false),
+        defer_busy: z.boolean().default(true),
+      })
+      .strict()
+      .prefault({}),
+  })
+  // An unknown key, top level or nested, is refused, never dropped (#526): a misspelled
+  // `claude.default_max_budget` would otherwise run every agent with the 5 USD default cap.
+  .strict();
+
+/** The keys `globalSchema` knows, top level and per section, for the "did you mean" of an unknown key. */
+const GLOBAL_KEYS: Record<string, string[]> = { "": Object.keys(globalSchema.shape) };
+for (const [section, schema] of Object.entries(globalSchema.shape)) {
+  // The sections are `z.object(...).strict().prefault({})`: the object is the prefault's inner type.
+  if (schema instanceof z.ZodPrefault) {
+    const inner = schema.unwrap();
+    if (inner instanceof z.ZodObject) GLOBAL_KEYS[section] = Object.keys(inner.shape);
+  }
+}
+
+/** One schema issue of duskfleet.yaml as a line that names the key (dotted) and, for a typo, the likely key. */
+function globalIssueMessage(issue: z.core.$ZodIssue): string {
+  const where = issue.path.map(String).join(".");
+  if (issue.code !== "unrecognized_keys") return `${where || "(file)"}: ${issue.message}`;
+  const known = GLOBAL_KEYS[where] ?? [];
+  return issue.keys
+    .map((key) => {
+      const dotted = where ? `${where}.${key}` : key;
+      const snake = key.replace(/-/g, "_");
+      const prefixed = known.filter((k) => k.startsWith(snake));
+      const guess = known.includes(snake) ? snake : prefixed.length === 1 ? prefixed[0] : null;
+      return `unknown key "${dotted}"${guess ? ` (did you mean ${where ? `${where}.${guess}` : guess}?)` : ""}`;
     })
-    .prefault({}),
-  copilot: z
-    .object({
-      binary: z.string().nullable().default(null),
-    })
-    .prefault({}),
-  codex: z
-    .object({
-      binary: z.string().nullable().default(null),
-    })
-    .prefault({}),
-  cursor: z
-    .object({
-      binary: z.string().nullable().default(null),
-    })
-    .prefault({}),
-  scheduler: z
-    .object({
-      enabled: z.boolean().default(true),
-      tick_seconds: z.number().int().min(5).max(300).default(30),
-      default_time_zone: z.string().default("Europe/London"),
-      // A bad marker only feeds the idle-cost stats: warn and use the default rather than
-      // failing every config reload (every run, list_* call and scheduler tick).
-      noop_pattern: z
-        .string()
-        .default(DEFAULT_NOOP_PATTERN)
-        .transform((p) => {
-          try {
-            parseNoopPattern(p);
-            return p;
-          } catch (err) {
-            log.warn("scheduler.noop_pattern ignored, using the default", {
-              err: err instanceof Error ? err.message : String(err),
-              default: DEFAULT_NOOP_PATTERN,
-            });
-            return DEFAULT_NOOP_PATTERN;
-          }
-        }),
-      auto_pause: z.boolean().default(true),
-      auto_pause_after: z.number().int().min(0).default(5),
-      allow_command_gates: z.boolean().default(false),
-      defer_busy: z.boolean().default(true),
-    })
-    .prefault({}),
-});
+    .join("; ");
+}
 
 const agentFrontmatterObject = z
   .object({
@@ -247,7 +282,11 @@ export function loadConfig(configDir: string): DuskFleetConfig {
     throw new ConfigNotFoundError(`Config file not found: ${globalPath}`);
   }
   const raw = parseYaml(readFileSync(globalPath, "utf8")) ?? {};
-  const g = globalSchema.parse(raw);
+  const parsed = globalSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(`invalid config file ${globalPath}: ${parsed.error.issues.map(globalIssueMessage).join("; ")}`);
+  }
+  const g = parsed.data;
 
   const { dataDir, dataSource } = dataDirFor(configDir, g.data_dir);
   const allowedProjectRoots = g.allowed_project_roots.map((r) => path.resolve(configDir, expandHome(r)));
