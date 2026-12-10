@@ -18,7 +18,7 @@ npx duskfleet run --no-wait --project /path -- "..."     # return immediately (s
 npx duskfleet run --project my-app --title "fix #381" -- "..."   # list the run under a title instead of the first prompt line (max 120 chars)
 npx duskfleet run --project . --agent fixer -- "..."     # relative path: resolved from the shell's directory
 npx duskfleet run --first [--project /path]              # the guided first run of init again (haiku, costs cents)
-npx duskfleet runs --status completed --limit 10
+npx duskfleet runs --status completed --limit 10   # --limit: a whole number from 1 (default 20, at most 200)
 npx duskfleet run-info <run_id> --events   # includes subagents; --events adds the timeline
 npx duskfleet repair-subagents             # backfill subagent rows of finished runs from their logs
 npx duskfleet agents                                     # empty list + a hint to agents create on a fresh install
@@ -243,7 +243,8 @@ skips that question), then:
    step's promise: `permission_mode: dontAsk`, Edit, Write and NotebookEdit disallowed, no
    write, Bash or MCP tool allowed, `inherit_mcp` off, a budget of at most $0.25, and no binding
    to another project. Otherwise the step stops before registering anything and names what
-   to change. On the other CLIs the agent has only fields that CLI honours: Copilot gets
+   to change. A `first-run` file that does not load (a skipped agent, `duskfleet agents` lists
+   it) is never written over: the step stops the same way and names the file. On the other CLIs the agent has only fields that CLI honours: Copilot gets
    `harness: copilot`, no model, no budget, `allowed_tools: [read]`, `disallowed_tools: [write,
    shell]`; Codex gets `harness: codex`, no model, no budget, no tool rules, and `dontAsk` (its
    read-only sandbox). Without `--harness`, an existing `first-run` whose CLI is usable here

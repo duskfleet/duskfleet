@@ -105,6 +105,39 @@ function summaryOf(name: string, args: Record<string, unknown>): string | null {
   return s === null ? null : s.length > 200 ? `${s.slice(0, 197)}...` : s;
 }
 
+/**
+ * A denied call named in Cursor's own rule syntax (issue #551), the form a user writes in
+ * `allowed_tools`: `Shell(<command>)`, `Write(<path>)`, and `Mcp(<server>:<tool>)` for MCP (never
+ * allowed on harness cursor, `runFixHint` says so). Never the internal key such as `shellToolCall`
+ * for those three. Any other kind (a read, a web fetch: no real-run fixture shows how the CLI
+ * reports their denial or names their arguments) keeps the CLI's key as is, so nothing is guessed,
+ * and the fix hint (`CURSOR_PERMISSION_DENIED_FIX`) promises only the Shell and Write rules.
+ */
+export function cursorDeniedName(name: string, args: Record<string, unknown>): string {
+  // The rule names the whole command or path (never the 200-character timeline summary, which
+  // would end in "..." and not be a valid rule), whitespace collapsed to one line.
+  const full = (key: string): string | null => {
+    const v = str(args[key])?.replace(/\s+/g, " ").trim();
+    return v ? v : null;
+  };
+  if (name === "shellToolCall") {
+    const command = full("command");
+    return command ? `Shell(${command})` : "Shell";
+  }
+  if (name === "editToolCall") {
+    const path = full("path");
+    return path ? `Write(${path})` : "Write";
+  }
+  if (name === "mcpToolCall") {
+    const server = str(args["providerIdentifier"]);
+    const tool = str(args["toolName"]);
+    if (server && tool) return `Mcp(${server}:${tool})`;
+    const named = full("name");
+    return named ? `Mcp(${named})` : "Mcp";
+  }
+  return name;
+}
+
 function inputOf(name: string, args: Record<string, unknown>): unknown {
   if (name === "shellToolCall") return { command: str(args["command"]) ?? "" };
   if (name === "editToolCall") return { path: str(args["path"]) };
@@ -208,7 +241,12 @@ export function ingestCursorLine(state: CursorStreamState, line: string): Execut
       const denial = DENIAL_KINDS.find((k) => obj(result[k]) !== null);
       if (denial) {
         state.permissionDenials += 1;
-        state.deniedTools.push({ tool: tool.name, summary: summaryOf(tool.name, args) });
+        const deniedName = cursorDeniedName(tool.name, args);
+        state.deniedTools.push({
+          tool: deniedName,
+          summary: summaryOf(tool.name, args),
+          ...(deniedName !== tool.name ? { eventTool: tool.name } : {}),
+        });
       }
       if (tool.name === "shellToolCall" && callId) {
         const success = obj(result["success"]);
