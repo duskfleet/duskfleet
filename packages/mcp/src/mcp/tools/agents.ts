@@ -2,13 +2,13 @@ import path from "node:path";
 import {
   AGENT_ID_PATTERN,
   type AgentDefinition,
+  agentBudget,
   agentKind,
   agentSpecSchema,
   agentToSpec,
   assertAgentIdFree,
   assertAgentSpecClean,
   assertAgentWritable,
-  budgetPlan,
   builtinHarnesses,
   CLAUDE_PROJECT_AGENTS,
   createAgentFromFields,
@@ -18,6 +18,7 @@ import {
   EFFORT_LEVELS,
   effectiveAgentFields,
   envPassthroughSchema,
+  type HarnessLookup,
   harnessGrantWarnings,
   harnessNameSchema,
   harnessOf,
@@ -40,6 +41,7 @@ import {
   skillsSchema,
   skippedAgentError,
   skippedUserAgentFiles,
+  snapshotUserProjects,
   timeoutMinutesSchema,
   upsertUserProject,
   validateProjectPath,
@@ -55,7 +57,9 @@ const MCP_PERMISSION_MODES = PERMISSION_MODES.filter((m) => m !== "bypassPermiss
 /**
  * A link points at a FOLDER that defines agents. Resolve it to a registered project:
  * reuse the entry with the same path, or register the folder in the private registry
- * (user_projects_file) under `project` or a slug of the folder name. Returns the id.
+ * (user_projects_file) under `project` or a slug of the folder name. Returns the id, and
+ * `rollback` when this call wrote the registry: the caller runs it when a later step refuses the
+ * agent, so a refused create or update leaves no project behind (#536).
  */
 function projectFromFolder(
   ctx: ToolContext,
@@ -63,7 +67,7 @@ function projectFromFolder(
   projectPath: string,
   preferredId: string | undefined,
   link: { id: string; harness: string | undefined; claudeAgent: string | undefined },
-): string {
+): { id: string; rollback: (() => void) | null } {
   const lookup = ctx.runs.harnesses.lookup;
   // The harness first (#494): a link on a harness that cannot run one is refused with the remedy,
   // before the folder is searched for agents of another harness.
@@ -88,7 +92,7 @@ function projectFromFolder(
     if (preferredId && preferredId !== existing.id) {
       throw new Error(`${resolved} is already registered as project "${existing.id}"; use that id or omit project.`);
     }
-    return existing.id;
+    return { id: existing.id, rollback: null };
   }
   const id = preferredId ?? projectIdFromPath(resolved);
   if (config.projects.has(id)) {
@@ -96,15 +100,30 @@ function projectFromFolder(
       `project id "${id}" already points to ${config.projects.get(id)!.path}; pass project with a different id for ${resolved}.`,
     );
   }
+  const rollback = snapshotUserProjects(config.userProjectsFile);
   upsertUserProject(config.userProjectsFile, {
     id,
     path: resolved,
     description: "Registered by create_agent (link)",
   });
-  const fresh = ctx.config; // reload: the new project must be visible before the agent file is validated
-  if (!fresh.projects.has(id))
-    throw new Error(`project "${id}" was written to ${config.userProjectsFile} but did not load`);
-  return id;
+  let loaded = false;
+  try {
+    loaded = ctx.config.projects.has(id); // reload: the new project must be visible before the agent file is validated
+  } finally {
+    if (!loaded) rollback();
+  }
+  if (!loaded) throw new Error(`project "${id}" was written to ${config.userProjectsFile} but did not load`);
+  return { id, rollback };
+}
+
+/** Runs `step`; when it throws, undoes the registry write of projectFromFolder first. */
+function rollingBack<T>(rollback: (() => void) | null, step: () => T): T {
+  try {
+    return step();
+  } catch (err) {
+    rollback?.();
+    throw err;
+  }
 }
 
 /**
@@ -122,7 +141,7 @@ function agentWarnings(a: AgentDefinition, config: DuskFleetConfig): string[] {
   ];
 }
 
-function presentAgent(a: AgentDefinition, config: DuskFleetConfig) {
+function presentAgent(a: AgentDefinition, config: DuskFleetConfig, harnesses: HarnessLookup = builtinHarnesses) {
   // A link that leaves description / model out lists the project agent's (issue #459).
   const folder = linkFolder(a);
   const effective = effectiveAgentFields(a, linkProjectPath(a, config.projects), folder);
@@ -143,9 +162,11 @@ function presentAgent(a: AgentDefinition, config: DuskFleetConfig) {
     disallowedTools: a.disallowedTools ?? [],
     effort: a.effort ?? null,
     timeoutMinutes: a.timeoutMinutes ?? config.claude.defaultTimeoutMinutes,
-    maxBudgetUsd: a.maxBudgetUsd ?? config.claude.defaultMaxBudgetUsd,
-    /** Dollars of maxBudgetUsd kept for the wrap-up pass after a budget exhaustion (0 = no wrap-up). */
-    wrapUpReserveUsd: budgetPlan(a, config).reserve,
+    /**
+     * maxBudgetUsd: the per-run cap. wrapUpReserveUsd: dollars of it kept for the wrap-up pass after
+     * a budget exhaustion (0 = no wrap-up). Both null on a harness that cannot stop a run at a budget.
+     */
+    ...agentBudget(a, config, harnesses),
     onFailure: a.onFailure ?? "none",
     resumeBudgetUsd: a.resumeBudgetUsd ?? null,
     inheritMcp: a.inheritMcp ?? false,
@@ -385,7 +406,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
     },
     async () => {
       const config = ctx.config;
-      const agents = [...config.agents.values()].map((a) => presentAgent(a, config));
+      const agents = [...config.agents.values()].map((a) => presentAgent(a, config, ctx.runs?.harnesses.lookup));
       const byProject: Record<string, string[]> = {};
       for (const a of agents) (byProject[a.project ?? "(any project)"] ??= []).push(a.id);
       return jsonResult({
@@ -439,23 +460,28 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         const existing = assertAgentIdFree(config, args.id, args.overwrite ?? false, "overwrite: true", "update_agent");
         const { overwrite: _o, kind, project_path, ...fields } = args;
         let registeredProject: string | null = null;
+        let rollback: (() => void) | null = null;
         if (project_path) {
-          fields.project = projectFromFolder(ctx, config, project_path, fields.project, {
+          const registered = projectFromFolder(ctx, config, project_path, fields.project, {
             id: args.id,
             harness: fields.harness,
             claudeAgent: fields.project_agent ?? fields.claude_agent,
           });
-          registeredProject = fields.project;
+          fields.project = registered.id;
+          registeredProject = registered.id;
+          rollback = registered.rollback;
         }
         const cfg = ctx.config;
-        const fresh = createAgentFromFields(kind, fields, cfg, () => ctx.config, ctx.runs.harnesses.lookup);
+        const fresh = rollingBack(rollback, () =>
+          createAgentFromFields(kind, fields, cfg, () => ctx.config, ctx.runs.harnesses.lookup),
+        );
         const after = ctx.config;
         return jsonResult({
           created: true,
           kind,
           overrode: existing?.source ?? null,
           ...(registeredProject ? { project: cfg.projects.get(registeredProject) } : {}),
-          agent: presentAgent(fresh, after),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -536,8 +562,9 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           );
         }
         const { id: _id, clear, kind: requestedKind, project_path, ...changes } = args;
-        if (project_path)
-          changes.project = projectFromFolder(ctx, config, project_path, changes.project, {
+        let rollback: (() => void) | null = null;
+        if (project_path) {
+          const registered = projectFromFolder(ctx, config, project_path, changes.project, {
             id: args.id,
             harness: changes.harness ?? (clear?.includes("harness") ? undefined : existing.harness),
             claudeAgent:
@@ -545,26 +572,31 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
               changes.claude_agent ??
               (clear?.includes("claude_agent") || clear?.includes("project_agent") ? undefined : existing.claudeAgent),
           });
-        const cfgNow = ctx.config;
-        const stored = agentToSpec(existing);
-        const merged: Record<string, unknown> = { ...stored };
-        // The stored link field is `claude_agent`: a value under its new name replaces it.
-        if (changes.project_agent !== undefined) delete merged["claude_agent"];
-        for (const [k, v] of Object.entries(changes)) if (v !== undefined) merged[k] = v;
-        // Either name clears the one field.
-        for (const k of clear ?? []) {
-          delete merged[k];
-          if (k === "project_agent") delete merged["claude_agent"];
+          changes.project = registered.id;
+          rollback = registered.rollback;
         }
-        const spec = assertAgentSpecClean(agentSpecSchema.parse(merged));
-        const kind = requestedKind ?? agentKind(spec);
-        assertAgentWritable(kind, spec, cfgNow, stored.skills ?? [], ctx.runs.harnesses.lookup);
-        const fresh = writeAgentAndVerify(cfgNow, spec, () => ctx.config);
+        const { fresh, kind } = rollingBack(rollback, () => {
+          const cfgNow = ctx.config;
+          const stored = agentToSpec(existing);
+          const merged: Record<string, unknown> = { ...stored };
+          // The stored link field is `claude_agent`: a value under its new name replaces it.
+          if (changes.project_agent !== undefined) delete merged["claude_agent"];
+          for (const [k, v] of Object.entries(changes)) if (v !== undefined) merged[k] = v;
+          // Either name clears the one field.
+          for (const k of clear ?? []) {
+            delete merged[k];
+            if (k === "project_agent") delete merged["claude_agent"];
+          }
+          const spec = assertAgentSpecClean(agentSpecSchema.parse(merged));
+          const kind = requestedKind ?? agentKind(spec);
+          assertAgentWritable(kind, spec, cfgNow, stored.skills ?? [], ctx.runs.harnesses.lookup);
+          return { fresh: writeAgentAndVerify(cfgNow, spec, () => ctx.config), kind };
+        });
         const after = ctx.config;
         return jsonResult({
           updated: true,
           kind,
-          agent: presentAgent(fresh, after),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -620,7 +652,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         return jsonResult({
           deleted: true,
           files: removedFiles,
-          nowResolvesTo: after ? presentAgent(after, ctx.config) : null,
+          nowResolvesTo: after ? presentAgent(after, ctx.config, ctx.runs?.harnesses.lookup) : null,
         });
       } catch (err) {
         return errorResult(err);

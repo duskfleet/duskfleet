@@ -205,6 +205,18 @@ test("schedules over MCP: create, list, update, run now, delete; validation erro
       }),
       /5 fields/,
     );
+    // A cron with no real calendar day is refused, not stored enabled with nextRunAt null (#514).
+    fails(
+      await client.callTool({
+        name: "create_schedule",
+        arguments: { name: "never", agent_id: "coder", prompt: "ok", cron: "0 9 31 2 *" },
+      }),
+      /cron "0 9 31 2 \*" never fires: day 31 does not exist in feb/,
+    );
+    fails(
+      await client.callTool({ name: "update_schedule", arguments: { id: created.schedule.id, cron: "0 9 31 4 *" } }),
+      /never fires: day 31 does not exist in apr/,
+    );
     fails(
       await client.callTool({
         name: "create_schedule",
@@ -338,6 +350,29 @@ test("schedules over MCP: create, list, update, run now, delete; validation erro
       }),
       /cannot be used together/,
     );
+    // A value and the flag that clears it are refused for every pair, and the schedule is left as it was (#532)
+    for (const [extra, message] of [
+      [{ effort: "high", clear_effort: true }, /effort and clear_effort cannot be used together/],
+      [{ model: "sonnet", clear_model: true }, /model and clear_model cannot be used together/],
+      [
+        { on_failure: "resume_once", clear_on_failure: true },
+        /on_failure and clear_on_failure cannot be used together/,
+      ],
+      [
+        { resume_budget_usd: 3, clear_on_failure: true },
+        /resume_budget_usd and clear_on_failure cannot be used together/,
+      ],
+      [{ gate: { command: "true" }, clear_gate: true }, /gate and clear_gate cannot be used together/],
+    ]) {
+      fails(
+        await client.callTool({ name: "update_schedule", arguments: { id: created.schedule.id, ...extra } }),
+        message,
+      );
+    }
+    const untouched = ok(await client.callTool({ name: "list_schedules", arguments: {} })).schedules.find(
+      (s) => s.id === created.schedule.id,
+    );
+    assert.equal(untouched.onFailure, null, "a refused update writes nothing");
 
     const deleted = ok(await client.callTool({ name: "delete_schedule", arguments: { id: created.schedule.id } }));
     assert.equal(deleted.deleted, true);
@@ -690,6 +725,39 @@ test("max_daily_cost_usd: refused once today's recorded cost reaches the cap; a 
     const firing = t.repo.firings(s.id)[0];
     assert.equal(firing.outcome, "skipped_daily_cap");
     assert.equal(firing.gateCostUsd, null, "no gate ran on this tick");
+  } finally {
+    await t.close(root);
+  }
+});
+
+test("max_daily_cost_usd: a run of today with no recorded cost counts as the cap it started with (#537)", async () => {
+  const { root, configDir } = makeRoot();
+  // A crashed run records no cost: it counts as its max_budget_usd (0.5), over the $0.01 cap.
+  writeFileSync(
+    path.join(configDir, "agents", "crashy.md"),
+    `---\nproject: demo\nmax_budget_usd: 0.5\nmax_daily_cost_usd: 0.01\n---\nCrashes.\n`,
+  );
+  // Control: same caps, one completed run ($0.0123 recorded) is what stops it, not before.
+  writeFileSync(
+    path.join(configDir, "agents", "priced.md"),
+    `---\nproject: demo\nmax_budget_usd: 0.5\nmax_daily_cost_usd: 0.02\n---\nCompletes.\n`,
+  );
+  const t = makeScheduler(configDir);
+  try {
+    assert.equal(t.runs.dailyCapReason("crashy"), null, "nothing used yet today");
+    const crashed = await t.runs.startRun({ prompt: "crash", agentId: "crashy" });
+    const ended = await t.runs.waitForRun(crashed.id, 15_000);
+    assert.equal(ended.status, "failed");
+    assert.equal(ended.costUsd ?? null, null, "the crash recorded no cost");
+    assert.match(
+      t.runs.dailyCapReason("crashy"),
+      /daily cap: agent crashy already counts \$0\.\d+ today \(UTC\): \$0 recorded plus \$0\.\d+ standing in for 1 run\(s\) of unknown cost, each at the cap it started with; max_daily_cost_usd is 0\.01/,
+    );
+    await assert.rejects(t.runs.startRun({ prompt: "crash", agentId: "crashy" }), DailyCapError);
+
+    const ok = await t.runs.startRun({ prompt: "ok", agentId: "priced" });
+    assert.equal((await t.runs.waitForRun(ok.id, 15_000)).status, "completed");
+    assert.equal(t.runs.dailyCapReason("priced"), null, "$0.0123 recorded is under $0.02");
   } finally {
     await t.close(root);
   }
