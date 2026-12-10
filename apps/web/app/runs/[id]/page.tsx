@@ -12,11 +12,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CopyButton } from "@/components/CopyButton";
+import { EffortTag } from "@/components/EffortTag";
 import { Expandable } from "@/components/Expandable";
 import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { StatusBadge } from "@/components/StatusBadge";
 import { adjacentRuns, agentSummary, cli, getRun, homeDir, projectLabel } from "@/lib/data";
+import { effortView, runEffortCaption } from "@/lib/effort";
 import {
   billingNote,
   elapsedSince,
@@ -55,7 +57,10 @@ export default async function RunPage({
   const showAll = (await searchParams).events === "all";
   const data = getRun(id);
   if (!data) notFound();
-  const { run, events, diff, resumedFrom, resumedBy } = data;
+  const { run, events, diff, resumedFrom, resumedBy, agentEffort } = data;
+  // The effort the run used (runs.effort) against the agent's own level today.
+  const effort = effortView("run", run.effort, agentEffort);
+  const effortCaption = runEffortCaption(effort);
   const home = homeDir();
   const live = run.status === "running" || run.status === "pending";
   const duration = live ? elapsedSince(run.startedAt) : run.durationMs;
@@ -151,8 +156,11 @@ export default async function RunPage({
           <span className="sep">·</span>
           <span title={run.projectPath}>{project}</span>
           <span className="sep">·</span>
-          <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
-            {shortModel(run.modelUsed ?? run.modelRequested)}
+          <span className="model-effort">
+            <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
+              {shortModel(run.modelUsed ?? run.modelRequested)}
+            </span>
+            <EffortTag view={effort} detail />
           </span>
           <span className="sep">·</span>
           <span title={fmtTime(started)}>{fmtRelative(started)}</span>
@@ -173,6 +181,7 @@ export default async function RunPage({
             </>
           )}
         </div>
+        {effortCaption && <p className="effort-caption">{effortCaption}</p>}
         {agentDescription && <p className="agent-desc">{agentDescription}</p>}
       </div>
 

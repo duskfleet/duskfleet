@@ -234,6 +234,24 @@ test("RunTable: the harness the run was recorded with, under the model; claude w
   assert.match(legacy, /<span class="harness" title="[^"]+">claude<\/span>/);
 });
 
+test("RunTable: the effort the run used, a tag after the model; outlined when it overrides the agent's", () => {
+  const set = renderToStaticMarkup(<RunTable runs={[run({ effort: "high", agentEffort: "high" })]} emptyText="" />);
+  assert.match(
+    set,
+    /<span class="model-effort"><span class="pill model" title="[^"]+">haiku 4.5<\/span><span class="effort-tag effort-set" title="effort high">/,
+  );
+  const override = renderToStaticMarkup(<RunTable runs={[run({ effort: "max", agentEffort: "high" })]} emptyText="" />);
+  assert.match(
+    override,
+    /class="effort-tag effort-override" title="effort max, overridden for this run \(agent: high\)"/,
+  );
+});
+
+test("RunTable: a run with no recorded effort, no tag", () => {
+  const html = renderToStaticMarkup(<RunTable runs={[run({ effort: null, agentEffort: "high" })]} emptyText="" />);
+  assert.doesNotMatch(html, /effort-tag/);
+});
+
 test("RunTable: the cost column says what the costs are, billed, API value or both", () => {
   const api = run({ billingType: "api" });
   assert.equal(headers(renderToStaticMarkup(<RunTable runs={[api]} emptyText="" />))[5], "Cost");

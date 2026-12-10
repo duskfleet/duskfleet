@@ -1,6 +1,7 @@
 import { costLabels, runLabel, runSilence, wrapUpPhase } from "@duskfleet/core";
 import Link from "next/link";
 import type { RunWithProject } from "@/lib/data";
+import { effortView } from "@/lib/effort";
 import {
   billingNote,
   elapsedSince,
@@ -13,6 +14,7 @@ import {
   shortModel,
 } from "@/lib/format";
 import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { EffortTag } from "./EffortTag";
 import { HarnessTag } from "./HarnessTag";
 import { RunRow } from "./RunRow";
 import { StatusBadge } from "./StatusBadge";
@@ -239,8 +241,12 @@ export function RunTable({
                   </div>
                 </td>
                 <td className="col-model">
-                  <span className="pill model" title={r.modelUsed ?? r.modelRequested ?? "CLI default"}>
-                    {shortModel(r.modelUsed ?? r.modelRequested)}
+                  {/* model and the effort the run used (runs.effort) never split; no level = no tag */}
+                  <span className="model-effort">
+                    <span className="pill model" title={r.modelUsed ?? r.modelRequested ?? "CLI default"}>
+                      {shortModel(r.modelUsed ?? r.modelRequested)}
+                    </span>
+                    <EffortTag view={effortView("run", r.effort, r.agentEffort)} />
                   </span>
                   {/* the harness the run was recorded with (runs.harness); drops with the Model column */}
                   <HarnessTag info={{ name: r.harness || DEFAULT_HARNESS_NAME, missing: null }} />
