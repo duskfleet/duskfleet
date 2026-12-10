@@ -5,6 +5,7 @@
  */
 import "./helpers.js";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,9 +19,11 @@ import {
   harnessRefusal,
   listProjectAgents,
   projectAgentFolderOf,
+  SHIPPED_HARNESSES,
 } from "@duskfleet/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { orList, shippedHarnessLabels } from "../dist/agent-clis.js";
 import { SERVER_INSTRUCTIONS } from "../dist/mcp/server.js";
 import { buildToolCatalog } from "../dist/tools-catalog.js";
 import { testEnv } from "./helpers.js";
@@ -28,6 +31,7 @@ import { testEnv } from "./helpers.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeBinary = path.join(here, "fake-claude.js");
 const serverEntry = path.join(here, "..", "dist", "index.js");
+const cliEntry = path.join(here, "..", "dist", "cli.js");
 
 /** Every `.claude/agents` in `text` is introduced as the claude harness's folder. */
 function claudeFolderOnlyForClaude(text, where) {
@@ -39,12 +43,27 @@ test("each shipped harness names its own project-agent folder", () => {
   assert.equal(projectAgentFolderOf("claude", builtinHarnesses), CLAUDE_PROJECT_AGENTS);
   assert.equal(projectAgentFolderOf("copilot", builtinHarnesses).dir, ".github/agents");
   assert.equal(projectAgentFolderOf("codex", builtinHarnesses).dir, ".codex/agents");
+  assert.equal(projectAgentFolderOf("cursor", builtinHarnesses).dir, ".cursor/agents");
+});
+
+test("every list of harnesses is built from SHIPPED_HARNESSES (#557)", () => {
+  assert.match(SERVER_INSTRUCTIONS, new RegExp(`the harness its file names \\(${orList(SHIPPED_HARNESSES)}\\)`));
+  assert.match(SERVER_INSTRUCTIONS, /claude, copilot, codex or cursor/);
+  assert.equal(shippedHarnessLabels(), "Claude Code, GitHub Copilot CLI, Codex CLI or Cursor Agent CLI");
+  assert.equal(orList(["a"]), "a");
+  assert.equal(orList(["a", "b"]), "a or b");
+  assert.equal(orList([]), "");
+  const help = spawnSync(process.execPath, [cliEntry, "--help"], { env: testEnv(), encoding: "utf8" });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Agents run on Claude Code, GitHub Copilot CLI, Codex CLI or Cursor Agent CLI: any one/);
+  assert.match(help.stdout, new RegExp(`--harness ${SHIPPED_HARNESSES.join("\\|")}\\]`));
 });
 
 test("the server instructions and the agent tool schemas tie .claude/agents to the claude harness", async () => {
   claudeFolderOnlyForClaude(SERVER_INSTRUCTIONS, "SERVER_INSTRUCTIONS");
   assert.match(SERVER_INSTRUCTIONS, /\.github\/agents/);
   assert.match(SERVER_INSTRUCTIONS, /\.codex\/agents/);
+  assert.match(SERVER_INSTRUCTIONS, /\.cursor\/agents/);
   const catalog = await buildToolCatalog();
   for (const name of ["create_agent", "update_agent", "list_project_agents"]) {
     const tool = catalog.tools.find((t) => t.name === name);
@@ -54,9 +73,13 @@ test("the server instructions and the agent tool schemas tie .claude/agents to t
 });
 
 test("a link on a harness without links is refused with the remedy and its own folder", () => {
-  for (const [harness, folder] of [["codex", /\.codex\/agents/]]) {
+  for (const [harness, folder] of [
+    ["codex", /\.codex\/agents/],
+    ["cursor", /\.cursor\/agents/],
+  ]) {
     const why = harnessRefusal({ harness, claude_agent: "x", permission_mode: "acceptEdits" }, builtinHarnesses);
-    assert.match(why, new RegExp(`^claude_agent is not supported by harness ${harness}`));
+    // Both names of the field (#557): the caller may have passed project_agent.
+    assert.match(why, new RegExp(`^project_agent \\(claude_agent\\) is not supported by harness ${harness}`));
     assert.match(why, folder);
     assert.match(why, new RegExp(`kind "own" on harness ${harness}`));
     assert.match(why, /or harness: claude if the project defines a Claude Code agent in \.claude\/agents\//);
@@ -208,7 +231,7 @@ test("list_project_agents and create_agent over MCP answer for the agent's harne
       });
       assert.equal(refused.isError, true);
       const text = refused.content[0].text;
-      assert.match(text, new RegExp(`claude_agent is not supported by harness ${harness}`));
+      assert.match(text, new RegExp(`project_agent \\(claude_agent\\) is not supported by harness ${harness}`));
       assert.match(text, folder);
       assert.match(text, new RegExp(`kind "own" on harness ${harness}`));
     }

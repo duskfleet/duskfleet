@@ -166,6 +166,31 @@ test("run --first refuses an existing first-run agent that is not read-only and 
   }
 });
 
+test("run --first refuses a first-run file that does not load (#569): unchanged, nothing registered, no delete offered", () => {
+  const { root, configDir, project, agentFile } = makeRoot();
+  try {
+    mkdirSync(path.dirname(agentFile), { recursive: true });
+    const content =
+      "---\nid: first-run\ndescription: my own\nmodel: haiku\npermission_mode: dontAsk\nallowed_tools: [Read, Grep, Glob]\ndisallowed_tools: [Edit, Write, NotebookEdit]\nmax_budget: 0.25\n---\nMy hand-written persona.\n";
+    writeFileSync(agentFile, content);
+    const config = loadConfig(configDir);
+    assert.equal(config.agents.has("first-run"), false, "the fixture file is skipped");
+    assert.ok(config.skippedAgents.some((s) => s.id === "first-run"));
+    for (const input of ["", "n\n"]) {
+      const res = cli(configDir, ["run", "--first", "--project", project], input);
+      assert.equal(res.status, 1, res.stderr + res.stdout);
+      assert.match(res.stderr, /agent "first-run" is unavailable: its file .+first-run\.md does not load/);
+      assert.match(res.stderr, /max_budget/);
+      assert.doesNotMatch(res.stdout, /written to|Keep the first-run agent|Deleted/);
+      assert.equal(readFileSync(agentFile, "utf8"), content, "the user's file is unchanged");
+      assert.equal(loadConfig(configDir).projects.size, 0, "nothing registered");
+      assert.equal(JSON.parse(cli(configDir, ["runs", "--json"]).stdout).length, 0, "nothing run");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("firstRunAgentProblems: the step's own agent passes, a project binding elsewhere does not", () => {
   const { root, configDir, project } = makeRoot();
   try {

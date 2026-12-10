@@ -6,8 +6,17 @@
  * cause / fix block on stderr as before; `--full` prints the whole record. The fix line comes from
  * core's hint table (`runFixHint`), the same one `doctor --probe` uses.
  */
-import { FAILURE_LABELS, REVIEW_REASON_LABELS, type Run, runFixHint } from "@duskfleet/core";
-import { type Cell, fmtCost, fmtDuration, oneLine, paintCell, type RenderOpts, statusCell } from "./primitives.js";
+import { failureLabel, harnessFailures, REVIEW_REASON_LABELS, type Run, runFixHint } from "@duskfleet/core";
+import {
+  type Cell,
+  fmtCost,
+  fmtDuration,
+  fmtTokensShort,
+  oneLine,
+  paintCell,
+  type RenderOpts,
+  statusCell,
+} from "./primitives.js";
 import { paint } from "./theme.js";
 
 /** Longest cause line; the full error stays in the record and in `run-info`. */
@@ -39,10 +48,10 @@ function stateText(run: Run): string {
 
 /** Why the run did not end clean, in one line: the failure label and error, else the review reasons. */
 export function causeText(
-  run: Pick<Run, "errorCode" | "error" | "reviewReasons">,
+  run: Pick<Run, "errorCode" | "error" | "reviewReasons" | "harness">,
   max = CAUSE_MAX_CHARS,
 ): string | null {
-  const label = run.errorCode ? FAILURE_LABELS[run.errorCode] : null;
+  const label = run.errorCode ? failureLabel(run.errorCode, harnessFailures(run.harness)) : null;
   const error = run.error ? oneLine(run.error, max) : null;
   if (label || error) return label && error ? `${label}: ${error}` : (label ?? error);
   const reasons = run.reviewReasons.map((r) => REVIEW_REASON_LABELS[r]).join(", ");
@@ -76,12 +85,31 @@ export function runReportLines(run: Run): string[] | null {
 
 /**
  * One run's cost as a cell: `$0.08` reported, `~$0.21` estimated (an API value, not billed),
- * `<$0.01` / `~<$0.01` under a cent, `?` unpriced (ended without a cost), `-` while unknown.
+ * `<$0.01` / `~<$0.01` under a cent, `-` while unknown. An unpriced run (ended without a cost)
+ * shows its tokens in + out instead, `3.9k tk` (at most 7 characters, the COST column), and `?`
+ * when none were recorded either.
  */
-export function costCell(run: { costUsd: number | null; costStatus?: string | null | undefined }): Cell {
-  if (run.costStatus === "unpriced") return "?";
+export function costCell(run: {
+  costUsd: number | null;
+  costStatus?: string | null | undefined;
+  inputTokens?: number | null | undefined;
+  outputTokens?: number | null | undefined;
+}): Cell {
+  if (run.costStatus === "unpriced") {
+    const tokens = tokensInOut(run);
+    return tokens === null ? "?" : `${fmtTokensShort(tokens)} tk`;
+  }
   if (run.costUsd === null) return "-";
   return `${run.costStatus === "estimated" ? "~" : ""}${fmtCost(run.costUsd)}`;
+}
+
+/** Tokens in + out of a run, or null when neither was recorded. */
+export function tokensInOut(run: {
+  inputTokens?: number | null | undefined;
+  outputTokens?: number | null | undefined;
+}): number | null {
+  const counts = [run.inputTokens, run.outputTokens].filter((n): n is number => typeof n === "number");
+  return counts.length ? counts.reduce((a, b) => a + b, 0) : null;
 }
 
 /** Human stdout of `duskfleet run`: header, then the failure block when there is one, then the log path. */

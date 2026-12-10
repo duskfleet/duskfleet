@@ -64,7 +64,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   // ---- rows: one per agent, project path or model of the period ----
   const finishedBy = finishedRunsBy(by, s.starts[0] ?? now.toISOString().slice(0, 10));
   const rows = costRows(s.series, finishedBy.runs, finishedBy.spent);
-  const projectIds = new Map(projects.map((p) => [p.path.replace(/\/+$/, ""), p.id]));
+  // Rows are keyed by the run's project_path: the realpath (runPath), not the registry path (#544).
+  const projectIds = new Map(projects.map((p) => [p.runPath.replace(/\/+$/, ""), p.id]));
   const projectId = (path: string) => projectIds.get(path.replace(/\/+$/, ""));
   const label = (key: string) =>
     by === "model"

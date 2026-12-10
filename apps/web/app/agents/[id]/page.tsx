@@ -410,15 +410,21 @@ export default async function AgentPage({ params, searchParams }: Params) {
             <dl className="kv ad-kv ad-limits">
               <div>
                 <dt>budget per run</dt>
-                <dd>
-                  {fmtCost(a.maxBudgetUsd)}
-                  {a.ownBudgetUsd === null && <span className="muted"> (default)</span>}
-                </dd>
+                {a.maxBudgetUsd === null ? (
+                  <dd>
+                    none <span className="muted">({a.harnessInfo.name} cannot stop a run at a dollar budget)</span>
+                  </dd>
+                ) : (
+                  <dd>
+                    {fmtCost(a.maxBudgetUsd)}
+                    {a.ownBudgetUsd === null && <span className="muted"> (default)</span>}
+                  </dd>
+                )}
               </div>
               <div>
                 <dt>wrap-up</dt>
                 <dd title={WRAP_UP_RESERVE_RULE}>
-                  {a.wrapUpReserveUsd > 0 ? `${fmtCost(a.wrapUpReserveUsd)} kept back` : "off"}
+                  {a.wrapUpReserveUsd ? `${fmtCost(a.wrapUpReserveUsd)} kept back` : "off"}
                 </dd>
               </div>
               <div>

@@ -122,8 +122,10 @@ export {
   PROJECT_ID_PATTERN,
   projectIdFromPath,
   readUserProjects,
+  realOrRaw,
   registryPath,
   sameDirectory,
+  snapshotUserProjects,
   type UserProjectEntry,
   upsertUserProject,
 } from "./config/project-files.js";
@@ -155,6 +157,7 @@ export {
   type ClaudeCodeExecutorOptions,
   resolveClaudeBinary,
 } from "./execution/claude-code.js";
+export { cliVersionFrom } from "./execution/cli-version.js";
 export {
   CODEX_NETWORK_NOTE,
   CODEX_SANDBOX_BY_MODE,
@@ -194,6 +197,7 @@ export {
   CURSOR_WRITE_DENY,
   CursorExecutor,
   type CursorExecutorOptions,
+  cursorConfigDir,
   cursorPermissions,
   cursorPrompt,
   cursorSessionExists,
@@ -232,7 +236,9 @@ export {
   projectAgentFolderOf,
   projectAgentGuidance,
   SHIPPED_HARNESSES,
+  startedSessionId,
 } from "./execution/harness.js";
+export * from "./execution/harness-failures.js";
 export {
   CappedLogWriter,
   capEventJson,
@@ -246,6 +252,7 @@ export {
 } from "./execution/log-caps.js";
 export { mergeSubagent, needsRepair, sameSubagent, subagentsFromLog } from "./execution/log-replay.js";
 export { allowListedMcpPrefixes, mcpToolPrefix, missingMcpServers } from "./execution/mcp.js";
+export { type ResumeCommandContext, resumeCommand, shellArg } from "./execution/resume-command.js";
 export {
   SANDBOX_DOMAIN_PATTERN,
   SANDBOX_VIOLATION_KIND,
@@ -312,6 +319,7 @@ export {
   budgetStatusOf,
   DEFAULT_UNPRICED_POLICY,
   DEFAULT_WARN_PERCENT,
+  scopeRunPath,
   UNPRICED_POLICIES,
   type UnknownCostRow,
   type UnknownCostRun,
@@ -324,6 +332,7 @@ export { BusyError } from "./orchestration/busy.js";
 export { DailyCapError, utcDayStart } from "./orchestration/daily-cap.js";
 export { ProjectValidationError, validateProjectPath } from "./orchestration/project-validation.js";
 export {
+  agentBudget,
   budgetPlan,
   type ContinueRunInput,
   continueMismatch,
@@ -338,6 +347,7 @@ export {
 export { assertTransition, IllegalTransitionError } from "./orchestration/run-state.js";
 export { allowListedMcpMissing, summarizeToolInput } from "./orchestration/tool-summary.js";
 export {
+  assertCronFires,
   assertTimeZone,
   CronError,
   type CronSpec,

@@ -177,6 +177,22 @@ test("RunTable: review flags, each a link to the run's issues", () => {
   assert.match(one, /title="A tool call was denied">1 denial</);
 });
 
+test("RunTable: a cursor denial in rule syntax is named once in the tooltip (#551)", () => {
+  const r = run({
+    reviewReasons: ["permission_denied"],
+    permissionDenials: 2,
+    deniedTools: [
+      { tool: "Shell(git status)", summary: "git status", eventTool: "shellToolCall" },
+      { tool: "Mcp(probe:secret)", summary: null, eventTool: "mcpToolCall" },
+    ],
+  });
+  const html = renderToStaticMarkup(<RunTable runs={[r]} emptyText="" />);
+  assert.match(
+    html,
+    /<a href="\/runs\/r1#issues" class="flag warn badge-link" title="Shell\(git status\)\nMcp\(probe:secret\)">2 denials<\/a>/,
+  );
+});
+
 test("RunTable: budget exhausted, with or without a wrap-up pass; no extra error flag", () => {
   const base = { status: "failed" as const, error: "budget", reviewReasons: ["budget_exhausted" as const] };
   const bare = renderToStaticMarkup(<RunTable runs={[run(base)]} emptyText="" />);

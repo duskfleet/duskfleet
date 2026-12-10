@@ -1,6 +1,7 @@
 import { costLabels, runLabel, runSilence, wrapUpPhase } from "@duskfleet/core";
 import Link from "next/link";
 import type { RunWithProject } from "@/lib/data";
+import { deniedLabel } from "@/lib/denied";
 import { effortView } from "@/lib/effort";
 import {
   billingNote,
@@ -150,9 +151,8 @@ export function RunTable({
                           href={issues}
                           className="flag warn badge-link"
                           title={
-                            (r.deniedTools ?? [])
-                              .map((d) => `${d.tool}${d.summary ? `: ${d.summary}` : ""}`)
-                              .join("\n") || "A tool call was denied"
+                            (r.deniedTools ?? []).map((d) => deniedLabel(d, "line")).join("\n") ||
+                            "A tool call was denied"
                           }
                         >
                           {r.permissionDenials} {r.permissionDenials === 1 ? "denial" : "denials"}

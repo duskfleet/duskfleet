@@ -40,12 +40,14 @@ flowchart TB
         a1["Claude adapter<br/>shipped"]
         a2["Codex adapter<br/>shipped, issue 50"]
         a3["Copilot adapter<br/>shipped, issue 446"]
+        a4["Cursor adapter<br/>shipped, issue 467"]
     end
 
     subgraph clis ["5 · Agent CLIs, spawned in the project directory"]
         c1["claude -p<br/>stream-json"]
         c2["codex exec, prompt on stdin<br/>JSONL"]
         c3["copilot, prompt on stdin<br/>JSONL"]
+        c4["cursor-agent -p, prompt on stdin<br/>stream-json"]
     end
 
     store["SQLite and logs<br/>read by the dashboard, the CLI and the MCP tools"]
@@ -58,12 +60,15 @@ flowchart TB
     registry --> a1
     registry --> a2
     registry --> a3
+    registry --> a4
     a1 --> c1
     a2 --> c2
     a3 --> c3
+    a4 --> c4
     a1 --> life
     a2 --> life
     a3 --> life
+    a4 --> life
     life --> store
 ```
 
@@ -164,28 +169,30 @@ equivalent. A Copilot agent writes Copilot's own rules instead (`toolRule` below
 
 The capability set, as the shipped adapters declare it:
 
-| Capability | Meaning | claude | codex | copilot |
-|---|---|---|---|---|
-| `toolAllowList` | `allowed_tools` / `disallowed_tools` are enforced | yes | no: Codex has a sandbox mode, no tool rules | yes, Copilot's own rules (`--allow-tool` / `--deny-tool`) |
-| `toolRule` | which entries the CLI takes as written | any | | `shell`, `shell(<cmd>)`, `write`, `write(<path>)`, `read`, `read(<path>)`, `url(<domain>)`, `memory`; anything else refused by name |
-| `permissionModes` | `permission_mode` values it accepts | all (`bypassPermissions` still needs `claude.allow_bypass_permissions`) | `dontAsk` (`-s read-only`), `acceptEdits` (`-s workspace-write`); the network off in both unless `codex_network` | `dontAsk` (the rules only), `acceptEdits` (the rules plus `write`) |
-| `networkModes` | modes under which `codex_network: true` is honoured | none: refused | `acceptEdits` only (`-c sandbox_workspace_write.network_access=true`, every host) | none: refused |
-| `resumeSession` | a session can be continued | yes | yes (`codex exec resume <thread_id>`, always with `-c sandbox_mode` from `permission_mode`) | yes (`--resume=<id>`) |
-| `hardBudgetUsd` | the CLI stops at `max_budget_usd` | yes | no | no (its cap is in AI credits) |
-| `reportsCostUsd` | the result carries a cost in dollars | yes | no (the stream has tokens only) | no (premium requests) |
-| `subagents` | nested agents are reported as rows | yes | no | no (later issue) |
-| `mcpInherit` | `inherit_mcp` gives the user's connectors | yes | no (`--ignore-user-config` drops the user's servers) | no (later issue) |
-| `projectAgents` | `link` agents (`project_agent`, older name `claude_agent`); a link elsewhere is refused with the remedy (`kind: "own"`, or `harness: claude`). The adapter's `prepare` checks the project agent exists, before the run is recorded | yes | no: no documented way to start a session as a project agent | yes (`copilot --agent <name>` in the project, 1.0.114) |
-| `projectAgentInstructions` | a link's body reaches the run next to the project agent; `false` = a link with a body is refused (`system_prompt` named) | yes (`--append-system-prompt`) | | no: nothing carries instructions next to `--agent` |
-| `projectAgentFolder` | where the harness's project agents live; the only folder any text names for it (`list_project_agents { harness }` reads it) | `.claude/agents/<name>.md` | `.codex/agents/<file>.toml` (`name` field) | `.github/agents/<name>.agent.md` |
-| `addDirs` | `add_dirs` | yes | no (later issue: Codex's `--add-dir` makes a directory writable) | no: Copilot's `--add-dir` also trusts that directory's skills and agents |
-| `skills`, `sandbox` | the fields of the same name | yes | no (Codex runs in its own sandbox, always) | no (later issues) |
-| `effort` | `effort` | yes | yes (`-c model_reasoning_effort`) | yes (`--reasoning-effort`) |
+| Capability | Meaning | claude | codex | copilot | cursor |
+|---|---|---|---|---|---|
+| `toolAllowList` | `allowed_tools` / `disallowed_tools` are enforced | yes | no: Codex has a sandbox mode, no tool rules | yes, Copilot's own rules (`--allow-tool` / `--deny-tool`) | yes, Cursor's own rules, written into the run's `cli-config.json` |
+| `toolRule` | which entries the CLI takes as written | any | | `shell`, `shell(<cmd>)`, `write`, `write(<path>)`, `read`, `read(<path>)`, `url(<domain>)`, `memory`; anything else refused by name | `Shell(<command>)`, `Read(<glob>)`, `Write(<glob>)`, `WebFetch(<domain>)`; Claude rules and `Mcp(...)` refused by name |
+| `permissionModes` | `permission_mode` values it accepts | all (`bypassPermissions` still needs `claude.allow_bypass_permissions`) | `dontAsk` (`-s read-only`), `acceptEdits` (`-s workspace-write`); the network off in both unless `codex_network` | `dontAsk` (the rules only), `acceptEdits` (the rules plus `write`) | `dontAsk` (adds a `Write(**)` deny), `acceptEdits` (the edit tool writes in the project) |
+| `networkModes` | modes under which `codex_network: true` is honoured | none: refused | `acceptEdits` only (`-c sandbox_workspace_write.network_access=true`, every host) | none: refused | none: refused |
+| `resumeSession` | a session can be continued | yes | yes (`codex exec resume <thread_id>`, always with `-c sandbox_mode` from `permission_mode`) | yes (`--resume=<id>`) | yes (`--resume <id>`, after a check that the session exists) |
+| `hardBudgetUsd` | the CLI stops at `max_budget_usd` | yes | no | no (its cap is in AI credits) | no |
+| `reportsCostUsd` | the result carries a cost in dollars | yes | no (the stream has tokens only) | no (premium requests) | no (the stream has tokens only) |
+| `subagents` | nested agents are reported as rows | yes | no | no (later issue) | yes (one row per `taskToolCall`) |
+| `mcpInherit` | `inherit_mcp` gives the user's connectors | yes | no (`--ignore-user-config` drops the user's servers) | no (later issue) | no (every run denies `Mcp(*:*)`) |
+| `projectAgents` | `link` agents (`project_agent`, older name `claude_agent`); a link elsewhere is refused with the remedy (`kind: "own"`, or `harness: claude`). The adapter's `prepare` checks the project agent exists, before the run is recorded | yes | no: no documented way to start a session as a project agent | yes (`copilot --agent <name>` in the project, 1.0.114) | no: its project agents only run as subagents called from the prompt |
+| `projectAgentInstructions` | a link's body reaches the run next to the project agent; `false` = a link with a body is refused (`system_prompt` named) | yes (`--append-system-prompt`) | | no: nothing carries instructions next to `--agent` | |
+| `projectAgentFolder` | where the harness's project agents live; the only folder any text names for it (`list_project_agents { harness }` reads it) | `.claude/agents/<name>.md` | `.codex/agents/<file>.toml` (`name` field) | `.github/agents/<name>.agent.md` | `.cursor/agents/<name>.md` |
+| `addDirs` | `add_dirs` | yes | no (later issue: Codex's `--add-dir` makes a directory writable) | no: Copilot's `--add-dir` also trusts that directory's skills and agents | yes (`--add-dir`) |
+| `skills`, `sandbox` | the fields of the same name | yes | no (Codex runs in its own sandbox, always) | no (later issues) | no |
+| `effort` | `effort` | yes | yes (`-c model_reasoning_effort`) | yes (`--reasoning-effort`) | no |
 
 A harness without `hardBudgetUsd` gets no `--max-budget-usd`-style cap and no wrap-up reserve,
 and refuses a budget set for one run as well as the agent's own: a gate's `budget_usd`, a resume
 budget (the agent's or the schedule's `resume_budget_usd`), with the field named, before
-any row is written. A harness without `resumeSession` refuses `on_failure: resume_once`, and a
+any row is written. Its agents show no budget either: `maxBudgetUsd` and `wrapUpReserveUsd` are
+null in `list_agents`, the run's `run started` log line prints `budgetUsd: null`, and the
+dashboard's agent page reads "none". A harness without `resumeSession` refuses `on_failure: resume_once`, and a
 continued run of it starts a fresh session with a note. A harness without `reportsCostUsd` never
 stores a cost, whatever its adapter returns: every run of it is `unpriced`.
 
@@ -215,7 +222,9 @@ So a harness without dollar costs is safe by default, and expensive-looking: eve
 as its full `max_budget_usd` (or `claude.default_max_budget_usd`). A unit other than dollars
 (Copilot's premium requests) is a later issue, not part of the seam.
 
-## What the three harnesses look like through the seam
+## What claude, codex and copilot look like through the seam
+
+Cursor has its own table, in [The Cursor adapter](#the-cursor-adapter).
 
 | | claude (shipped) | codex (shipped, #50) | copilot (shipped, #446) |
 |---|---|---|---|
@@ -227,7 +236,7 @@ as its full `max_budget_usd` (or `claude.default_max_budget_usd`). A unit other 
 | Session id | chosen by Duskfleet (`--session-id`) | chosen by Codex (`thread.started`'s `thread_id`) | chosen by Duskfleet (`--session-id`) |
 | Cost | dollars, reported or estimated | unpriced; tokens from `turn.completed.usage` | unpriced (premium requests); tokens from `--usage-output-file` |
 | Auth | the user's Claude login or API key | the user's Codex login (`codex login`, `~/.codex/auth.json`) | the user's GitHub login (`gh` / `copilot login`) |
-| `link` agents | yes | no | no |
+| `link` agents | yes | no | yes (`copilot --agent <name>`, 1.0.114) |
 
 The Codex adapter (`core/src/execution/codex.ts`, parser `codex-jsonl.ts`) is registered the same
 way: `CODEX_BIN`, then `codex.binary` in `duskfleet.yaml`, then `codex` on PATH (on Windows
@@ -263,6 +272,10 @@ replayed by `fake-codex.js`. What it does and does not do:
   `resume_budget_usd` stays refused (no dollar budget).
 - `effort` is passed as written; a value the model does not know fails the run with Codex's own
   error.
+- The stream names neither the model nor the CLI version. A run records the model it asked for
+  (`-m`, from the run's or the agent's `model`; none when the agent leaves it to the CLI's default,
+  and none on a resume), in its `init` event and on the row. The version is the CLI's own
+  `codex --version` (`codex-cli 0.167.1` is recorded as `0.167.1`), asked when the run starts.
 
 The Copilot adapter (`core/src/execution/copilot.ts`, parser `copilot-jsonl.ts`) is registered
 only when its binary resolves: `COPILOT_BIN`, then `copilot.binary` in `duskfleet.yaml`, then
@@ -322,8 +335,16 @@ What it does and does not do:
   it: a session resumed from another directory starts empty, with no error.
 - **Deny by default.** Without a rule, a shell command is rejected without a prompt
   (`result.rejected`), a write under `dontAsk` is `writePermissionDenied`, an MCP call is
-  `permissionDenied`. Each one is a denial of the run (needs review), with the tool and the
-  command, path or MCP tool named. `--force` / `--yolo` are never passed.
+  `permissionDenied`. Each one is a denial of the run (needs review), named in Cursor's own rule
+  syntax (`Shell(git status --short .)`, `Write(<path>)`, `Mcp(<server>:<tool>)`), never the
+  CLI's internal tool-call key. The fix line depends on the kind: a `Shell` denial needs a
+  matching rule in `allowed_tools`; a `Write` denial comes from the `Write(**)` deny of `dontAsk`,
+  which no allow rule lifts, so the fix is `permission_mode: acceptEdits` (or a task that does
+  not write); MCP calls cannot be allowed (see below).
+  Only these three kinds are named that way: a denial of any other kind (a read, a web fetch;
+  no real run has shown one yet) keeps the CLI's key, such as `readToolCall`, and the fix line
+  offers only the `Shell` rule for it.
+  `--force` / `--yolo` are never passed.
 - **No MCP.** `Mcp(*:*)` is denied in every run and `--approve-mcps` is never passed (it writes a
   lasting approval into the user's home). `inherit_mcp` is refused.
 - **The body is user-turn text.** The CLI has no system prompt option, and neither an `AGENTS.md`
@@ -339,7 +360,8 @@ What it does and does not do:
   run starts fresh with a note, as for the other harnesses (a `resume_once` retry of it fails).
 - **Final text and model.** `result.result` joins every assistant message with no separator, so
   the final text is the last `assistant` line. The run's model is the one asked for, else the
-  display name `init` reports (`Auto`).
+  display name `init` reports (`Auto`). The stream carries no CLI version: the run records the
+  CLI's own `cursor-agent --version`, asked when the run starts.
 
 ## What is *not* a harness
 
@@ -365,8 +387,8 @@ flowchart TB
     s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> s7 --> s8
 ```
 
-Fixtures come before code because the stream of a CLI is the contract, and the docs of all
-three describe it less precisely than a captured run does. Tests never launch a real CLI. The
+Fixtures come before code because the stream of a CLI is the contract, and the docs of every
+CLI describe it less precisely than a captured run does. Tests never launch a real CLI. The
 same list, with file names: [Development](development.md#extending).
 
 ## Where things are
