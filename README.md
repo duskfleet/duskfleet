@@ -8,7 +8,7 @@
 
 # Duskfleet
 
-### Run, record and schedule unattended Claude Code agents on your local projects.
+### Run, record and schedule unattended coding agents on your local projects: Claude Code, GitHub Copilot CLI, Codex CLI or Cursor Agent CLI.
 
 *Your agents sail at dusk.*
 
@@ -38,14 +38,16 @@ Website: [duskfleet.com](https://duskfleet.com/?utm_source=github&utm_medium=rea
 
 </div>
 
-**Who it is for:** people who already run Claude Code on their own projects and want those runs
-unattended, scheduled and recorded, on their own machine. Duskfleet runs `claude -p` against a
-project on your disk and keeps a record of what happened.
+**Who it is for:** people who already run an agent CLI on their own projects (Claude Code, the
+default, or GitHub Copilot CLI, Codex CLI or Cursor Agent CLI: any one of the four is enough) and
+want those runs unattended, scheduled and recorded, on their own machine. Duskfleet starts the
+agent's CLI headless against a project on your disk and keeps a record of what happened.
 
-- **Local, no account, no cloud**: everything runs on your machine with your own Claude Code
-  login; there is no service in between.
-- **Every run recorded**: events, tool calls, permission denials, tokens and cost land in a
-  local SQLite database, plus a JSONL log per run.
+- **Local, no account, no cloud**: everything runs on your machine with your own login to each
+  CLI; there is no service in between.
+- **Every run recorded**: events, tool calls, permission denials and tokens land in a local
+  SQLite database, plus a JSONL log per run; the cost in dollars too where the CLI reports one
+  (Claude Code; the other three report tokens only).
 - **Cron schedules and a dashboard**: schedules fire from a local process, and a dashboard on
   localhost shows runs, schedules and agents. It never writes runs; it edits agent files,
   schedules and the editable settings keys.
@@ -62,7 +64,7 @@ Requirements: a supported platform (below), Node.js **24+** (built-in `node:sqli
 addons; `.nvmrc` pins it, and an older Node gets `Duskfleet needs Node 24 or newer; you have
 vX.Y.Z`), and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and
 **logged in** for the user that runs Duskfleet (Duskfleet does not manage authentication).
-GitHub Copilot CLI or Codex CLI works too: **any one of the three is enough** (`init` lists
+GitHub Copilot CLI, Codex CLI or Cursor Agent CLI works too: **any one of the four is enough** (`init` lists
 what it found; the steps below use Claude Code, see [Harnesses](docs/harnesses.md) and
 [`agents create --harness`](docs/cli.md#agents-create) for the others).
 Only runs need the login: before it, `init`, `doctor`, `agents create`, the other read-only
@@ -81,8 +83,8 @@ This table is the one place that states platform support; other pages link here.
 Nothing to clone: the CLI comes from npm.
 
 ```bash
-npx duskfleet init             # checks Node and the agent CLIs (Claude Code, Copilot, Codex), creates the config and data directories
-npx duskfleet doctor           # Claude binary, version, where config and data live
+npx duskfleet init             # checks Node and the agent CLIs (Claude Code, Copilot, Codex, Cursor), creates the config and data directories
+npx duskfleet doctor           # each agent CLI's binary and version, where config and data live
 ```
 
 Install only from the [`duskfleet/duskfleet`](https://github.com/duskfleet/duskfleet) repository
@@ -116,8 +118,9 @@ Before running agents unattended, review the [security boundaries](docs/security
 [`allowed_project_roots`](docs/configuration.md#configduskfleetyaml) to the project directories you intend to expose.
 
 > [!WARNING]
-> Real runs cost money. An agent without an explicit `model` uses the Claude Code default; set
-> `haiku` or `sonnet` while experimenting.
+> Real runs cost money. An agent without an explicit `model` uses its CLI's default model (for
+> Claude Code, the Claude Code default); set a cheap one, `haiku` or `sonnet` on Claude Code, while
+> experimenting.
 
 Then register the MCP server in Claude Code or Claude Desktop, if `init` did not:
 `npx duskfleet mcp register --target claude-code --dry-run` shows the change, the same command
@@ -151,7 +154,7 @@ the clone's `data/` (git-ignored). Setup, rules and checks: [CONTRIBUTING.md](CO
 
 ## Before / after
 
-**Before**: `claude -p` started by hand or from a crontab, the output in a terminal, and no
+**Before**: `claude -p` (or `codex exec`, `copilot`, `cursor-agent -p`) started by hand or from a crontab, the output in a terminal, and no
 record of what happened overnight.
 
 **After**: agents are Markdown files ([Agents](docs/agents.md)); cron schedules keep a busy tick as
@@ -164,7 +167,8 @@ permission denial is "needs review", never green ([Needs review](docs/dashboard.
 ## How it works
 
 Every run starts as a call to `RunManager.startRun`, from a chat, the CLI or a cron schedule.
-The child is Claude Code in your project; everything it does is recorded.
+The child is the agent CLI its file names (`harness:`, Claude Code by default) in your project;
+everything it does is recorded.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420}}}%%
@@ -179,11 +183,11 @@ flowchart TB
         guards["Concurrency guards: busy is refused, a scheduled tick is deferred, never queued<br/>pass: run row recorded (pending)"]
     end
 
-    subgraph child ["3 · Claude Code child"]
-        claude["claude -p --output-format stream-json<br/>in the target project, allow-lists only, no prompts"]
+    subgraph child ["3 · Agent CLI child"]
+        claude["The harness the agent names: Claude Code, Copilot, Codex or Cursor<br/>headless in the target project, its own rules or sandbox, no prompts"]
     end
 
-    subgraph rec ["4 · What gets recorded, from the stream-json events"]
+    subgraph rec ["4 · What gets recorded, from the CLI's JSON events"]
         db[("SQLite<br/>runs, run_agents")]
         logs["data/logs/<br/>raw stream, patch"]
     end
@@ -200,11 +204,15 @@ Whatever the entry point, the request lands in `RunManager`, the only thing that
 changes their status. Its concurrency guards run first (one run per project directory and one per
 agent by default): a busy guard refuses, nothing is ever queued, and a schedule keeps that tick as its
 one pending fire until the next cron occurrence. When the guards pass the run row is recorded and the
-executor spawns Claude Code in the target project with the agent's allow-lists, model and budget, no
-permission prompts and no MCP servers unless the agent opts in. Every JSON event the child prints is
-parsed as it arrives: the row in SQLite holds status, timings, tokens, cost, tool calls, permission
-denials and the termination reason, one `run_agents` row per subagent, while the raw stream and the
-patch of what changed land in `data/logs/`. The dashboard only reads that database.
+adapter of the agent's [harness](docs/harnesses.md) spawns its CLI in the target project with the
+agent's model, no permission prompts and the CLI's own permissions: tool rules for Claude Code,
+Copilot and Cursor, a sandbox mode for Codex. For Claude Code that is
+`claude -p --output-format stream-json` with the agent's allow-lists and budget, and no MCP servers
+unless the agent opts in. A field the harness cannot honour refuses the run, never approximated.
+Every JSON event the child prints is parsed as it arrives: the row in SQLite holds status, timings,
+tokens, the cost when the CLI reports one, tool calls, permission denials and the termination reason,
+one `run_agents` row per subagent (Claude Code, Cursor), while the raw stream and the patch of what
+changed land in `data/logs/`. The dashboard only reads that database.
 
 A run moves through these states; the transitions below are the only ones allowed:
 
@@ -212,7 +220,7 @@ A run moves through these states; the transitions below are the only ones allowe
 stateDiagram-v2
     direction LR
     [*] --> pending : startRun, guards pass
-    pending --> running : claude spawned
+    pending --> running : agent CLI spawned
     pending --> failed : spawn error / orphaned
     running --> completed : result event
     running --> cancelled : cancel_run
@@ -226,8 +234,9 @@ stateDiagram-v2
 denial, a timeout, an exhausted budget or did nothing: amber, never plain green.
 
 You describe *what should happen* in `config/` (agents, projects) and in schedules. Duskfleet
-runs `claude -p` unattended with a target project as working directory, owns the unattended
-envelope (permissions, allow-lists, budget, MCP) and records *what happened*. A run end to end,
+runs the agent's CLI unattended with a target project as working directory, owns the unattended
+envelope (permissions, allow-lists or sandbox, budget, MCP, as far as each CLI supports them) and
+records *what happened*. A run end to end,
 with diagrams: [How it works](docs/how-it-works.md).
 
 ## What you get
@@ -240,7 +249,7 @@ with diagrams: [How it works](docs/how-it-works.md).
 | **Dashboard** | Runs with cost, timeline and issues; a run that hit a permission denial is "needs review", never green. [Dashboard](docs/dashboard.md) |
 | **MCP tools** | 19 tools to create agents, start and inspect runs and manage schedules from a chat. [MCP server](docs/mcp-server.md) |
 | **CLI** | The same operations from a terminal, plus `serve` and `install-service` for the scheduler. [CLI](docs/cli.md) |
-| **Harnesses** | One run path, one adapter per agent CLI: Claude Code, GitHub Copilot CLI and Codex CLI; an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
+| **Harnesses** | One run path, one adapter per agent CLI: Claude Code (the default), GitHub Copilot CLI, Codex CLI and Cursor Agent CLI; an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
 
 ## Commands
 
@@ -251,7 +260,7 @@ option: [CLI](docs/cli.md).
 
 | Command | What it does |
 |---|---|
-| `doctor` | Claude binary and version, where config and data live, scheduler state. [CLI](docs/cli.md#doctor-logs-and-diffs) |
+| `doctor` | Each agent CLI's binary and version, where config and data live, scheduler state. [CLI](docs/cli.md#doctor-logs-and-diffs) |
 | `run --project <id or path> --agent <id> [--model <m>] [--no-wait] -- "<task>"` | Starts one run and prints its record. [CLI](docs/cli.md) |
 | `runs` | Lists recorded runs, with `needsReview` and the reasons. [CLI](docs/cli.md#what-a-run-records) |
 | `run-info <run_id> [--events]` | One run in full, subagents included; `--events` adds the timeline. [CLI](docs/cli.md) |
@@ -266,14 +275,18 @@ option: [CLI](docs/cli.md).
 
 ## FAQ
 
-**Why local and not a cloud service?** Your projects and your Claude Code login already live on
-your machine, so the agents sail from there: Duskfleet runs `claude -p` in the project directory
-and keeps the record in a local SQLite file, with no account and nothing in between. [How it works](docs/how-it-works.md)
+**Why local and not a cloud service?** Your projects and your agent CLI logins already live on
+your machine, so the agents sail from there: Duskfleet runs the agent's CLI (`claude -p` for
+Claude Code) in the project directory and keeps the record in a local SQLite file, with no account
+and nothing in between. [How it works](docs/how-it-works.md)
 
-**What does a night of agents cost?** Whatever Claude Code bills for the runs. Duskfleet records
-tokens and `costUsd` per run, and marks subscription costs "reported, not billed". An agent
-without a `model` uses the Claude Code default: set `haiku` or `sonnet` while experimenting.
-[What a run records](docs/cli.md#what-a-run-records)
+**What does a night of agents cost?** Whatever each CLI's provider bills for the runs. Duskfleet
+records tokens per run. Only Claude Code reports a cost in dollars (`costUsd`, subscription costs
+marked "reported, not billed") and stops at the agent's `max_budget_usd`; Copilot, Codex and Cursor
+runs are recorded with tokens only, as `unpriced`, and a monthly budget counts each of them at a
+stand-in amount by default ([unknown costs fail closed](docs/agents.md#unknown-costs-fail-closed)). An agent without a `model` uses its CLI's default: set a cheap one (`haiku` or
+`sonnet` on Claude Code) while experimenting.
+[What a run records](docs/cli.md#what-a-run-records), [Harnesses](docs/harnesses.md#cost-when-the-cli-gives-no-dollars)
 
 **What happens when a run goes wrong?** It is never green: a permission denial, a timeout, an
 exhausted budget or an empty run makes it "needs review", and a run whose process died is marked
@@ -284,9 +297,13 @@ orphaned instead of staying `running` forever. The fixes are one page away.
 `serve`, registered once as a per-user service with `install-service`. With the MCP server
 alone, schedules stop when the host closes. [Who ticks](docs/schedules.md#who-ticks)
 
-**Does Duskfleet handle Claude authentication?** No. Claude Code must be installed and logged in
-for the user that runs Duskfleet; a run without a login fails with `auth_required` and the
-command to fix it. [Quick start](#quick-start), [CLI](docs/cli.md#what-a-run-records)
+**Does Duskfleet handle authentication?** No, for none of the CLIs. Each agent's CLI must be
+installed and logged in with its own login for the user that runs Duskfleet: `claude` (or an
+Anthropic API key), Codex's `codex login`, the GitHub login for Copilot, the stored Cursor login
+(or `CURSOR_API_KEY` passed through). A Claude Code run without a login fails with
+`auth_required` and the command to fix it; a run of another CLI fails with that CLI's own error.
+[Quick start](#quick-start), [Harnesses](docs/harnesses.md),
+[CLI](docs/cli.md#what-a-run-records)
 
 **Which OS?** macOS and Linux. Windows service support exists (a Task Scheduler task) but has not
 been exercised by the maintainers. [Platform support](#platform-support),
@@ -305,7 +322,7 @@ start.
 | Page | Contents |
 |---|---|
 | [Your first scheduled run](docs/quickstart.md) | About ten minutes from `npx duskfleet init` to a scheduled haiku run on the dashboard and the service that keeps it firing |
-| [How it works](docs/how-it-works.md) | A run end to end, with diagrams: entry points, RunManager, the Claude Code child, what gets recorded, run lifecycle |
+| [How it works](docs/how-it-works.md) | A run end to end, with diagrams: entry points, RunManager, the agent CLI child, what gets recorded, run lifecycle |
 | [Configuration](docs/configuration.md) | `duskfleet.yaml`, projects registry, concurrency limits, environment variables |
 | [Agents](docs/agents.md) | The two agent kinds (own, link), frontmatter, permission modes in unattended runs, project binding, MCP servers inside runs |
 | [Schedules](docs/schedules.md) | Cron schedules, who ticks, running unattended as a service, busy and kill-switch policies |

@@ -1,6 +1,7 @@
 # How it works
 
-Duskfleet is a local orchestrator for unattended Claude Code runs. Three deliverables — the
+Duskfleet is a local orchestrator for unattended runs of agent CLIs: Claude Code (the default),
+GitHub Copilot CLI, Codex CLI and Cursor Agent CLI ([Harnesses](harnesses.md)). Three deliverables — the
 MCP server, the CLI and the dashboard — share one `config/` directory and one SQLite
 database. This page follows a run end to end; the other pages go deeper on each part.
 
@@ -14,8 +15,8 @@ flowchart TB
 
     subgraph core ["@duskfleet/core"]
         rm[RunManager]
-        exec[Claude Code executor]
-        parser[stream-json parser]
+        exec["Harness adapter<br/>(Claude Code, Copilot, Codex, Cursor)"]
+        parser["the adapter's stream parser"]
     end
 
     chat -- "MCP (stdio): run_agent" --> rm
@@ -24,7 +25,7 @@ flowchart TB
 
     rm -- "guards: busy? refuse" --> rm
     rm --> exec
-    exec -- "claude -p --output-format stream-json<br/>cwd = target project" --> run["Claude Code run<br/>in your project"]
+    exec -- "the agent CLI, headless<br/>cwd = target project" --> run["Agent CLI run<br/>in your project"]
     run -- events --> parser
     parser -- status, tools, subagents,<br/>tokens, cost --> db[(SQLite<br/>runs, run_agents, schedules)]
     parser --> logs["data/logs/&lt;run_id&gt;.jsonl"]
@@ -53,28 +54,36 @@ shadow bundled ones), and everything else (guards, budgets, status transitions, 
 events, needs-review) stays in the one run path, whatever CLI runs. The adapter boundary, with
 diagrams: [Harnesses](harnesses.md).
 
-The Claude Code executor then spawns the CLI:
+The adapter then spawns its CLI in the target project. For Claude Code, the default:
 
 ```bash
 claude -p --output-format stream-json ...   # cwd = the target project
 ```
 
-The [agent](agents.md) decides the rest of the command line: its permission mode, its tool
-allow-list, its model and budget, and — for a *link* agent — the `--agent <name>` of a
-persona the project itself defines in `.claude/agents/`. Runs are unattended: there are no
-permission prompts, so anything not allow-listed is denied and recorded. Children get
-`--strict-mcp-config` and never see the caller's MCP servers (Duskfleet cannot recurse into
-itself) unless the agent or project opts into `inherit_mcp`.
+The other harnesses have their own command lines (`copilot --output-format json`,
+`codex exec --json ... -`, `cursor-agent -p --output-format stream-json`; the table in
+[Harnesses](harnesses.md#what-the-three-harnesses-look-like-through-the-seam)).
+
+The [agent](agents.md) decides the rest of the command line: its permission mode, its model,
+and what its harness supports of the rest. On Claude Code that is its tool allow-list, its
+budget and — for a *link* agent — the `--agent <name>` of a persona the project itself defines
+in `.claude/agents/` (Copilot links use `.github/agents/`; Codex and Cursor have no links).
+Copilot and Cursor take their own tool rules, Codex has a sandbox mode and no tool rules. Runs
+are unattended: there are no permission prompts, so anything not allowed is denied and recorded.
+Children never see the caller's MCP servers (Duskfleet cannot recurse into itself): Claude Code
+runs get `--strict-mcp-config` unless the agent or project opts into `inherit_mcp`, which the
+other harnesses refuse.
 
 ## What gets recorded
 
-The child's stdout is a stream of JSON events. The parser folds them into the database as
-they arrive and keeps the raw stream in `data/logs/<run_id>.jsonl`:
+The child's stdout is a stream of JSON events. The adapter's parser folds them into the
+database as they arrive and keeps the raw stream in `data/logs/<run_id>.jsonl`:
 
-- the run row: status, timings, model, tokens, cost, tool calls, permission denials,
-  termination reason;
-- one `run_agents` row per subagent the run delegated to (type, brief, report, duration);
-- the final message and the resume command for the Claude session;
+- the run row: status, timings, model, tokens, cost (Claude Code only; the other CLIs report
+  tokens and their runs are `unpriced`), tool calls, permission denials, termination reason;
+- one `run_agents` row per subagent the run delegated to (type, brief, report, duration), on the
+  harnesses that report them (Claude Code, Cursor);
+- the final message and the resume command for the CLI's session;
 - when the project is a git checkout, what the run changed: the checkout is snapshotted before
   the spawn (HEAD, the files already changed or untracked with a fingerprint of each, a
   `git stash create` commit of the tracked edits, which adds no stash entry and touches neither
@@ -138,7 +147,7 @@ truth), and the run is stored with `logTruncated: true`.
 
 `RunManager` is the only writer of a run's status, and every change goes through a checked
 transition. Each run records its owner process; orphan recovery closes a `running` row, or a
-`pending` one whose process died between recording the run and spawning claude, as failed only
+`pending` one whose process died between recording the run and spawning the CLI, as failed only
 when that owner is gone, so several Duskfleet processes can share the database safely. Their
 writes wait up to 5 s for each other (SQLite busy timeout) rather than failing with "database is
 locked". A run that spawned but could not be marked `running` (that write failed anyway) is
@@ -150,7 +159,7 @@ write, so a child nobody listens to can never leave its row open while its owner
 ```mermaid
 stateDiagram-v2
     [*] --> pending : startRun (guards pass, row recorded)
-    pending --> running : claude spawned
+    pending --> running : agent CLI spawned
     pending --> failed : spawn error / orphaned
     running --> completed : result event
     running --> failed : error / non-zero exit / orphaned
