@@ -57,7 +57,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
   const q = one(sp.q)?.trim() ?? "";
   const now = new Date();
   // Every agent of the scope: the table lists them all whatever is ticked.
-  const full = trends(range, { projectPath: project?.path });
+  const full = trends(range, { projectPath: project?.runPath });
   // Unknown ids are dropped, as on the Runs page, rather than showing an empty chart. More than
   // MAX_TICKED is cut: the chart never draws more.
   const picked = many(sp.agent)
@@ -66,8 +66,8 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
   // One agent keeps the old meaning: the whole page filtered to it. Several are ticks in the
   // table, and the other two charts follow the same set, as the Runs filters do.
   const agent = picked.length === 1 ? picked[0] : undefined;
-  const s = agent ? trends(range, { agentId: agent, projectPath: project?.path }) : full;
-  const scoped = picked.length > 1 ? trendsForAgents(range, picked, project?.path) : s;
+  const s = agent ? trends(range, { agentId: agent, projectPath: project?.runPath }) : full;
+  const scoped = picked.length > 1 ? trendsForAgents(range, picked, project?.runPath) : s;
   const unit = unitName(s.bucket);
 
   const qs = (base: string, next: Next) => {
@@ -237,7 +237,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
 
   let callout: string | null = null;
   if (worst) {
-    const recent = agentRecentReviewReasons(worst.agentId, project?.path);
+    const recent = agentRecentReviewReasons(worst.agentId, project?.runPath);
     const top = recent.reasons[0];
     callout = `${worst.agentId} fell ${worst.drop} points in ${unitCount(worst.buckets, s.bucket)}`;
     if (top && recent.reviews > 0) {

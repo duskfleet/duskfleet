@@ -9,6 +9,7 @@ import path from "node:path";
 import { agentDefinitionHash, projectAgentDefinitionHash } from "../config/agent-files.js";
 import { loadConfig, skippedAgentError } from "../config/loader.js";
 import { CLAUDE_PROJECT_AGENTS, projectAgentFile } from "../config/project-agent-folder.js";
+import { sameDirectory } from "../config/project-files.js";
 import { prepareSkillBundle } from "../config/skills.js";
 import {
   type AgentDefinition,
@@ -1259,11 +1260,13 @@ export class RunManager {
     if (!budgets.length) return null;
     const now = new Date();
     for (const b of budgets) {
+      // projectPath is a realpath (validateProjectPath); the registry entry may go through a symlink.
+      const scoped = b.scope === "project" ? this.config.projects.get(b.scopeId ?? "") : undefined;
       const covers =
         b.scope === "global" ||
         (b.scope === "agent" && b.scopeId === agent.id) ||
         (b.scope === "project" &&
-          (b.scopeId === projectId || this.config.projects.get(b.scopeId ?? "")?.path === projectPath));
+          (b.scopeId === projectId || (scoped !== undefined && sameDirectory(scoped.path, projectPath))));
       if (!covers) continue;
       const status = budgetStatusOf(this.runs.budgets, this.config, b, now);
       if (status.state === "over" && b.hardStop) {
@@ -1651,7 +1654,8 @@ export class RunManager {
     if (input.projectPath) {
       const projectPath = validateProjectPath(input.projectPath, this.config);
       // A registered project reached by path still gets its settings.
-      const project = [...this.config.projects.values()].find((p) => p.path === projectPath) ?? null;
+      // projectPath is a realpath; a registry entry may go through a symlink (/tmp on macOS).
+      const project = [...this.config.projects.values()].find((p) => sameDirectory(p.path, projectPath)) ?? null;
       return { projectPath, projectId: project?.id ?? null, project };
     }
     throw new Error("either project_path or project_id is required");
