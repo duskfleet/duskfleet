@@ -483,6 +483,19 @@ export function loadAgentDir(
     }
     const fm = parsed.data;
     const id = fm.id ?? fileId;
+    // A declared id is checked by the schema; one taken from the file name is held to the same
+    // rule (#535), or the agent would run under an id update_agent / delete_agent refuse.
+    if (fm.id === undefined && !AGENT_ID_PATTERN.test(fileId)) {
+      skipped.push({
+        sourcePath,
+        source,
+        id: fileId,
+        error:
+          `invalid agent file ${sourcePath}: no id: in the frontmatter and the file name "${fileId}" is not ` +
+          "a valid agent id (lowercase letters, digits, - or _): add an id: or rename the file",
+      });
+      continue;
+    }
     if (agents.has(id)) {
       skipped.push({ sourcePath, source, id, error: `Duplicate agent id "${id}" in ${sourcePath}` });
       duplicates.add(sourcePath);
