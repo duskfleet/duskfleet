@@ -404,8 +404,9 @@ export class Scheduler {
     // The account is on its usage limit until a known time: a run now would fail in seconds and
     // count as needs review. Skip this tick (not deferred: the next one after the reset fires).
     // A manual fire is the caller's explicit choice and is not held back.
-    if (!manual) {
-      const resetAt = this.runs.quotaResetAt(this.now());
+   if (!manual) {
+      const harness = this.runs.config.agents.get(s.agentId)?.harness;
+      const resetAt = this.runs.quotaResetAt(this.now(), harness);
       if (resetAt) {
         const message = `usage limit until ${resetAt}`;
         this.repo.recordFiring(s.id, "skipped_quota", null, message, nextAt());
