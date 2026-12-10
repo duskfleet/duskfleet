@@ -1188,10 +1188,8 @@ export class RunManager {
 
   /** The WIP guards: why a run of `agent` in `projectPath` is refused right now, or null. */
   private capacityError(agent: AgentDefinition, projectPath: string): string | null {
-    if (this.active.size >= this.config.maxConcurrentRuns) {
-      return `max_concurrent_runs (${this.config.maxConcurrentRuns}) reached; wait for a run to finish`;
-    }
-    // Count this process's runs plus the live runs of other Duskfleet processes on the same database.
+    // Count this process's runs plus the live runs of other Duskfleet processes on the same
+    // database: every guard, the global cap included, sees the same set.
     const busy: Array<[string, { projectPath: string; agentId: string; isolated: boolean }]> = [
       ...this.active.entries(),
     ];
@@ -1199,6 +1197,9 @@ export class RunManager {
       if (!this.active.has(r.id) && !this.ownerIsGone(r)) {
         busy.push([r.id, { ...r, isolated: this.config.agents.get(r.agentId)?.isolated === true }]);
       }
+    }
+    if (busy.length >= this.config.maxConcurrentRuns) {
+      return `max_concurrent_runs (${this.config.maxConcurrentRuns}) reached; wait for a run to finish`;
     }
     // Isolated agents never edit the checkout: they neither count against nor wait for the
     // per-project limit. Only non-isolated runs compete for a working copy.
