@@ -237,7 +237,7 @@ export function budgetStatusOf(
  * runs store the realpath (validateProjectPath), the registry keeps the path as written, which may
  * go through a symlink (/tmp on macOS). Null for other scopes or an unknown project.
  */
-function scopeRunPath(config: BudgetConfig, b: Pick<Budget, "scope" | "scopeId">): string | null {
+export function scopeRunPath(config: BudgetConfig, b: Pick<Budget, "scope" | "scopeId">): string | null {
   const registered = b.scope === "project" ? config.projects.get(b.scopeId ?? "")?.path : undefined;
   return registered === undefined ? null : realOrRaw(registered);
 }
