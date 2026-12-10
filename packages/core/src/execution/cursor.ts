@@ -40,6 +40,7 @@ import { CURSOR_CAPABILITIES, CURSOR_HARNESS, LINK_FIELD } from "./harness.js";
 import { CURSOR_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
+import { releaseStdioAfterExit } from "./stdio-release.js";
 import type {
   ExecutionEvent,
   ExecutionHandle,
@@ -61,6 +62,8 @@ export interface CursorExecutorOptions {
   envPassthrough?: string[];
   /** How long the process group may outlive the `result` line before it is ended. Default 5 s. */
   resultGraceMs?: number;
+  /** Time between SIGTERM and SIGKILL when the group is ended. Default 5 s. */
+  killGraceMs?: number;
   /** A run with no stdout line for this long is ended `timed_out`. Default 30 min. */
   inactivityMs?: number;
 }
@@ -331,8 +334,10 @@ export class CursorExecutor implements Executor {
     const endGroup = () => {
       signal("SIGTERM");
       killTimer = setTimeout(() => {
-        if (!closed) signal("SIGKILL");
-      }, KILL_GRACE_MS);
+        if (closed) return;
+        signal("SIGKILL");
+        releaseStdioAfterExit(child); // a descendant outside the group may hold the pipes (#542)
+      }, this.options.killGraceMs ?? KILL_GRACE_MS);
     };
     const terminate = (reason: ExecutionResult["outcome"]) => {
       if (outcome || closed) return;

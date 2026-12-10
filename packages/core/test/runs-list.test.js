@@ -73,3 +73,16 @@ test("reason filter matches one stored review reason, alone or with an outcome",
     cleanup();
   }
 });
+
+test("a non-integer limit is clamped to a bindable one, never handed to SQLite as is (#529)", () => {
+  const { runs, cleanup } = seeded();
+  try {
+    assert.equal(runs.list({ limit: Number.NaN }).length, 8, "NaN = the default (20)");
+    assert.equal(runs.list({ limit: 1.5 }).length, 1, "a fraction is floored");
+    assert.equal(runs.list({ limit: 2.9 }).length, 2);
+    assert.equal(runs.list({ limit: 0 }).length, 1, "at least 1");
+    assert.equal(runs.list({ limit: Number.POSITIVE_INFINITY }).length, 8, "Infinity = the default");
+  } finally {
+    cleanup();
+  }
+});

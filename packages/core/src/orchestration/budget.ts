@@ -1,3 +1,4 @@
+import { realOrRaw } from "../config/project-files.js";
 import type { DuskFleetConfig } from "../config/types.js";
 
 /**
@@ -202,8 +203,7 @@ export function unknownCostRunsSince(
   b: Pick<Budget, "scope" | "scopeId">,
   sinceIso: string,
 ): UnknownCostRun[] {
-  const projectPath = b.scope === "project" ? (config.projects.get(b.scopeId ?? "")?.path ?? null) : null;
-  return source.unknownCostSince(b, sinceIso, projectPath).map((r) => ({
+  return source.unknownCostSince(b, sinceIso, scopeRunPath(config, b)).map((r) => ({
     id: r.id,
     agentId: r.agentId,
     kind: r.kind,
@@ -224,8 +224,22 @@ export function budgetStatusOf(
   now: Date = new Date(),
 ): BudgetStatus {
   const since = utcMonthStart(now);
-  const projectPath = b.scope === "project" ? (config.projects.get(b.scopeId ?? "")?.path ?? null) : null;
-  return budgetStatus(b, source.spentSince(b, since, projectPath), since, unknownCostRuns(source, config, b, now));
+  return budgetStatus(
+    b,
+    source.spentSince(b, since, scopeRunPath(config, b)),
+    since,
+    unknownCostRuns(source, config, b, now),
+  );
+}
+
+/**
+ * The project_path a run started with a path carries when it is on a project budget's project:
+ * runs store the realpath (validateProjectPath), the registry keeps the path as written, which may
+ * go through a symlink (/tmp on macOS). Null for other scopes or an unknown project.
+ */
+export function scopeRunPath(config: BudgetConfig, b: Pick<Budget, "scope" | "scopeId">): string | null {
+  const registered = b.scope === "project" ? config.projects.get(b.scopeId ?? "")?.path : undefined;
+  return registered === undefined ? null : realOrRaw(registered);
 }
 
 /** Every budget with this month's spend and state: what list_budgets, the CLI and the dashboard show. */

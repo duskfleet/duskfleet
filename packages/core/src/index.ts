@@ -123,8 +123,10 @@ export {
   PROJECT_ID_PATTERN,
   projectIdFromPath,
   readUserProjects,
+  realOrRaw,
   registryPath,
   sameDirectory,
+  snapshotUserProjects,
   type UserProjectEntry,
   upsertUserProject,
 } from "./config/project-files.js";
@@ -318,6 +320,7 @@ export {
   budgetStatusOf,
   DEFAULT_UNPRICED_POLICY,
   DEFAULT_WARN_PERCENT,
+  scopeRunPath,
   UNPRICED_POLICIES,
   type UnknownCostRow,
   type UnknownCostRun,
@@ -345,6 +348,7 @@ export {
 export { assertTransition, IllegalTransitionError } from "./orchestration/run-state.js";
 export { allowListedMcpMissing, summarizeToolInput } from "./orchestration/tool-summary.js";
 export {
+  assertCronFires,
   assertTimeZone,
   CronError,
   type CronSpec,

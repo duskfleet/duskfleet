@@ -20,6 +20,7 @@ import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { StatusBadge } from "@/components/StatusBadge";
 import { adjacentRuns, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
+import { deniedLabel, markDenied } from "@/lib/denied";
 import {
   billingNote,
   elapsedSince,
@@ -269,7 +270,7 @@ export default async function RunPage({
                 <ul className="denied-calls">
                   {(run.deniedTools ?? []).map((d, i) => (
                     <li key={i}>
-                      <code>{d.summary ? `${d.tool}(${tildeText(d.summary, home)})` : d.tool}</code>
+                      <code>{tildeText(deniedLabel(d, "call"), home)}</code>
                     </li>
                   ))}
                 </ul>
@@ -812,37 +813,6 @@ function groupRuns(rows: Row[]): Entry[] {
     if (j - i >= 3) out.push({ kind: "group", rows: rows.slice(i, j) });
     else for (let k = i; k < j; k++) out.push({ kind: "row", row: rows[k]! });
     i = j;
-  }
-  return out;
-}
-
-/**
- * The stream reports denials only in the final result (tool name + argument
- * summary), not on the tool_use event itself. Match them back onto the
- * timeline: same tool and same summary; a denial without summary matches the
- * last unmatched call of that tool.
- */
-function markDenied(rows: Row[], denied: Array<{ tool: string; summary: string | null }>): Row[] {
-  if (denied.length === 0) return rows;
-  const pending = [...denied];
-  const out = rows.map((r) => ({ ...r }));
-  for (const r of out) {
-    if (!r.toolName) continue;
-    const idx = pending.findIndex(
-      (d) =>
-        d.tool === r.toolName &&
-        d.summary !== null &&
-        r.detail !== "" &&
-        (d.summary === r.detail || d.summary.endsWith(r.detail) || r.detail.endsWith(d.summary!)),
-    );
-    if (idx >= 0) {
-      r.denied = true;
-      pending.splice(idx, 1);
-    }
-  }
-  for (const d of pending.filter((d) => d.summary === null)) {
-    const r = [...out].reverse().find((x) => x.toolName === d.tool && !x.denied);
-    if (r) r.denied = true;
   }
   return out;
 }
