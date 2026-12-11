@@ -481,6 +481,7 @@ export class RunRepository {
       .get(host, host, harness) as unknown as RunRow | undefined;
     return row ? rowToRun(row) : null;
   }
+
   /** The runs that continued `runId`'s session (run_agent resume_run_id, a schedule's continue), oldest first. */
   continuedBy(runId: string): Run[] {
     return (

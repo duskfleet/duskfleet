@@ -1302,10 +1302,7 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
 
 test("usage limit is scoped per harness: a Codex quota or completion does not affect Claude Code schedules (#590)", async () => {
   const { root, configDir } = makeRoot();
-  writeFileSync(
-    path.join(configDir, "duskfleet.yaml"),
-    `${globalYaml()}codex:\n  binary: "${fakeCodexBinary}"\n`,
-  );
+  writeFileSync(path.join(configDir, "duskfleet.yaml"), `${globalYaml()}codex:\n  binary: "${fakeCodexBinary}"\n`);
   writeFileSync(
     path.join(configDir, "agents", "codexy.md"),
     `---\nproject: demo\nharness: codex\npermission_mode: acceptEdits\n---\nBe brief.\n`,
