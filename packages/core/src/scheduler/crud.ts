@@ -12,7 +12,7 @@ import {
   ON_FAILURE_POLICIES,
   type OnFailurePolicy,
 } from "../config/types.js";
-import { effortRefusal } from "../execution/harness.js";
+import { effortRefusal, harnessBudgetRefusal } from "../execution/harness.js";
 import { isResumable, type LastRunSummary, lastRunSummary, normalizeRunTitle, type Run } from "../observability/run.js";
 import type { ScheduleRepository } from "../storage/schedules.js";
 import { assertCronFires, assertTimeZone, CronError, nextFire, parseCron } from "./cron.js";
@@ -86,6 +86,8 @@ export function validateScheduleInput(
   if (input.resumeBudgetUsd != null && !(Number.isFinite(input.resumeBudgetUsd) && input.resumeBudgetUsd > 0)) {
     throw new Error("resume_budget_usd must be a positive number");
   }
+  const budgetError = harnessBudgetRefusal(input.resumeBudgetUsd, "resume_budget_usd", agent);
+  if (budgetError) throw new Error(budgetError);
   if (input.continueSession != null && typeof input.continueSession !== "boolean") {
     throw new Error("continue must be true or false");
   }
