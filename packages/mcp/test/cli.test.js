@@ -134,6 +134,11 @@ test("cli run: human result on stdout by default; --json the trimmed record with
     assert.ok(!human.stdout.includes(ESC), "no escape codes in a pipe");
     assert.throws(() => JSON.parse(human.stdout));
     assert.match(human.stderr, /^run \S+ started/m, "the started and log lines stay on stderr");
+    assert.match(
+      human.stderr,
+      /^run \S+ started \(session [0-9a-f-]{36}\)$/m,
+      "Claude Code takes our session id: shown",
+    );
     assert.doesNotMatch(human.stderr, /^cause:/m, "the block is not printed twice");
 
     // Logged out: fake-claude's "auth" prompt fails with "Invalid API key · Please run /login".
@@ -775,6 +780,38 @@ test("agents create --harness refuses a flag the harness cannot honour by name, 
       const res = cli(configDir, ["agents", "create", "x", "--harness", name, "--", "Hi."], env);
       assert.equal(res.status, 2, name);
       assert.match(res.stderr, new RegExp(`--harness must be one of claude, copilot, codex, cursor, got "${name}"`));
+    }
+    assert.equal(existsSync(agentsDir) ? readdirSync(agentsDir).length : 0, 0, "no file left behind");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("agents create names the flag of a schema refusal on one line, never the raw issue list (#509)", () => {
+  const { root, configDir, agentsDir } = makeFreshRoot();
+  const env = { CLAUDE_BIN: fakeBinary };
+  try {
+    const cases = [
+      [
+        ["Upper"],
+        2,
+        /^error: agent id must be lowercase letters, digits, - or _, starting with a letter or digit, got "Upper"$/m,
+      ],
+      [["x", "--budget", "0"], 1, /^error: --budget: Too small: expected number to be >0$/m],
+      [["x", "--timeout", "0"], 1, /^error: --timeout: must be a number > 0 and <= \d+ /m],
+      [["x", "--effort", "huge"], 1, /^error: --effort: /m],
+      [
+        ["x", "--permission-mode", "foo"],
+        2,
+        /^error: --permission-mode must be one of acceptEdits, auto, manual, dontAsk, plan, got "foo"$/m,
+      ],
+    ];
+    for (const [args, status, message] of cases) {
+      const res = cli(configDir, ["agents", "create", ...args, "--", "Hi."], env);
+      assert.equal(res.status, status, `${args.join(" ")}: ${res.stderr}`);
+      assert.match(res.stderr, message, args.join(" "));
+      assert.doesNotMatch(res.stderr, /"code":/, args.join(" "));
+      assert.doesNotMatch(res.stderr, /bypassPermissions/, args.join(" "));
     }
     assert.equal(existsSync(agentsDir) ? readdirSync(agentsDir).length : 0, 0, "no file left behind");
   } finally {

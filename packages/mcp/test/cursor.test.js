@@ -27,6 +27,7 @@ import {
   builtinHarnesses,
   ClaudeCodeExecutor,
   CURSOR_CAPABILITIES,
+  CURSOR_FAILURES,
   CursorExecutor,
   childEnv,
   createCursorState,
@@ -42,6 +43,7 @@ import {
   RunManager,
   RunRepository,
   resolveCursorBinary,
+  runFixHint,
   SHIPPED_HARNESSES,
   writeCursorConfig,
 } from "@duskfleet/core";
@@ -220,7 +222,8 @@ test("capabilities: Cursor rules only, no MCP rule, no budget, effort, sandbox, 
     [{ sandbox: true }, "sandbox"],
     [{ skills: ["s"] }, "skills"],
     [{ inherit_mcp: true }, "inherit_mcp"],
-    [{ claude_agent: "x" }, "claude_agent"],
+    // Both names of the link field (#557): the caller may have passed project_agent.
+    [{ claude_agent: "x" }, "project_agent (claude_agent)"],
     [{ codex_network: true }, "codex_network"],
   ]) {
     const why = harnessRefusal({ harness: "cursor", ...fields }, builtinHarnesses);
@@ -259,7 +262,13 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   const denied = parse("shell-denied");
   assert.equal(denied.state.toolCalls, 3);
   assert.equal(denied.state.permissionDenials, 3);
-  assert.deepEqual(denied.state.deniedTools[0], { tool: "shellToolCall", summary: "git status --short ." });
+  assert.deepEqual(
+    denied.state.deniedTools[0],
+    { tool: "Shell(git status --short .)", summary: "git status --short .", eventTool: "shellToolCall" },
+    "Cursor's rule syntax, never the internal shellToolCall key (#551); the event's name kept for matching",
+  );
+  const shellUse = denied.events.find((e) => e.type === "tool_use");
+  assert.equal(shellUse.name, denied.state.deniedTools[0].eventTool, "eventTool is the tool_use event's name");
   assert.ok(denied.events.filter((e) => e.type === "bash_result").every((e) => e.isError));
 
   const allowed = parse("shell-allowed");
@@ -267,13 +276,45 @@ test("parser: init, final text from the last assistant line, usage, denials and 
   assert.equal(bash.isError, false);
   assert.match(bash.output, /hello\.txt/);
 
-  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "editToolCall"));
+  assert.ok(parse("write-denied").state.deniedTools.some((d) => d.tool === "Write(/work/denied.txt)"));
   const mcp = parse("mcp-denied").state;
   assert.ok(
-    mcp.deniedTools.some((d) => d.tool === "mcpToolCall"),
+    mcp.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"),
     "a blocked MCP call is a denial",
   );
-  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "mcpToolCall"));
+  assert.ok(parse("mcp-no-rule").state.deniedTools.some((d) => d.tool === "Mcp(duskfleet-probe:probe_secret)"));
+  for (const name of ["shell-denied", "write-denied", "mcp-denied", "mcp-no-rule"])
+    assert.ok(
+      parse(name).state.deniedTools.every((d) => !/ToolCall$/.test(d.tool)),
+      `${name}: no internal tool-call key`,
+    );
+  // A kind no real-run fixture shows denied keeps the CLI's key: no rule name is guessed.
+  const other = createCursorState();
+  const readCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "r1",
+      tool_call: { readToolCall: { args: { path: "/work/a" }, result } },
+    });
+  ingestCursorLine(other, readCall("started"));
+  ingestCursorLine(other, readCall("completed", { permissionDenied: {} }));
+  assert.deepEqual(other.deniedTools, [{ tool: "readToolCall", summary: null }]);
+  // A command over 200 characters: the rule names the whole command (whitespace collapsed), the
+  // timeline summary stays shortened.
+  const long = createCursorState();
+  const command = `echo ${"x".repeat(250)}\n  && ls`;
+  const shellCall = (subtype, result) =>
+    JSON.stringify({
+      type: "tool_call",
+      subtype,
+      call_id: "s1",
+      tool_call: { shellToolCall: { args: { command }, result } },
+    });
+  ingestCursorLine(long, shellCall("started"));
+  ingestCursorLine(long, shellCall("completed", { rejected: {} }));
+  assert.equal(long.deniedTools[0].tool, `Shell(echo ${"x".repeat(250)} && ls)`);
+  assert.ok(long.deniedTools[0].summary.endsWith("..."), "the summary is still the shortened one");
   assert.equal(parse("mcp-allowed").state.permissionDenials, 0);
 
   const sub = parse("subagent");
@@ -301,6 +342,7 @@ test("a run through RunManager: completed, unpriced, body ahead of the task, per
     assert.equal(run.costUsd, null);
     assert.equal(run.costStatus, "unpriced");
     assert.equal(run.claudeSessionId, sessionOf("edit"), "Cursor's session id is the session");
+    assert.equal(run.claudeCodeVersion, "2026.11.22-e9042b2", "the stream has no version: the CLI's --version");
 
     const rec = t.recorded();
     assert.equal(rec.prompt, cursorPrompt("fixture:edit", "Be brief.\n"), "body block, then the task, on stdin");
@@ -322,7 +364,26 @@ test("an untrusted-folder or unknown-model start fails with the CLI's stderr", a
     assert.equal(failed.status, "failed");
     assert.match(failed.error, /no result line received \(exit 1/);
     assert.match(failed.error, /Cannot use this model/);
+    assert.equal(failed.errorCode, "model_not_found");
+    assert.equal(runFixHint(failed), CURSOR_FAILURES.fixes.model_not_found);
     assert.deepEqual(t.recorded().config.permissions.deny, ["Mcp(*:*)"], "acceptEdits adds no Write deny");
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("a run without a Cursor login is auth_required, and its fix names Cursor, not Claude Code (#550)", async () => {
+  const t = setup({ helper: "harness: cursor\npermission_mode: acceptEdits" });
+  try {
+    const bad = await t.runs.startRun({ agentId: "helper", projectPath: t.project, prompt: "fixture:auth-required" });
+    const failed = await t.runs.waitForRun(bad.id, 15_000);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.errorCode, "auth_required");
+    const fix = runFixHint(failed);
+    assert.equal(fix, CURSOR_FAILURES.fixes.auth_required);
+    assert.match(fix, /cursor-agent login/);
+    assert.match(fix, /CURSOR_API_KEY/);
+    assert.doesNotMatch(fix, /Claude/);
   } finally {
     t.cleanup();
   }

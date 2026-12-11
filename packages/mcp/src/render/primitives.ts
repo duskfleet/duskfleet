@@ -314,6 +314,25 @@ export function fmtCost(usd: number | null | undefined): string {
   return fmtCents(value);
 }
 
+/**
+ * A token count in at most four characters plus its unit, for narrow cells: `956`, `3.9k`, `40k`,
+ * `1.2M`; `-` when unknown. Full counts (`3,956`) are for key-value lines.
+ */
+export function fmtTokensShort(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return "-";
+  if (n < 1000) return String(Math.round(n));
+  for (const [div, unit] of [
+    [1e3, "k"],
+    [1e6, "M"],
+    [1e9, "G"],
+  ] as const) {
+    const v = n / div;
+    const text = v < 9.95 ? v.toFixed(1) : String(Math.round(v));
+    if (Number(text) < 1000) return `${text}${unit}`;
+  }
+  return `${Math.round(n / 1e12)}T`;
+}
+
 /** A ratio as a whole percent: 0.8 -> `80%`; `-` when unknown. */
 export function fmtPercent(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return "-";

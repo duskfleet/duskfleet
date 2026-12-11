@@ -187,6 +187,12 @@ own `.github/agents/pim.agent.md` (code word SLOE).
   `assistant.message` carry the flag's model and there is no `session.model_change`
   (`link-model-flag`).
 
+## Copied from a run log
+
+`auth-required.stderr` (no Copilot login) and `unknown-model.stderr` (an unknown `--model`) are
+the stderr messages of the harness parity test of 2026-11-26 (issue #550), not captures of this
+directory's sessions; the model list of the second was cut to two names.
+
 ## What was changed after capture
 
 In the `link-*` fixtures paths under the scratch repository became `/work` and other paths under
