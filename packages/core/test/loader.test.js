@@ -22,6 +22,7 @@ import {
   loadAgentDir,
   loadAgents,
   loadConfig,
+  parseAgentSpec,
   RunManager,
   skippedAgentError,
   skippedUserAgentFiles,
@@ -126,6 +127,28 @@ test("a misspelled frontmatter key skips the file, naming the key and the one it
   assert.match(s.error, /unknown frontmatter key "max_budget" \(did you mean max_budget_usd\?\)/);
   assert.match(s.error, /unknown frontmatter key "timeout" \(did you mean timeout_minutes\?\)/);
   assert.match(s.error, /unknown frontmatter key "flavour"(;|$)/, "no guess when nothing is close");
+});
+
+test("a file without id: whose name is not a valid agent id is skipped, naming the file (#535)", () => {
+  const { configDir, dataDir } = makeConfig({
+    userAgents: {
+      "My Agent": agentFile("hand written"),
+      "x.y": agentFile("dotted"),
+      named: agentFile("declared", "id: fine-id\n"),
+      "Declared Ok": agentFile("declared in a badly named file", "id: declared-ok\n"),
+      plain_ok: agentFile("valid file name"),
+    },
+  });
+  const config = loadConfig(configDir);
+  assert.deepEqual([...config.agents.keys()].sort(), ["declared-ok", "fine-id", "plain_ok"]);
+  const byId = new Map(config.skippedAgents.map((s) => [s.id, s]));
+  assert.deepEqual([...byId.keys()].sort(), ["My Agent", "x.y"]);
+  const s = byId.get("My Agent");
+  assert.equal(s.sourcePath, path.join(dataDir, "agents", "My Agent.md"));
+  assert.equal(s.source, "user");
+  assert.match(s.error, /My Agent\.md/);
+  assert.match(s.error, /file name "My Agent" is not a valid agent id \(lowercase letters, digits, - or _\)/);
+  assert.match(byId.get("x.y").error, /file name "x\.y" is not a valid agent id/);
 });
 
 /** A UTF-8 byte order mark, built from its code point so the source holds no invisible character. */
@@ -240,6 +263,52 @@ test("an invalid duskfleet.yaml still fails the load, and a reload keeps the pre
   writeFileSync(path.join(configDir, "duskfleet.yaml"), "data_dir: ../data\n");
   assert.deepEqual([...runs.reloadConfig().agents.keys()], ["good"]);
   assert.equal(runs.configReloadError, null, "a successful reload clears it");
+});
+
+test("an unknown key in duskfleet.yaml, top level or nested, fails the load naming the file and the key (#526)", () => {
+  const { configDir } = makeConfig();
+  const file = path.join(configDir, "duskfleet.yaml");
+  const refused = (yaml, pattern) => {
+    writeFileSync(file, `data_dir: ../data\n${yaml}`);
+    assert.throws(
+      () => loadConfig(configDir),
+      (err) => err.message.startsWith(`invalid config file ${file}: `) && pattern.test(err.message),
+      yaml,
+    );
+  };
+  refused(
+    "claude:\n  default_max_budget: 0.05\n",
+    /unknown key "claude\.default_max_budget" \(did you mean claude\.default_max_budget_usd\?\)/,
+  );
+  refused(
+    "claude:\n  default_timeout: 1\n",
+    /unknown key "claude\.default_timeout" \(did you mean claude\.default_timeout_minutes\?\)/,
+  );
+  refused("max_concurent_runs: 1\n", /unknown key "max_concurent_runs"/);
+  refused(
+    "scheduler:\n  tick-seconds: 10\n",
+    /unknown key "scheduler\.tick-seconds" \(did you mean scheduler\.tick_seconds\?\)/,
+  );
+  refused("copilot:\n  bin: x\n", /unknown key "copilot\.bin" \(did you mean copilot\.binary\?\)/);
+  refused("cursor:\n  path: x\n", /unknown key "cursor\.path"/);
+  refused("codex:\n  binaries: x\n", /unknown key "codex\.binaries"/);
+  // Every unknown key is named, not only the first.
+  refused(
+    "foo: 1\nclaude:\n  bar: 2\n",
+    /unknown key "foo".*unknown key "claude\.bar"|unknown key "claude\.bar".*unknown key "foo"/,
+  );
+
+  writeFileSync(file, "data_dir: ../data\nclaude:\n  default_max_budget_usd: 0.05\n  default_timeout_minutes: 1\n");
+  const ok = loadConfig(configDir).claude;
+  assert.equal(ok.defaultMaxBudgetUsd, 0.05);
+  assert.equal(ok.defaultTimeoutMinutes, 1);
+});
+
+test("the shipped config/duskfleet.yaml loads under the strict schema", () => {
+  const { configDir } = makeConfig();
+  const shipped = fileURLToPath(new URL("../../../config/duskfleet.yaml", import.meta.url));
+  writeFileSync(path.join(configDir, "duskfleet.yaml"), readFileSync(shipped, "utf8"));
+  assert.equal(loadConfig(configDir).claude.defaultMaxBudgetUsd, 5);
 });
 
 test("create still removes a file that does not load, and says why", () => {
@@ -413,4 +482,24 @@ test("assertAgentKind: own vs link combinations", () => {
     () => assertAgentKind("link", { claude_agent: "ghost", project: "target" }, resolve),
     /defines no agent "ghost".*available: builder/,
   );
+});
+
+test("parseAgentSpec refuses with one <field>: <message> line per problem, never the issue JSON (#509)", () => {
+  assert.equal(parseAgentSpec({ id: "ok", system_prompt: "x" }).id, "ok");
+  const refusal = (fields, label) => {
+    try {
+      parseAgentSpec(fields, label);
+    } catch (err) {
+      return err.message;
+    }
+    assert.fail("expected a refusal");
+  };
+  assert.equal(refusal({ id: "Upper" }), "id: agent id must be lowercase letters, digits, - or _");
+  const both = refusal({ id: "x", max_budget_usd: 0, timeout_minutes: 0 });
+  assert.match(both, /^timeout_minutes: must be a number > 0 .*; max_budget_usd: Too small: expected number to be >0$/);
+  assert.doesNotMatch(both, /"code"|\n/);
+  // A label renames the field, and a path below it keeps its index.
+  const labelled = refusal({ id: "x", max_budget_usd: 0, allowed_tools: [""] }, (f) => `--${f}`);
+  assert.match(labelled, /--max_budget_usd: Too small/);
+  assert.match(labelled, /--allowed_tools\.0: /);
 });

@@ -14,9 +14,9 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   AttentionAckRepository,
+  agentBudget,
   type BudgetStatus,
   budgetForScope,
-  budgetPlan,
   budgetStatuses,
   type CostSeries,
   type CostSplit,
@@ -47,6 +47,7 @@ import {
   type RunOutcome,
   RunRepository,
   type RunStatus,
+  realOrRaw,
   recentReviewReasons,
   resolveClaudeBinary,
   resolveCodexBinary,
@@ -57,6 +58,7 @@ import {
   SHIPPED_HARNESSES,
   scheduleIdleStats,
   scheduleRunState,
+  scopeRunPath,
   shellLine,
   type TrendRange,
   utcDayStart,
@@ -118,7 +120,8 @@ export function budgetAlerts(): Array<BudgetStatus & { cost: CostSplit }> {
             ? { sql: "AND agent_id = ?", args: [b.scopeId] }
             : {
                 sql: "AND (project_id = ? OR project_path = ?)",
-                args: [b.scopeId, cfg.projects.get(b.scopeId ?? "")?.path ?? null],
+                // The realpath, as runs store it, not the registry path (it may go through a symlink, #544).
+                args: [b.scopeId, scopeRunPath(cfg, b)],
               };
       const r = db
         .prepare(
@@ -251,9 +254,11 @@ export function listAgents() {
       systemPromptPreview: systemPrompt.length > 400 ? systemPrompt.slice(0, 397) + "..." : systemPrompt,
       systemPromptLength: systemPrompt.length,
       timeoutMinutes: a.timeoutMinutes ?? cfg.claude.defaultTimeoutMinutes,
-      maxBudgetUsd: a.maxBudgetUsd ?? cfg.claude.defaultMaxBudgetUsd,
-      /** Dollars of the budget held back for the wrap-up pass after a budget exhaustion (0 = disabled). */
-      wrapUpReserveUsd: budgetPlan(a, cfg).reserve,
+      /**
+       * maxBudgetUsd: the per-run cap; wrapUpReserveUsd: dollars of it held back for the wrap-up pass
+       * after a budget exhaustion (0 = disabled). Both null when the harness cannot stop at a budget.
+       */
+      ...agentBudget(a, cfg),
       maxConcurrent: a.maxConcurrent ?? cfg.maxConcurrentPerAgent,
       maxConcurrentIsDefault: (a.maxConcurrent ?? cfg.maxConcurrentPerAgent) === cfg.maxConcurrentPerAgent,
       /** Budget set by the agent file itself (null = the global default applies). */
@@ -303,7 +308,11 @@ export type RunWithProject = Run & { projectLabel: string; resumedByRunId: strin
  */
 function projectLabeller(): (run: Run) => string {
   const byPath = new Map<string, string>();
-  for (const p of config().projects.values()) byPath.set(p.path.replace(/\/+$/, ""), p.id);
+  for (const p of config().projects.values()) {
+    byPath.set(p.path.replace(/\/+$/, ""), p.id);
+    // Runs store the realpath; the registry path may go through a symlink (#544).
+    byPath.set(realOrRaw(p.path).replace(/\/+$/, ""), p.id);
+  }
   return (run) =>
     run.projectId ??
     byPath.get(run.projectPath.replace(/\/+$/, "")) ??
@@ -419,8 +428,13 @@ export function adjacentRuns(run: Run): {
   };
 }
 
+/**
+ * Registered projects plus `runPath`: the realpath runs store as `project_path` (validateProjectPath),
+ * which differs from the registry's `path` when that goes through a symlink (#544). Filter runs by
+ * `runPath`, never by `path`.
+ */
 export function listProjects() {
-  return [...config().projects.values()];
+  return [...config().projects.values()].map((p) => ({ ...p, runPath: realOrRaw(p.path) }));
 }
 
 export function getRun(id: string) {

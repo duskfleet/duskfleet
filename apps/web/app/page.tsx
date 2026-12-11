@@ -69,7 +69,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
   const agentIds = many(sp.agent);
   // Models as /costs' By model table names them (its rows link here).
   const models = many(sp.model);
-  const projectPaths = projectIds.map((id) => projects.find((p) => p.id === id)?.path ?? id);
+  const projectPaths = projectIds.map((id) => projects.find((p) => p.id === id)?.runPath ?? id);
   const outcome = isOutcome(one(sp.outcome)) ? (one(sp.outcome) as RunOutcome) : undefined;
   const reason = isReason(one(sp.reason)) ? (one(sp.reason) as ReviewReason) : undefined;
   const filter: Omit<RunsFilter, "limit" | "status"> = {};

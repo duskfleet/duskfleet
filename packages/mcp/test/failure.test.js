@@ -8,9 +8,20 @@ import { test } from "node:test";
 import "./helpers.js"; // before @duskfleet/core: drops an inherited CLAUDE_BIN
 
 import {
+  CLAUDE_FAILURES,
   CLAUDE_NOT_FOUND_FIX,
+  CODEX_FAILURES,
+  COPILOT_FAILURES,
+  CURSOR_FAILURES,
+  CURSOR_MCP_DENIED_FIX,
+  CURSOR_PERMISSION_DENIED_FIX,
+  CURSOR_WRITE_DENIED_FIX,
   classifyFailure,
   FAILURE_FIXES,
+  FAILURE_LABELS,
+  failureLabel,
+  harnessFailures,
+  isClaudeNotFound,
   parseResetTime,
   REVIEW_REASON_FIXES,
   runFixHint,
@@ -168,6 +179,10 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ error: "spawn /opt/bin/claude ENOENT" })), CLAUDE_NOT_FOUND_FIX);
   assert.equal(runFixHint(run({ error: "spawn failed: Error: spawn claude ENOENT" })), CLAUDE_NOT_FOUND_FIX);
+  // Only the executor's own spawn error: a tool the CLI ran, quoted further down, is not the CLI missing.
+  assert.equal(isClaudeNotFound("spawn failed: spawn cursor-agent ENOENT"), true);
+  assert.equal(isClaudeNotFound("exit code 1: Error: spawn rg ENOENT"), false);
+  assert.equal(isClaudeNotFound("exit code 1\nspawn git ENOENT"), false);
   assert.equal(
     runFixHint(run({ reviewReasons: ["nonzero_exit", "budget_exhausted"] })),
     REVIEW_REASON_FIXES.budget_exhausted,
@@ -189,4 +204,116 @@ test("runFixHint: one fix line from the hint table, code first, then a missing b
   );
   assert.equal(runFixHint(run({ status: "completed", reviewReasons: [] })), null);
   assert.equal(runFixHint(run({ status: "cancelled", reviewReasons: [] })), null);
+});
+
+test("runFixHint on harness cursor: Cursor rule syntax, and MCP is always denied (#551)", () => {
+  const run = (deniedTools) => ({
+    status: "completed",
+    errorCode: null,
+    errorDetail: null,
+    error: null,
+    reviewReasons: ["permission_denied"],
+    deniedTools,
+    harness: "cursor",
+  });
+  assert.equal(
+    runFixHint(run([{ tool: "Shell(git status --short .)", summary: "git status --short ." }])),
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: Shell(git status --short .)`,
+  );
+  const mcpOnly = runFixHint(run([{ tool: "Mcp(probe:secret)", summary: "probe-secret" }]));
+  assert.equal(mcpOnly, `${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`);
+  assert.doesNotMatch(mcpOnly, /add .*allowed_tools/, "never a rule the harness refuses");
+  const both = runFixHint(
+    run([
+      { tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" },
+      { tool: "Mcp(probe:secret)", summary: null },
+    ]),
+  );
+  assert.equal(
+    both,
+    `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt). ${CURSOR_MCP_DENIED_FIX}; denied: Mcp(probe:secret)`,
+  );
+  // A Write denial comes from the Write(**) deny of dontAsk: an allow rule cannot lift it.
+  const writeOnly = runFixHint(run([{ tool: "Write(/work/denied.txt)", summary: "/work/denied.txt" }]));
+  assert.equal(writeOnly, `${CURSOR_WRITE_DENIED_FIX}; denied: Write(/work/denied.txt)`);
+  assert.match(writeOnly, /acceptEdits/);
+  assert.doesNotMatch(writeOnly, /add .*allowed_tools/, "never an allow rule the Write(**) deny overrides");
+  // A cursor run stored before rule-syntax names keeps the raw keys: each still gets its own fix.
+  const legacy = runFixHint(
+    run([
+      { tool: "shellToolCall", summary: "git status" },
+      { tool: "editToolCall", summary: "/work/denied.txt" },
+      { tool: "mcpToolCall", summary: "probe-secret" },
+    ]),
+  );
+  assert.equal(
+    legacy,
+    `${CURSOR_PERMISSION_DENIED_FIX}; denied: shellToolCall. ${CURSOR_WRITE_DENIED_FIX}; denied: editToolCall. ${CURSOR_MCP_DENIED_FIX}; denied: mcpToolCall`,
+  );
+});
+
+test("the setup codes and the lines naming a CLI follow the run's harness (#550)", () => {
+  const withTexts = (texts, error) =>
+    classifyFailure({ outcome: "failed", error, terminalReason: null, subtype: null, stopReason: null, endedAt }, texts)
+      ?.code ?? null;
+  // The stderr texts of the 2026-11-26 harness parity test.
+  assert.equal(
+    withTexts(
+      CURSOR_FAILURES,
+      "exit code 1: Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY environment variable.",
+    ),
+    "auth_required",
+  );
+  assert.equal(
+    withTexts(CODEX_FAILURES, "The 'haiku' model is not supported when using Codex with a ChatGPT account."),
+    "model_not_found",
+  );
+  assert.equal(withTexts(COPILOT_FAILURES, "exit code 1: No authentication information found"), "auth_required");
+  assert.equal(
+    withTexts(COPILOT_FAILURES, "exit code 1: Cannot use this model: no-such-model. Available models: auto"),
+    "model_not_found",
+  );
+  // Claude Code's generic patterns stay a fallback after the harness's own: a revoked token on
+  // another CLI is still auth_required, never no code (review of PR #561).
+  assert.equal(withTexts(CODEX_FAILURES, "Invalid API key · Please run /login"), "auth_required");
+  assert.equal(withTexts(COPILOT_FAILURES, "exit code 1: Error: not logged in"), "auth_required");
+  assert.equal(withTexts(CURSOR_FAILURES, "OAuth token has expired"), "auth_required");
+  assert.equal(withTexts(CODEX_FAILURES, "model gpt-x does not exist"), "model_not_found");
+  assert.equal(withTexts(CURSOR_FAILURES, "529 overloaded"), "transient_upstream");
+  assert.equal(withTexts(CODEX_FAILURES, "exit code 1: something else broke"), null);
+
+  assert.equal(harnessFailures(undefined), CLAUDE_FAILURES, "older rows are Claude Code's");
+  assert.equal(harnessFailures("no-such-harness"), CLAUDE_FAILURES);
+  assert.equal(harnessFailures("cursor"), CURSOR_FAILURES);
+
+  const run = (harness, extra) => ({
+    harness,
+    status: "failed",
+    errorCode: null,
+    errorDetail: null,
+    error: null,
+    reviewReasons: ["nonzero_exit", "failed"],
+    deniedTools: [],
+    ...extra,
+  });
+  for (const [harness, texts] of [
+    ["codex", CODEX_FAILURES],
+    ["cursor", CURSOR_FAILURES],
+    ["copilot", COPILOT_FAILURES],
+  ]) {
+    for (const hint of [
+      runFixHint(run(harness)),
+      runFixHint(run(harness, { errorCode: "auth_required" })),
+      runFixHint(run(harness, { errorCode: "model_not_found" })),
+      runFixHint(run(harness, { error: `spawn /bin/${harness} ENOENT` })),
+    ]) {
+      assert.doesNotMatch(hint, /Claude/, `${harness}: ${hint}`);
+      assert.ok(hint.includes(texts.cli) || hint.includes("model name"), `${harness}: ${hint}`);
+    }
+    assert.equal(runFixHint(run(harness)), texts.fixes.nonzero_exit);
+    assert.equal(failureLabel("auth_required", texts), texts.authLabel);
+  }
+  assert.equal(runFixHint(run("claude")), REVIEW_REASON_FIXES.nonzero_exit);
+  assert.equal(failureLabel("auth_required"), FAILURE_LABELS.auth_required);
+  assert.equal(failureLabel("refusal", CURSOR_FAILURES), FAILURE_LABELS.refusal);
 });

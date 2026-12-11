@@ -109,6 +109,22 @@ function runBlock(info: RunInfo, opts: RenderOpts): string[] {
   );
 }
 
+/**
+ * `3,631 in · 325 out · 1,200 cache read · 80 cache write`: the run's token totals (subagents
+ * included), cache figures only when non-zero; null when none were recorded. The figure to read
+ * when the run has no cost (an unpriced harness).
+ */
+function tokensText(run: Run): string | null {
+  const parts = [
+    [run.inputTokens, "in"],
+    [run.outputTokens, "out"],
+    [run.cacheReadTokens || null, "cache read"],
+    [run.cacheCreationTokens || null, "cache write"],
+  ] as const;
+  const shown = parts.filter(([n]) => n !== null && n !== undefined).map(([n, what]) => `${fmtCount(n)} ${what}`);
+  return run.inputTokens == null && run.outputTokens == null ? null : shown.join(" · ");
+}
+
 function usageBlock(info: RunInfo, opts: RenderOpts): string[] {
   const { run } = info;
   const denied = [...new Set(run.deniedTools.map((d) => d.tool))];
@@ -131,6 +147,7 @@ function usageBlock(info: RunInfo, opts: RenderOpts): string[] {
     kv(
       [
         [info.costLabel.toLowerCase(), cost],
+        ["tokens", tokensText(run)],
         ["turns", fmtCount(run.numTurns)],
         ["tool calls", tools],
       ],

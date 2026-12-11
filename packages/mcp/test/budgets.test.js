@@ -6,7 +6,7 @@
  * count at a stand-in under unpriced_policy: count, and not at all under allow.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -170,6 +170,59 @@ test("a spent hard-stop project budget refuses runs on the project and pauses it
     assert.equal((await t.run("other")).status, "completed", "runs on another project still start");
   } finally {
     await t.close();
+  }
+});
+
+test("a project registered through a symlink: runs started with its path (as written or real) are covered and counted (#544)", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "duskfleet-budget-link-"));
+  const configDir = path.join(root, "config");
+  mkdirSync(path.join(configDir, "agents"), { recursive: true });
+  const realProj = path.join(root, "real", "proj");
+  mkdirSync(realProj, { recursive: true });
+  symlinkSync(path.join(root, "real"), path.join(root, "link"), "dir");
+  const linkedProj = path.join(root, "link", "proj");
+  writeFileSync(
+    path.join(configDir, "duskfleet.yaml"),
+    `data_dir: ../data\nmax_concurrent_per_agent: 5\nmax_concurrent_per_project: 5\nclaude:\n  binary: "${fakeBinary}"\n  default_timeout_minutes: 0.05\n`,
+  );
+  writeFileSync(path.join(configDir, "projects.yaml"), `projects:\n  symproj:\n    path: ${linkedProj}\n`);
+  writeFileSync(path.join(configDir, "agents", "free.md"), `---\nmodel: haiku\n---\nBe brief.\n`);
+  const config = loadConfig(configDir);
+  const db = openDatabase(config.dataDir);
+  const runs = new RunManager(
+    config,
+    new RunRepository(db),
+    new ClaudeCodeExecutor({ binary: config.claude.binary, strictMcpConfig: true, allowBypassPermissions: false }),
+  );
+  const run = async (target) =>
+    runs.waitForRun((await runs.startRun({ prompt: "ok", agentId: "free", ...target })).id, 15_000);
+  try {
+    // Started with the registered (symlinked) path: recognised as the project, settings and all.
+    const byPath = await run({ projectPath: linkedProj });
+    assert.equal(byPath.status, "completed");
+    assert.equal(byPath.projectId, "symproj", "the realpath matches the registry entry written through the symlink");
+
+    const budget = runs.setBudget({ scope: "project", scopeId: "symproj", amountUsd: 0.005 });
+    assert.equal(runs.budgetStatuses()[0].spentUsd, 0.0123);
+    for (const target of [{ projectId: "symproj" }, { projectPath: linkedProj }, { projectPath: realProj }]) {
+      await assert.rejects(
+        runs.startRun({ prompt: "ok", agentId: "free", ...target }),
+        BudgetError,
+        JSON.stringify(target),
+      );
+    }
+
+    // A row of an older build: realpath stored, no project id. Still counted by the project's path.
+    runs.deleteBudget(budget.id);
+    const legacy = await run({ projectPath: realProj });
+    db.prepare("UPDATE runs SET project_id = NULL WHERE id = ?").run(legacy.id);
+    runs.setBudget({ scope: "project", scopeId: "symproj", amountUsd: 1 });
+    assert.equal(runs.budgetStatuses()[0].spentUsd, 0.0246, "both runs count against the project");
+  } finally {
+    runs.shutdown();
+    await new Promise((r) => setTimeout(r, 300));
+    db.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

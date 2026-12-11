@@ -96,6 +96,17 @@ scheduler:
 Config is re-read on every run and every `list_*` tool call: edits apply without restarting
 anything.
 
+A key the loader does not know, at the top level or inside a section, is an error, never ignored:
+a misspelled `claude.default_max_budget` would otherwise leave every run on the default cap. The
+error names the file and the key, with the key it most likely meant:
+
+```text
+invalid config file <config>/duskfleet.yaml: unknown key "claude.default_max_budget" (did you mean claude.default_max_budget_usd?)
+```
+
+Like any other error in this file, it stops the CLI, the MCP server and `serve` at start; a
+process already running keeps its last good configuration until the file loads again.
+
 The dashboard's [Settings page](dashboard.md) edits most of these keys in this same file
 (comments kept; a value the loader refuses is rolled back), so a hand edit and a dashboard edit
 are the same thing. There are no overrides stored elsewhere.
@@ -135,7 +146,9 @@ Both apply to every run on that project, whatever the agent says.
 `max_concurrent_runs` caps processes overall; `max_concurrent_per_project` (default 1) keeps
 two agents out of the same working copy; `max_concurrent_per_agent` (default 1) is the
 agent's WIP limit, so a scheduler tick whose previous run is still going is refused with
-`agent busy` rather than doubled. Refusals are errors, not a queue.
+`agent busy` rather than doubled. Refusals are errors, not a queue. All three count the live
+runs of every Duskfleet process on the same database (`serve`, each MCP host, each CLI `run`),
+not only the process starting the new run.
 
 The two per-scope limits are defaults an agent may override in its frontmatter:
 `max_concurrent: <n>` replaces `max_concurrent_per_agent` for that agent, and `isolated: true`

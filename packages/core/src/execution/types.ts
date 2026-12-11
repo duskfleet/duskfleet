@@ -196,6 +196,12 @@ export interface DeniedTool {
   tool: string;
   /** Command / file / first string argument, shortened. */
   summary: string | null;
+  /**
+   * The tool's name on the run's `tool_use` events, set only when it differs from `tool`: harness
+   * cursor names a denial in its rule syntax (`Shell(...)`, issue #551) while the event keeps the
+   * raw key (`shellToolCall`). The dashboard matches denials to timeline rows on it.
+   */
+  eventTool?: string;
 }
 
 export interface ExecutionResult {
@@ -237,6 +243,11 @@ export interface ExecutionResult {
   subagents: SubagentRecord[];
   /** The log writer stopped at `maxLogBytes` (the log ends with the `duskfleet_log_truncated` line). */
   logTruncated?: boolean;
+  /**
+   * The CLI's version from its own `--version`, for a harness whose stream reports none (Codex,
+   * Cursor: `cli-version.ts`). Executors whose `init` carries it leave it out.
+   */
+  cliVersion?: string | null;
 }
 
 export interface ExecutionHandle {

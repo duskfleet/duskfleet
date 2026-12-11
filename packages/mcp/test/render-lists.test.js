@@ -8,6 +8,7 @@ import "./helpers.js";
 import { COMMAND_HELP } from "../dist/cli-help.js";
 import {
   AGENT_CREATE,
+  agentCreateCommand,
   renderAgentCreated,
   renderAgents,
   renderBudgetSet,
@@ -64,6 +65,26 @@ test("renderAgents: the description fills the rest of the line and is cut; a mul
 
 test("renderAgents: the empty state names the command that writes a first agent", () => {
   assert.deepEqual(renderAgents([], plain()), ["no agents yet", `  ${AGENT_CREATE}`]);
+});
+
+test("agentCreateCommand (#557): Claude Code's command with a Claude model only when Claude Code is registered", () => {
+  assert.equal(agentCreateCommand(), AGENT_CREATE);
+  assert.equal(agentCreateCommand([]), AGENT_CREATE);
+  assert.equal(agentCreateCommand(["cursor", "claude"]), AGENT_CREATE);
+  for (const harness of ["copilot", "codex", "cursor"]) {
+    const command = agentCreateCommand([harness]);
+    assert.equal(command, `duskfleet agents create <id> --harness ${harness} -- "<system prompt>"`);
+    assert.doesNotMatch(command, /haiku/);
+  }
+});
+
+test("renderAgents (#557): the empty state and the footer name a registered harness", () => {
+  assert.deepEqual(renderAgents([], plain(), [], ["cursor"]), [
+    "no agents yet",
+    '  duskfleet agents create <id> --harness cursor -- "<system prompt>"',
+  ]);
+  const lines = renderAgents([FIXER], plain(), [], ["codex"]);
+  assert.match(lines.at(-1), /new agent: duskfleet agents create <id> --harness codex /);
 });
 
 test("renderAgentCreated: a ✓ line, the run command, the file written (and what it replaced)", () => {

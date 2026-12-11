@@ -9,6 +9,7 @@ import path from "node:path";
 import { agentDefinitionHash, projectAgentDefinitionHash } from "../config/agent-files.js";
 import { loadConfig, skippedAgentError } from "../config/loader.js";
 import { CLAUDE_PROJECT_AGENTS, projectAgentFile } from "../config/project-agent-folder.js";
+import { sameDirectory } from "../config/project-files.js";
 import { prepareSkillBundle } from "../config/skills.js";
 import {
   type AgentDefinition,
@@ -21,8 +22,10 @@ import {
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
+  builtinHarnesses,
   effortRefusal,
   type HarnessCapabilities,
+  type HarnessLookup,
   HarnessRegistry,
   harnessOf,
 } from "../execution/harness.js";
@@ -84,10 +87,11 @@ import {
   budgetStatusOf,
   type UnknownCostRun,
   unknownCostRuns,
+  unknownCostRunsSince,
   validateBudgetInput,
 } from "./budget.js";
 import { BusyError } from "./busy.js";
-import { DailyCapError, dailyCapReason, utcDayStart } from "./daily-cap.js";
+import { DailyCapError, type DailyUsage, dailyCapReason, utcDayStart } from "./daily-cap.js";
 import { validateProjectPath } from "./project-validation.js";
 import { assertTransition } from "./run-state.js";
 import { allowListedMcpMissing, summarizeToolInput } from "./tool-summary.js";
@@ -244,6 +248,23 @@ export function budgetPlan(
   const wanted = agent.wrapUpReserveUsd ?? Math.max(0.5, total * 0.1);
   const reserve = wanted <= 0 ? 0 : round(Math.min(wanted, total / 2));
   return { total, main: round(total - reserve), reserve };
+}
+
+/**
+ * The per-run dollar cap and wrap-up reserve an agent shows (list_agents, the dashboard), or null for
+ * both when its harness cannot stop a run at a budget (#559): a cap nothing enforces is never shown.
+ * An unknown harness is left to `harnessRefusal`; it shows the plan, as a Claude agent does.
+ */
+export function agentBudget(
+  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness">,
+  config: Pick<DuskFleetConfig, "claude">,
+  harnesses: HarnessLookup = builtinHarnesses,
+): { maxBudgetUsd: number | null; wrapUpReserveUsd: number | null } {
+  const name = harnessOf(agent);
+  const caps = harnesses(name) ?? builtinHarnesses(name);
+  if (caps && !caps.hardBudgetUsd) return { maxBudgetUsd: null, wrapUpReserveUsd: null };
+  const plan = budgetPlan(agent, config);
+  return { maxBudgetUsd: plan.total, wrapUpReserveUsd: plan.reserve };
 }
 
 function round(n: number): number {
@@ -868,8 +889,9 @@ export class RunManager {
       cwd: projectPath,
       pid: handle.pid,
       model: model ?? "(default)",
-      budgetUsd: budget.main,
-      reserveUsd: budget.reserve,
+      // A harness that cannot stop at a budget gets none (#559): no cap is printed that nothing enforces.
+      budgetUsd: caps.hardBudgetUsd ? budget.main : null,
+      reserveUsd: caps.hardBudgetUsd ? budget.reserve : null,
     });
 
     return this.runs.get(runId)!;
@@ -1167,10 +1189,8 @@ export class RunManager {
 
   /** The WIP guards: why a run of `agent` in `projectPath` is refused right now, or null. */
   private capacityError(agent: AgentDefinition, projectPath: string): string | null {
-    if (this.active.size >= this.config.maxConcurrentRuns) {
-      return `max_concurrent_runs (${this.config.maxConcurrentRuns}) reached; wait for a run to finish`;
-    }
-    // Count this process's runs plus the live runs of other Duskfleet processes on the same database.
+    // Count this process's runs plus the live runs of other Duskfleet processes on the same
+    // database: every guard, the global cap included, sees the same set.
     const busy: Array<[string, { projectPath: string; agentId: string; isolated: boolean }]> = [
       ...this.active.entries(),
     ];
@@ -1178,6 +1198,9 @@ export class RunManager {
       if (!this.active.has(r.id) && !this.ownerIsGone(r)) {
         busy.push([r.id, { ...r, isolated: this.config.agents.get(r.agentId)?.isolated === true }]);
       }
+    }
+    if (busy.length >= this.config.maxConcurrentRuns) {
+      return `max_concurrent_runs (${this.config.maxConcurrentRuns}) reached; wait for a run to finish`;
     }
     // Isolated agents never edit the checkout: they neither count against nor wait for the
     // per-project limit. Only non-isolated runs compete for a working copy.
@@ -1204,10 +1227,26 @@ export class RunManager {
     return null;
   }
 
-  /** The daily caps (max_daily_runs, max_daily_cost_usd, UTC day): why one more run is refused, or null. */
+  /**
+   * The daily caps (max_daily_runs, max_daily_cost_usd, UTC day): why one more run is refused, or
+   * null. The cost cap counts today's runs of unknown cost at the cap they started with, the same
+   * stand-in as the monthly budgets (unknownCostRunsSince): unknown costs fail closed.
+   */
   private dailyCapError(agent: AgentDefinition): string | null {
     if (agent.maxDailyRuns === undefined && agent.maxDailyCostUsd === undefined) return null;
-    return dailyCapReason(agent, this.runs.agentUsageSince(agent.id, utcDayStart(new Date())));
+    const since = utcDayStart(new Date());
+    const used: DailyUsage = this.runs.agentUsageSince(agent.id, since);
+    if (agent.maxDailyCostUsd !== undefined) {
+      const unknown = unknownCostRunsSince(
+        this.runs.budgets,
+        this.config,
+        { scope: "agent", scopeId: agent.id },
+        since,
+      );
+      used.unknownRuns = unknown.length;
+      used.standInUsd = unknown.reduce((sum, r) => sum + r.standInUsd, 0);
+    }
+    return dailyCapReason(agent, used);
   }
 
   /**
@@ -1221,11 +1260,13 @@ export class RunManager {
     if (!budgets.length) return null;
     const now = new Date();
     for (const b of budgets) {
+      // projectPath is a realpath (validateProjectPath); the registry entry may go through a symlink.
+      const scoped = b.scope === "project" ? this.config.projects.get(b.scopeId ?? "") : undefined;
       const covers =
         b.scope === "global" ||
         (b.scope === "agent" && b.scopeId === agent.id) ||
         (b.scope === "project" &&
-          (b.scopeId === projectId || this.config.projects.get(b.scopeId ?? "")?.path === projectPath));
+          (b.scopeId === projectId || (scoped !== undefined && sameDirectory(scoped.path, projectPath))));
       if (!covers) continue;
       const status = budgetStatusOf(this.runs.budgets, this.config, b, now);
       if (status.state === "over" && b.hardStop) {
@@ -1479,6 +1520,8 @@ export class RunManager {
         logBytes: logMeta?.bytes ?? null,
         logSha256: logMeta?.sha256 ?? null,
         logTruncated: logMeta ? result.logTruncated === true : null,
+        // A harness whose stream names no version (#556): the adapter's own `--version`, never over the init's.
+        ...(result.cliVersion && !current.claudeCodeVersion ? { claudeCodeVersion: result.cliVersion } : {}),
       });
       if (neverRan && current.resumedFromRunId) {
         // Nothing ran: give the claim back so the one retry is not used up (as for a spawn failure).
@@ -1611,7 +1654,8 @@ export class RunManager {
     if (input.projectPath) {
       const projectPath = validateProjectPath(input.projectPath, this.config);
       // A registered project reached by path still gets its settings.
-      const project = [...this.config.projects.values()].find((p) => p.path === projectPath) ?? null;
+      // projectPath is a realpath; a registry entry may go through a symlink (/tmp on macOS).
+      const project = [...this.config.projects.values()].find((p) => sameDirectory(p.path, projectPath)) ?? null;
       return { projectPath, projectId: project?.id ?? null, project };
     }
     throw new Error("either project_path or project_id is required");

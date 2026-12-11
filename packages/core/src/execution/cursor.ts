@@ -34,10 +34,13 @@ import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
 import { childEnv } from "./child-env.js";
+import { probeCliVersion } from "./cli-version.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
-import { CURSOR_CAPABILITIES, CURSOR_HARNESS } from "./harness.js";
+import { CURSOR_CAPABILITIES, CURSOR_HARNESS, LINK_FIELD } from "./harness.js";
+import { CURSOR_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
+import { releaseStdioAfterExit } from "./stdio-release.js";
 import type {
   ExecutionEvent,
   ExecutionHandle,
@@ -59,6 +62,8 @@ export interface CursorExecutorOptions {
   envPassthrough?: string[];
   /** How long the process group may outlive the `result` line before it is ended. Default 5 s. */
   resultGraceMs?: number;
+  /** Time between SIGTERM and SIGKILL when the group is ended. Default 5 s. */
+  killGraceMs?: number;
   /** A run with no stdout line for this long is ended `timed_out`. Default 30 min. */
   inactivityMs?: number;
 }
@@ -106,6 +111,11 @@ export function cursorPermissions(req: Pick<ExecutionRequest, "allowedTools" | "
 function dirName(agentId: string | undefined): string {
   const id = (agentId ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
   return id && id !== "." && id !== ".." ? id : "_unnamed";
+}
+
+/** The configuration directory of one agent under `configRoot` (`<dataDir>/cursor`). */
+export function cursorConfigDir(configRoot: string, agentId: string | undefined): string {
+  return path.join(configRoot, dirName(agentId));
 }
 
 /**
@@ -201,7 +211,7 @@ export class CursorExecutor implements Executor {
   /** The capability check refuses these fields first; a request built elsewhere must not slip through. */
   prepare(request: ExecutionRequest): PrepareResult {
     if (request.inheritMcp) throw new Error("inherit_mcp is not supported by harness cursor");
-    if (request.claudeAgent) throw new Error("claude_agent is not supported by harness cursor");
+    if (request.claudeAgent) throw new Error(`${LINK_FIELD} is not supported by harness cursor`);
     if (request.sandbox) throw new Error("sandbox is not supported by harness cursor");
     if (request.effort) throw new Error("effort is not supported by harness cursor");
     if (request.network) throw new Error("codex_network is not supported by harness cursor");
@@ -210,7 +220,7 @@ export class CursorExecutor implements Executor {
 
   /** The configuration directory of one agent. */
   configDir(agentId: string | undefined): string {
-    return path.join(this.options.configRoot, dirName(agentId));
+    return cursorConfigDir(this.options.configRoot, agentId);
   }
 
   version(): Promise<string> {
@@ -288,6 +298,8 @@ export class CursorExecutor implements Executor {
       return refuse(`could not write the cursor configuration in ${configDir}: ${String(err)}`, false);
     }
     const release = holdConfig(configDir, permissions);
+    // The stream does not carry the CLI version (#556): its own `--version`, asked now.
+    const version = probeCliVersion(() => this.version());
 
     let logStream: CappedLogWriter | null = null;
     if (req.logPath) {
@@ -322,8 +334,10 @@ export class CursorExecutor implements Executor {
     const endGroup = () => {
       signal("SIGTERM");
       killTimer = setTimeout(() => {
-        if (!closed) signal("SIGKILL");
-      }, KILL_GRACE_MS);
+        if (closed) return;
+        signal("SIGKILL");
+        releaseStdioAfterExit(child); // a descendant outside the group may hold the pipes (#542)
+      }, this.options.killGraceMs ?? KILL_GRACE_MS);
     };
     const terminate = (reason: ExecutionResult["outcome"]) => {
       if (outcome || closed) return;
@@ -385,7 +399,8 @@ export class CursorExecutor implements Executor {
       const stdout = createInterface({ input: child.stdout!, crlfDelay: Number.POSITIVE_INFINITY });
       stdout.on("line", (line) => {
         logStream?.write(`${line}\n`);
-        for (const ev of ingestCursorLine(state, line)) emit(ev);
+        for (const ev of ingestCursorLine(state, line))
+          emit(ev.type === "init" ? { ...ev, cliVersion: ev.cliVersion ?? version.current() } : ev);
         armInactivity();
         if (state.result && !resultTimer && !graceKilled && !closed) resultTimer = setTimeout(graceKill, resultGraceMs);
       });
@@ -449,7 +464,8 @@ export class CursorExecutor implements Executor {
       });
     }).then(async (result) => {
       await logStream?.end(); // RunManager hashes the log when the run ends
-      return logStream?.truncated ? { ...result, logTruncated: true } : result;
+      const cliVersion = await version.settled;
+      return { ...result, cliVersion, ...(logStream?.truncated ? { logTruncated: true } : {}) };
     });
 
     if (req.timeoutMs && req.timeoutMs > 0) timeoutTimer = setTimeout(() => terminate("timed_out"), req.timeoutMs);
@@ -522,14 +538,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      CURSOR_FAILURES,
+    ),
     rawResult: state.result,
     subagents: state.subagents,
   };
