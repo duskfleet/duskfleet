@@ -58,7 +58,7 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
   },
   run: {
     usage: [
-      'duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--title <text>] [--no-wait] [--json [--full]] -- "<prompt>"',
+      'duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--title <text>] [--json [--full]] -- "<prompt>"',
       "duskfleet run --first [--project <absolute path>] [--harness claude|copilot|codex]",
     ],
     options: [
@@ -68,7 +68,6 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
       "-m, --model <m>              override the agent's model",
       "--effort <level>             override the agent's effort: low, medium, high, xhigh or max",
       "--title <text>               what the run is for, listed instead of the first prompt line (max 120)",
-      "--no-wait                    print the run id and exit (the run is not recorded once the CLI exits)",
       "--json                       the run record as JSON on stdout (trimmed: no argv, no raw result)",
       "--full                       the whole run record as JSON (implies --json)",
       "--first                      the guided first run of init (read-only first-run agent, fixed prompt)",

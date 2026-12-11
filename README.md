@@ -261,7 +261,7 @@ option: [CLI](docs/cli.md).
 | Command | What it does |
 |---|---|
 | `doctor` | Each agent CLI's binary and version, where config and data live, scheduler state. [CLI](docs/cli.md#doctor-logs-and-diffs) |
-| `run --project <id or path> --agent <id> [--model <m>] [--no-wait] -- "<task>"` | Starts one run and prints its record. [CLI](docs/cli.md) |
+| `run --project <id or path> --agent <id> [--model <m>] -- "<task>"` | Starts one run, waits for it to end and prints its record. [CLI](docs/cli.md) |
 | `runs` | Lists recorded runs, with `needsReview` and the reasons. [CLI](docs/cli.md#what-a-run-records) |
 | `run-info <run_id> [--events]` | One run in full, subagents included; `--events` adds the timeline. [CLI](docs/cli.md) |
 | `agents`, `projects`, `schedules` | Lists agents, registered projects and schedules. [CLI](docs/cli.md) |
