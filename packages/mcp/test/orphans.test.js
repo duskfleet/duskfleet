@@ -26,17 +26,19 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeBinary = path.join(here, "fake-claude.js");
 
-function makeApp() {
+function makeApp(extraYaml = "") {
   const root = mkdtempSync(path.join(tmpdir(), "duskfleet-orphans-"));
   const configDir = path.join(root, "config");
   mkdirSync(path.join(configDir, "agents"), { recursive: true });
   const project = path.join(root, "project");
   mkdirSync(project);
+  mkdirSync(path.join(root, "project-b"));
   writeFileSync(
     path.join(configDir, "duskfleet.yaml"),
-    `data_dir: ../data\nallowed_project_roots: ["${root}"]\ndefault_agent: coder\nscheduler:\n  enabled: true\nclaude:\n  binary: "${fakeBinary}"\n  default_timeout_minutes: 0.05\n`,
+    `data_dir: ../data\nallowed_project_roots: ["${root}"]\ndefault_agent: coder\n${extraYaml}scheduler:\n  enabled: true\nclaude:\n  binary: "${fakeBinary}"\n  default_timeout_minutes: 0.05\n`,
   );
   writeFileSync(path.join(configDir, "agents", "coder.md"), `---\npermission_mode: acceptEdits\n---\nBe brief.\n`);
+  writeFileSync(path.join(configDir, "agents", "other.md"), `---\npermission_mode: acceptEdits\n---\nBe brief.\n`);
   writeFileSync(path.join(configDir, "agents", "helper.md"), `---\npermission_mode: acceptEdits\n---\nHelp.\n`);
   writeFileSync(
     path.join(configDir, "agents", "scout.md"),
@@ -59,7 +61,16 @@ function makeApp() {
     db.close();
     rmSync(root, { recursive: true, force: true });
   };
-  return { config, db, repo, project: realpathSync(project), a, manager, cleanup };
+  return {
+    config,
+    db,
+    repo,
+    project: realpathSync(project),
+    projectB: realpathSync(path.join(root, "project-b")),
+    a,
+    manager,
+    cleanup,
+  };
 }
 
 /** A pid that existed a moment ago and is gone now. */
@@ -268,6 +279,28 @@ test("another live process's pending run (between insert and spawn) counts for t
       .prepare("UPDATE runs SET owner = ? WHERE id IN (?, ?)")
       .run(formatHolder("mcp", hostname(), deadPid()), other, scout);
     const started = await app.a.startRun({ prompt: "ok", projectPath: app.project, agentId: "scout" });
+    assert.equal((await app.a.waitForRun(started.id, 10_000)).status, "completed");
+  } finally {
+    await app.cleanup();
+  }
+});
+
+test("another live process's run counts against max_concurrent_runs; a dead owner's does not", async () => {
+  const app = makeApp("max_concurrent_runs: 1\n");
+  try {
+    // Another agent on another project: only the global cap can refuse it.
+    const other = await runningRow(app, formatHolder("serve", hostname(), process.ppid));
+    const refused = app.a.startRun({ agentId: "other", prompt: "ok", projectPath: app.projectB });
+    await assert.rejects(refused, (err) => {
+      assert.ok(err instanceof BusyError, "a BusyError, so the scheduler defers instead of failing");
+      assert.match(err.message, /max_concurrent_runs \(1\) reached/);
+      return true;
+    });
+    assert.equal(app.a.getRun(other).status, "running");
+
+    // Once that owner is gone, its row no longer holds the slot.
+    app.db.prepare("UPDATE runs SET owner = ? WHERE id = ?").run(formatHolder("serve", hostname(), deadPid()), other);
+    const started = await app.a.startRun({ agentId: "other", prompt: "ok", projectPath: app.projectB });
     assert.equal((await app.a.waitForRun(started.id, 10_000)).status, "completed");
   } finally {
     await app.cleanup();

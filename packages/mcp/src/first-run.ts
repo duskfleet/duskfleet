@@ -29,10 +29,11 @@ import {
   runCostLabel,
   SHIPPED_HARNESSES,
   sameDirectory,
+  skippedAgentError,
   upsertUserProject,
   validateProjectPath,
 } from "@duskfleet/core";
-import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel } from "./agent-clis.js";
+import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel, shippedHarnessLabels } from "./agent-clis.js";
 import type { App } from "./bootstrap.js";
 
 export const FIRST_RUN_AGENT_ID = "first-run";
@@ -215,13 +216,17 @@ export function firstRunAgentProblems(
 
 /**
  * Before anything is registered: refuses an existing `first-run` agent that does not keep the
- * step's promise (`firstRunAgentProblems`). Throws ProjectValidationError for a bad path.
+ * step's promise (`firstRunAgentProblems`), and a `first-run` file that does not load. Throws ProjectValidationError for a bad path.
  * Returns null when the agent is usable or absent, else the message to print.
  */
 function refuseExistingAgent(app: App, input: string, harness: string): string | null {
   const config = app.runs.reloadConfig();
   const existing = config.agents.get(FIRST_RUN_AGENT_ID);
-  if (!existing) return null;
+  if (!existing) {
+    // A file that does not load still owns its id (#462, #569): never write over it, never offer it for deletion.
+    const broken = skippedAgentError(config, FIRST_RUN_AGENT_ID);
+    return broken ? `${broken}. Fix that file or delete it (duskfleet agents), then try again.` : null;
+  }
   const problems = firstRunAgentProblems(existing, validateProjectPath(expandHome(input), config), config, harness);
   if (problems.length === 0) return null;
   return `the existing "${FIRST_RUN_AGENT_ID}" agent (${existing.sourcePath}) is not the read-only, cheap agent this step promises: ${problems.join("; ")}. Delete or rename it (duskfleet agents), then try again.`;
@@ -290,8 +295,7 @@ async function chooseHarness(
   const byDefault = defaultHarness(usable);
   if (!byDefault) {
     return {
-      refused:
-        "no agent CLI is usable (Claude Code, GitHub Copilot CLI or Codex CLI; any one is enough): run duskfleet init to see what is missing",
+      refused: `no agent CLI is usable (${shippedHarnessLabels()}; any one is enough): run duskfleet init to see what is missing`,
     };
   }
   if (!options.askHarness || usable.length < 2) return { harness: byDefault };

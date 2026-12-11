@@ -21,7 +21,7 @@ import {
   statusCell,
   table,
 } from "./primitives.js";
-import { costCell } from "./run.js";
+import { costCell, tokensInOut } from "./run.js";
 
 export type RunListItem = ReturnType<typeof summarizeRun>;
 
@@ -59,13 +59,21 @@ function followUpText(r: RunListItem): string | null {
   return null;
 }
 
-/** `total $0.29 · ~ estimated · ? unpriced, not in the total (1)`. */
+/**
+ * `total $0.29 · ~ estimated · tk unpriced, not in the total (1), tk = tokens in + out`: an unpriced
+ * row's COST shows its tokens, `?` when it recorded none.
+ */
 function totalLine(runs: readonly RunListItem[]): string {
   const total = runs.reduce((n, r) => n + (r.costUsd ?? 0), 0);
-  const unpriced = runs.filter((r) => r.costStatus === "unpriced").length;
+  const unpriced = runs.filter((r) => r.costStatus === "unpriced");
   const parts = [`total ${fmtCost(total)}`];
   if (runs.some((r) => r.costStatus === "estimated")) parts.push("~ estimated");
-  if (unpriced > 0) parts.push(`? unpriced, not in the total (${unpriced})`);
+  if (unpriced.length > 0) {
+    const withTokens = unpriced.some((r) => tokensInOut(r) !== null);
+    const marks = [unpriced.some((r) => tokensInOut(r) === null) ? "?" : "", withTokens ? "tk" : ""];
+    const legend = withTokens ? ", tk = tokens in + out" : "";
+    parts.push(`${marks.filter(Boolean).join(" / ")} unpriced, not in the total (${unpriced.length})${legend}`);
+  }
   return parts.join(" · ");
 }
 

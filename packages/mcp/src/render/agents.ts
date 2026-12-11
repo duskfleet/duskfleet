@@ -26,6 +26,18 @@ export const agentKind = (a: Pick<AgentView, "claudeAgent">): "own" | "link" => 
 /** The command that writes a first agent. */
 export const AGENT_CREATE = 'duskfleet agents create <id> --model haiku -- "<system prompt>"';
 
+/**
+ * The first-agent command for the harnesses this process registered (#557): Claude Code's
+ * (`AGENT_CREATE`, a Claude model) when it is one of them or nothing is known, else the first
+ * registered one with `--harness` and its own defaults (no `--model`: `haiku` is a Claude model).
+ */
+export function agentCreateCommand(registered?: readonly string[]): string {
+  const harness = !registered?.length || registered.includes(DEFAULT_HARNESS) ? DEFAULT_HARNESS : registered[0];
+  return harness === DEFAULT_HARNESS
+    ? AGENT_CREATE
+    : `duskfleet agents create <id> --harness ${harness} -- "<system prompt>"`;
+}
+
 const COLUMNS: readonly Column[] = [
   { header: "ID", width: 20, flex: true },
   { header: "KIND", width: 4, priority: 5 },
@@ -61,9 +73,12 @@ export function renderAgents(
   agents: readonly AgentView[],
   opts: RenderOpts,
   skipped: readonly SkippedAgentFile[] = [],
+  /** Registered harness names (`agentCreateCommand`); absent = Claude Code's command. */
+  harnesses?: readonly string[],
 ): string[] {
+  const create = agentCreateCommand(harnesses);
   const after = skipped.length ? ["", ...renderSkippedAgents(skipped, opts)] : [];
-  if (agents.length === 0) return [...emptyState("no agents yet", AGENT_CREATE, opts), ...after];
+  if (agents.length === 0) return [...emptyState("no agents yet", create, opts), ...after];
   const rows = agents.map((a): Cell[] => [
     { text: a.id, role: "accent" },
     // The harness only when it is not the default one: a Claude agent's row reads as before.
@@ -75,7 +90,7 @@ export function renderAgents(
     timeoutText(a.timeoutMinutes),
     oneLine(a.description ?? "") || "-",
   ]);
-  return [...table(COLUMNS, rows, opts), ...after, "", jsonLine(opts, `new agent: ${AGENT_CREATE}`)];
+  return [...table(COLUMNS, rows, opts), ...after, "", jsonLine(opts, `new agent: ${create}`)];
 }
 
 export interface AgentCreated {
