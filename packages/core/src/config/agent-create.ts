@@ -18,11 +18,11 @@ import {
   type AgentKind,
   type AgentSpec,
   agentFilePath,
-  agentSpecSchema,
   assertAgentKind,
   assertSandboxSpec,
   assertWrapUpReserve,
   deleteAgentFileAt,
+  parseAgentSpec,
   writeAgentFile,
   writeAgentFileAt,
 } from "./agent-files.js";
@@ -189,7 +189,8 @@ export function writeAgentAndVerify(
 
 /**
  * Parse raw fields into a spec, refuse home paths and secret-looking values, check the kind,
- * then write and verify. Nothing is left on disk when any step fails.
+ * then write and verify. Nothing is left on disk when any step fails. `label` names a field in a
+ * schema refusal the way the caller's user typed it (`parseAgentSpec`: the CLI's flags).
  */
 export function createAgentFromFields(
   kind: AgentKind,
@@ -197,8 +198,9 @@ export function createAgentFromFields(
   config: DuskFleetConfig,
   reload: () => DuskFleetConfig,
   harnesses: HarnessLookup = builtinHarnesses,
+  label?: (field: string) => string,
 ): AgentDefinition {
-  const spec = assertAgentSpecClean(agentSpecSchema.parse(fields));
+  const spec = assertAgentSpecClean(parseAgentSpec(fields, label));
   assertAgentWritable(kind, spec, config, [], harnesses);
   return writeAgentAndVerify(config, spec, reload);
 }
