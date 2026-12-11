@@ -252,7 +252,8 @@ test("another live process's run counts for the busy guards and cannot be cancel
 });
 
 test("another live process's pending run (between insert and spawn) counts for the busy guards too (#539)", async () => {
-  const app = makeApp();
+  // Room in the global cap (it counts other processes' runs too): the project and agent guards are under test.
+  const app = makeApp("max_concurrent_runs: 5\n");
   try {
     const live = formatHolder("serve", hostname(), process.ppid);
     const other = await pendingRow(app, live);
