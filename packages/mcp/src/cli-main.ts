@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
  *   duskfleet agents
  *   duskfleet agents create <id> [--model <m>] [--budget <usd>] [...] [--force] -- "<system prompt>"
  *   duskfleet projects
- *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"
+ *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"
  *   (every command takes --json and --verbose; run, runs, run-info, agents, projects, schedules and
  *   budgets print a human view without --json)
  *   duskfleet run --first [--project <absolute path>] [--harness <name>]   # the guided first run of init (first-run.ts)
@@ -189,7 +189,7 @@ function usage(asked = false): never {
       "                          [--allowed-tools <a,b>] [--disallowed-tools <a,b>] [--timeout <minutes>]",
       '                          [--description <text>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
       "  duskfleet projects",
-      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"',
+      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"',
       `  duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
       "  duskfleet runs [--status <status>] [--limit <n>] [--agent <id>]",
       "  duskfleet run-info <run_id> [--events]",
@@ -1088,6 +1088,16 @@ async function main(): Promise<void> {
       return done(error || (probe && !probe.ok) ? 1 : 0);
     }
     case "run": {
+      // --no-wait was removed (#541): the CLI's shutdown killed the run as it exited. Name the
+      // replacement instead of parseArgs' generic "unknown option".
+      const dashDash = rest.indexOf("--");
+      const flags = dashDash === -1 ? rest : rest.slice(0, dashDash);
+      if (flags.some((arg) => arg === "--no-wait" || arg.startsWith("--no-wait="))) {
+        commandUsage(
+          "run",
+          "--no-wait was removed: a run lives only as long as the CLI that started it. To fire an agent from a script or a git hook, give it a schedule and call `duskfleet schedules run-now <id or name>`",
+        );
+      }
       const { values, positionals } = parseArgs({
         args: rest,
         allowPositionals: true,
@@ -1098,7 +1108,6 @@ async function main(): Promise<void> {
           model: { type: "string", short: "m" },
           effort: { type: "string" },
           title: { type: "string" },
-          "no-wait": { type: "boolean", default: false },
           full: { type: "boolean", default: false },
           first: { type: "boolean", default: false },
           harness: { type: "string" },
@@ -1116,7 +1125,6 @@ async function main(): Promise<void> {
           values.effort !== undefined ||
           values.title !== undefined ||
           values["project-id"] ||
-          values["no-wait"] ||
           values.full
         ) {
           throw new Error(
@@ -1168,9 +1176,7 @@ async function main(): Promise<void> {
       // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
       const session = startedSessionId(run, app.harnesses.lookup);
       process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
-      if (!values["no-wait"]) {
-        run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
-      }
+      run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
       // --full implies JSON: the untrimmed record. --json: the trimmed one, and for a run that did
       // not end clean the cause and fix first, on stderr, as before. Else the human result on stdout.
       if (values.full || jsonOutput) {
@@ -1181,7 +1187,7 @@ async function main(): Promise<void> {
       } else {
         print(run, renderRunResult);
       }
-      return done(run.status === "completed" || run.status === "running" ? 0 : 1);
+      return done(run.status === "completed" ? 0 : 1);
     }
     case "runs": {
       const { values } = parseArgs({
@@ -1220,8 +1226,8 @@ async function main(): Promise<void> {
         const app = await open();
         // Only stamps run_requested_at: the lease holder (normally the service) fires the
         // schedule on its next tick. Nothing is spawned here, so this is the command to call
-        // from a git hook or any script that must return at once (`run --no-wait` would exit
-        // before the run's stream is read).
+        // from a git hook or any script that must return at once (a `run` lives only as long as
+        // the CLI that started it).
         const schedule = app.scheduler.requestRun(target);
         if (!schedule) {
           process.stderr.write(`schedule not found: ${target}\n`);
