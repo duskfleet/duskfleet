@@ -410,7 +410,7 @@ export class CursorExecutor implements Executor {
         if (stderr.head.length < 1000) stderr.head = (stderr.head + chunk).slice(0, 1000);
         stderr.tail = (stderr.tail + chunk).slice(-1000);
         stderr.length += chunk.length;
-        logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+        logStream?.writeStderr(chunk);
         emit({ type: "stderr", text: chunk });
       });
       child.on("error", (err) => {
