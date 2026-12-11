@@ -348,6 +348,10 @@ harness codex`), as for `create_agent`; see [Harnesses](harnesses.md).
 | `--prompt-file <file>` | body (system prompt) | instead of the text after `--` |
 | `--force` | | overwrite an agent with the same id (a builtin id becomes a user override) |
 
+Both tool flags split on commas outside parentheses and braces, so `Bash(git log --format=%h,%s:*)`
+or `Edit(src/**/*.{ts,tsx})` stays one rule; an entry whose parentheses or braces are unbalanced is
+refused by name before any file is written.
+
 It prints the agent it wrote (and a line when it replaced one with the same id) and, on stderr, the
 file and the next command; with `--json`, stdout is `{ created, overrode, agent }`.
 
