@@ -43,6 +43,7 @@ export {
   listProjectAgents,
   MAX_TIMEOUT_MINUTES,
   type ProjectAgentInfo,
+  parseAgentSpec,
   projectAgentDefinitionHash,
   renderAgentMarkdown,
   sandboxAllowedDomainsSchema,
