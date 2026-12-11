@@ -19,7 +19,7 @@ npm test             # packages/core/test then packages/mcp/test, node --test, ~
 npm run cli -- doctor | agents | projects | run | runs | run-info | schedules
 npm run cli -- agents create <id> --model haiku -- "<system prompt>"   # own agent in data/agents, same path as create_agent
 npm run cli -- schedules run-now <id or name>   # stamps run_requested_at; the lease holder fires it next tick.
-                     # The command for git hooks / scripts: `run --no-wait` leaves the run unread once the CLI exits
+                     # The command for git hooks / scripts: `run` waits for its run (`--no-wait` was removed, #541)
 npm run cli -- serve  # long-running scheduler process; the MCP server also ticks
 npm run cli -- install-service [--print] [--no-keep-awake] | uninstall-service   # register `serve` with launchd / systemd --user / Task Scheduler (macOS: under caffeinate)
 npm run cli -- run --project <project id or abs path> --agent <agent id> --model haiku -- "task"
