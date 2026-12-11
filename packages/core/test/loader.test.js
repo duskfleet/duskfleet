@@ -22,6 +22,7 @@ import {
   loadAgentDir,
   loadAgents,
   loadConfig,
+  parseAgentSpec,
   RunManager,
   skippedAgentError,
   skippedUserAgentFiles,
@@ -481,4 +482,24 @@ test("assertAgentKind: own vs link combinations", () => {
     () => assertAgentKind("link", { claude_agent: "ghost", project: "target" }, resolve),
     /defines no agent "ghost".*available: builder/,
   );
+});
+
+test("parseAgentSpec refuses with one <field>: <message> line per problem, never the issue JSON (#509)", () => {
+  assert.equal(parseAgentSpec({ id: "ok", system_prompt: "x" }).id, "ok");
+  const refusal = (fields, label) => {
+    try {
+      parseAgentSpec(fields, label);
+    } catch (err) {
+      return err.message;
+    }
+    assert.fail("expected a refusal");
+  };
+  assert.equal(refusal({ id: "Upper" }), "id: agent id must be lowercase letters, digits, - or _");
+  const both = refusal({ id: "x", max_budget_usd: 0, timeout_minutes: 0 });
+  assert.match(both, /^timeout_minutes: must be a number > 0 .*; max_budget_usd: Too small: expected number to be >0$/);
+  assert.doesNotMatch(both, /"code"|\n/);
+  // A label renames the field, and a path below it keeps its index.
+  const labelled = refusal({ id: "x", max_budget_usd: 0, allowed_tools: [""] }, (f) => `--${f}`);
+  assert.match(labelled, /--max_budget_usd: Too small/);
+  assert.match(labelled, /--allowed_tools\.0: /);
 });
