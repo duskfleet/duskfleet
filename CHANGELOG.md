@@ -8,6 +8,10 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- `duskfleet run --no-wait`. The CLI's exit stopped the run it had just started, and the row later failed as orphaned. The flag is now a usage error that points at `duskfleet schedules run-now <id or name>`, the way to fire an agent from a script or a git hook; `run` exits 0 only for a `completed` run ([#541](https://github.com/duskfleet/duskfleet/issues/541)).
+
 ## [0.6.0] - 2026-11-26
 
 Four schema migrations (32 to 35) run on the first open of an existing database; nothing to do by hand.

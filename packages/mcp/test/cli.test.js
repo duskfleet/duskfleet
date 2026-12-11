@@ -83,6 +83,27 @@ test("cli run --project accepts a registered id or a path; unknown ids and both 
   }
 });
 
+test("cli run --no-wait is a usage error naming schedules run-now, and starts no run (#541)", () => {
+  const { root, configDir, project } = makeRoot();
+  try {
+    for (const flag of ["--no-wait", "--no-wait=true"]) {
+      const res = cli(configDir, ["run", flag, "--project", project, "--", "hello"]);
+      assert.equal(res.status, 2, res.stderr);
+      assert.match(res.stderr, /--no-wait was removed/);
+      assert.match(res.stderr, /schedules run-now <id or name>/);
+      assert.doesNotMatch(res.stderr, / started \(session /, "no run is started");
+    }
+    assert.equal(existsSync(path.join(root, "data", "logs")), false, "no run log was written");
+
+    // After `--` it is prompt text, not the removed flag.
+    const inPrompt = cli(configDir, ["run", "--project", project, "--json", "--", "explain", "--no-wait"]);
+    assert.equal(inPrompt.status, 0, inPrompt.stderr);
+    assert.equal(JSON.parse(inPrompt.stdout).status, "completed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("cli run --project resolves a relative path from the shell directory and records the absolute path (#353)", () => {
   const { root, configDir } = makeRoot();
   try {
