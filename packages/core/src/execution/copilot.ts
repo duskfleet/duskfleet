@@ -324,7 +324,7 @@ export class CopilotExecutor implements Executor {
         const window = stderrTail + chunk; // the tail before the cut: a line split across chunks still matches
         if (!stderrSessionNotFound && isCopilotSessionNotFound(0, window)) stderrSessionNotFound = true;
         stderrTail = window.slice(-4000);
-        logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+        logStream?.writeStderr(chunk);
         emit({ type: "stderr", text: chunk });
       });
       child.on("error", (err) => {

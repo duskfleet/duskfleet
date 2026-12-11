@@ -312,7 +312,7 @@ export class ClaudeCodeExecutor implements Executor {
         proc.stderr!.setEncoding("utf8");
         proc.stderr!.on("data", (chunk: string) => {
           stderrTail = (stderrTail + chunk).slice(-4000);
-          logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+          logStream?.writeStderr(chunk);
           emit({ type: "stderr", text: chunk });
         });
 

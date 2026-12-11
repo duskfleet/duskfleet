@@ -17,6 +17,8 @@
  *   "subagent-hang" -> same, but the process is killed before the hand-back
  *   "subagent-bash" -> like "subagent", after a main-session Bash call wrapped in
  *                 `task_type: "local_bash"` task lines (2026-11-10): not a subagent
+ *   "stderr-partial" -> like "subagent", after init writes a stderr line without its newline and
+ *                 waits, so the next stdout line arrives while that stderr line is still open
  *   "env"      -> like "ok", result text says whether CLAUDE_BIN reached the child
  *   "env-secret" -> like "ok", result text says what DF_TEST_SECRET is in the child and
  *                 whether PATH and HOME reached it (the environment allow-list)
@@ -195,6 +197,12 @@ out({
   claude_code_version: "9.9.9",
 });
 
+if (prompt === "stderr-partial") {
+  // A stderr warning without a trailing newline, then the stream-json goes on (#543).
+  process.stderr.write("Warning: slow disk");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+}
+
 const budgetStop = () => {
   out({
     type: "assistant",
@@ -333,7 +341,12 @@ if (resumeIdx >= 0) {
     stop_reason: "end_turn",
   });
   process.exit(0);
-} else if (prompt === "subagent" || prompt === "subagent-hang" || prompt === "subagent-bash") {
+} else if (
+  prompt === "subagent" ||
+  prompt === "subagent-hang" ||
+  prompt === "subagent-bash" ||
+  prompt === "stderr-partial"
+) {
   if (prompt === "subagent-bash") {
     // A plain Bash call in the main session: Claude Code wraps it in task lines of type
     // `local_bash` (shape verified on a run of 2026-11-10, claude-opus-5-5). Not a subagent.

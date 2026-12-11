@@ -283,7 +283,7 @@ export class CodexExecutor implements Executor {
         if (req.resumeSessionId && !stderrSessionNotFound && isCodexSessionNotFound(0, window))
           stderrSessionNotFound = true;
         stderrTail = window.slice(-4000);
-        logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+        logStream?.writeStderr(chunk);
         emit({ type: "stderr", text: chunk });
       });
       child.on("error", (err) => {
