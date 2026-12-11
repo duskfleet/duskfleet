@@ -23,6 +23,7 @@ import {
   openDatabase,
   RunManager,
   RunRepository,
+  subagentsFromLog,
 } from "@duskfleet/core";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -274,6 +275,64 @@ test("CappedLogWriter: a reopened log that ends with the marker below its cap is
     await second.end();
     assert.equal(statSync(file).size, size, "nothing appended after the marker");
     assert.ok(readFileSync(file, "utf8").endsWith(LOG_TRUNCATED_LINE));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CappedLogWriter: a stderr chunk without a newline stays one #stderr line, closed before the next line (#543)", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duskfleet-logwriter-"));
+  try {
+    const file = path.join(dir, "run.jsonl");
+    const w = new CappedLogWriter(file, 1024 * 1024, () => {});
+    w.writeStderr("Warning: slow");
+    w.writeStderr(" disk\nsecond");
+    w.write('{"type":"a"}\n');
+    w.writeStderr("whole line\n");
+    w.write('{"type":"b"}\n');
+    w.writeStderr("left open at the end");
+    await w.end();
+    assert.equal(
+      readFileSync(file, "utf8"),
+      [
+        "#stderr Warning: slow disk",
+        "#stderr second",
+        '{"type":"a"}',
+        "#stderr whole line",
+        '{"type":"b"}',
+        "#stderr left open at the end",
+        "",
+      ].join("\n"),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stderr without a trailing newline: every stream-json line stays whole, the replay finds the live subagents (#543)", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duskfleet-stderr-partial-"));
+  try {
+    const logPath = path.join(dir, "run.jsonl");
+    const executor = new ClaudeCodeExecutor({ binary: fakeBinary, strictMcpConfig: true });
+    const result = await executor.execute({
+      cwd: dir,
+      prompt: "stderr-partial",
+      sessionId: "00000000-0000-4000-8000-000000000543",
+      permissionMode: "dontAsk",
+      logPath,
+    }).done;
+    assert.equal(result.subagents.length, 1, "the live parse saw the subagent");
+
+    const lines = readFileSync(logPath, "utf8").trimEnd().split("\n");
+    assert.ok(lines.includes("#stderr Warning: slow disk"), "the stderr line holds only stderr");
+    for (const line of lines.filter((l) => !l.startsWith("#"))) {
+      assert.doesNotThrow(() => JSON.parse(line), line);
+    }
+    const replayed = await subagentsFromLog(logPath);
+    assert.deepEqual(
+      replayed?.map((s) => s.agentId),
+      result.subagents.map((s) => s.agentId),
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

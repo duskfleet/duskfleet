@@ -148,6 +148,8 @@ export class CappedLogWriter {
   private readonly stream: WriteStream;
   private written: number;
   private stopped = false;
+  /** The last stderr chunk did not end in a newline: its `#stderr` line is still open. */
+  private stderrOpen = false;
 
   constructor(
     readonly path: string,
@@ -173,7 +175,28 @@ export class CappedLogWriter {
     return this.stopped;
   }
 
+  /** Appends whole lines (stream-json, `#` markers); closes a `#stderr` line a chunk left open first. */
   write(text: string): void {
+    if (this.stderrOpen) {
+      this.stderrOpen = false;
+      this.append("\n");
+    }
+    this.append(text);
+  }
+
+  /**
+   * Appends a raw stderr chunk as `#stderr ` lines. A chunk need not end in a newline: the line
+   * stays open for the next chunk, and the next `write` (or `end`) closes it, so a stream-json
+   * line never lands on a `#stderr` line (#543).
+   */
+  writeStderr(chunk: string): void {
+    if (!chunk) return;
+    const head = this.stderrOpen ? "" : "#stderr ";
+    this.stderrOpen = !chunk.endsWith("\n");
+    this.append(head + chunk.replace(/\n(?!$)/g, "\n#stderr "));
+  }
+
+  private append(text: string): void {
     if (this.stopped) return;
     const bytes = utf8Bytes(text);
     if (this.written + bytes > this.maxBytes) {
@@ -187,6 +210,10 @@ export class CappedLogWriter {
 
   /** Close the file; resolves once everything written is on disk (or the stream failed). */
   end(): Promise<void> {
+    if (this.stderrOpen) {
+      this.stderrOpen = false;
+      if (!this.stream.closed && !this.stream.destroyed && !this.stream.writableEnded) this.append("\n");
+    }
     return new Promise((resolve) => {
       if (this.stream.closed || this.stream.destroyed) {
         resolve();
