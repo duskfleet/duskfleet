@@ -15,6 +15,7 @@ import {
   assertAgentIdFree,
   assertAgentKind,
   assertAgentSpecClean,
+  ConfigFileError,
   createAgentFromFields,
   deleteAgentFileAt,
   deleteSkippedUserAgentFiles,
@@ -87,6 +88,41 @@ test("data/projects.yaml merges over config/projects.yaml, same id = the private
   assert.equal(projects.get("shared").path, path.join(root, "shared-private"), "relative to data/, private wins");
   assert.equal(projects.get("shared").inheritMcp, true);
   assert.equal(projects.get("private-only").path, path.join(root, "priv"));
+});
+
+test("a schema error in data/projects.yaml names that file and the key, never a raw zod array (#527)", () => {
+  const { configDir, dataDir } = makeConfig({
+    projects: "projects:\n  fine:\n    path: ../fine\n",
+    userProjects: "projects:\n  demo:\n    path: 42\n",
+  });
+  const file = path.join(dataDir, "projects.yaml");
+  assert.throws(
+    () => loadConfig(configDir),
+    (err) => {
+      assert.ok(err instanceof ConfigFileError);
+      assert.equal(err.file, file);
+      assert.match(err.message, /^invalid config file /);
+      assert.ok(err.message.includes(file), err.message);
+      assert.ok(err.message.includes("projects.demo.path: "), err.message);
+      assert.ok(!err.message.includes("\n"), "one line");
+      assert.ok(!err.message.includes(path.join(configDir, "projects.yaml")), "not the valid public file");
+      return true;
+    },
+  );
+});
+
+test("a schema error in duskfleet.yaml names that file and the key (#527)", () => {
+  const { configDir } = makeConfig();
+  const file = path.join(configDir, "duskfleet.yaml");
+  writeFileSync(file, "data_dir: ../data\nclaude:\n");
+  assert.throws(
+    () => loadConfig(configDir),
+    (err) =>
+      err instanceof ConfigFileError &&
+      err.file === file &&
+      err.message.startsWith(`invalid config file ${file}: claude: `) &&
+      !err.message.includes("\n"),
+  );
 });
 
 test("a malformed agent file is skipped by name, the other agents load", () => {

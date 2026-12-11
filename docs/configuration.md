@@ -105,7 +105,9 @@ invalid config file <config>/duskfleet.yaml: unknown key "claude.default_max_bud
 ```
 
 Like any other error in this file, it stops the CLI, the MCP server and `serve` at start; a
-process already running keeps its last good configuration until the file loads again.
+process already running keeps its last good configuration until the file loads again. A schema
+error in a `projects.yaml` file (`config/`, `data/` or `user_projects_file`) does the same, and its
+message names that file and the key the same way.
 
 The dashboard's [Settings page](dashboard.md) edits most of these keys in this same file
 (comments kept; a value the loader refuses is rolled back), so a hand edit and a dashboard edit
