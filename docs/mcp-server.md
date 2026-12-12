@@ -10,7 +10,8 @@ it; a run still marked `running` (or `pending`, never spawned) whose owner is go
 error, at the next start of any Duskfleet process, or within a minute by the scheduler lease
 holder while `scheduler.enabled` is true and some process holds the lease. Runs owned by
 another live process are left alone: they count toward `max_concurrent_per_project` /
-`max_concurrent_per_agent` here too, and `cancel_run` refuses them (cancel them from the
+`max_concurrent_per_agent` here too, `pending` ones included (a run is pending while its
+checkout is snapshotted, up to 10 s), and `cancel_run` refuses them (cancel them from the
 process that owns them, named in the error). The server also ticks the
 [scheduler](schedules.md) while it is alive.
 
