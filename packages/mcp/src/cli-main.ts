@@ -830,6 +830,8 @@ async function main(): Promise<void> {
       return done(status.running === false ? 1 : 0);
     }
     case "uninstall-service": {
+      // Takes no option (#545): `--print` or `--dry-run` must not remove the service unread.
+      parseArgs({ args: rest, options: {} });
       // Needs no config: removing the unit works after the config is gone.
       const r = uninstallService(process.platform);
       print({ uninstalled: true as const, ...r }, renderServiceUninstalled);
