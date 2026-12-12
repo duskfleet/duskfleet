@@ -228,6 +228,7 @@ export {
   type HarnessCapabilities,
   type HarnessLookup,
   HarnessRegistry,
+  harnessBudgetRefusal,
   harnessGrantWarnings,
   harnessOf,
   harnessRefusal,
