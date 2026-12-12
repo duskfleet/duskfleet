@@ -4,9 +4,11 @@
  * London time", not Quartz.
  *
  * Supported per field: `*`, `N`, `A-B`, `A,B,C`, `* /S` and `A-B/S` steps, names
- * for months (jan–dec) and weekdays (sun–sat). Day-of-week 7 = Sunday. When both
- * day-of-month and day-of-week are restricted, either one matching fires
- * (standard cron semantics).
+ * for months (jan–dec) and weekdays (sun–sat). Day-of-week 7 = Sunday. Day fields
+ * follow Vixie cron: when neither day-of-month nor day-of-week starts with `*`,
+ * either one matching fires (`0 9 1 * 1` = the 1st and every Monday); when one of
+ * them starts with `*` (a step such as `* /2` included), both must match
+ * (`0 9 * /2 * 1-5` = odd days that are weekdays).
  *
  * `nextFire` walks forward one minute (or one hour when the hour cannot match)
  * and re-derives the local time of each candidate through Intl, so DST shifts
@@ -22,6 +24,9 @@ export interface CronSpec {
   dayOfWeek: Set<number>;
   domRestricted: boolean;
   dowRestricted: boolean;
+  /** The field starts with `*` (Vixie's DOM_STAR / DOW_STAR): day fields then AND, never OR. */
+  domStar: boolean;
+  dowStar: boolean;
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -46,6 +51,8 @@ export function parseCron(expression: string): CronSpec {
     dayOfWeek: normalizeDow(parseField(dow, 0, 7, DAYS, "day-of-week")),
     domRestricted: dom !== "*",
     dowRestricted: dow !== "*",
+    domStar: dom.startsWith("*"),
+    dowStar: dow.startsWith("*"),
   };
 }
 
@@ -153,10 +160,9 @@ function matches(spec: CronSpec, p: LocalParts): boolean {
   if (!spec.minute.has(p.minute) || !spec.hour.has(p.hour) || !spec.month.has(p.month)) return false;
   const domOk = spec.dayOfMonth.has(p.day);
   const dowOk = spec.dayOfWeek.has(p.weekday);
-  if (spec.domRestricted && spec.dowRestricted) return domOk || dowOk;
-  if (spec.domRestricted) return domOk;
-  if (spec.dowRestricted) return dowOk;
-  return true;
+  // Vixie cron: OR only when neither day field starts with `*`; a bare `*` holds every value, so AND is exact.
+  if (spec.domStar || spec.dowStar) return domOk && dowOk;
+  return domOk || dowOk;
 }
 
 const MINUTE = 60_000;

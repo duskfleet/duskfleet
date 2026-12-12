@@ -8,6 +8,10 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Cron day fields follow Vixie cron.** A day-of-month or day-of-week field that starts with `*`, a step such as `*/2` included, now counts as unrestricted, so both day fields must match: `0 9 */2 * 1-5` fires on odd days that are weekdays (it fired on every weekday and on odd weekend days), and `0 9 1 * */1` only on the 1st (it fired every day). Check the next fire of any schedule written that way after upgrading. Two restricted fields without a star still fire when either matches ([#538](https://github.com/duskfleet/duskfleet/issues/538)).
+
 ## [0.6.0] - 2026-11-26
 
 Four schema migrations (32 to 35) run on the first open of an existing database; nothing to do by hand.

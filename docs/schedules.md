@@ -17,6 +17,11 @@ to one) and model and effort overrides.
 The cron parser is in-house (no dependency) and DST-safe: it re-derives local time per
 candidate minute, so a schedule at 08:00 fires at 08:00 on both sides of a clock change.
 
+Day-of-month and day-of-week follow Vixie cron (cronie, the Linux default). When neither field
+starts with `*`, either one matching fires: `0 9 1 * 1` runs on the 1st and on every Monday.
+When one of them starts with `*`, a step such as `*/2` included, both must match:
+`0 9 */2 * 1-5` runs on odd days that are weekdays, and `0 9 1 * */1` only on the 1st.
+
 Coming from `claude -p` in cron, launchd or a systemd timer? The guide
 [Run Claude Code on a schedule on your own machine](guides/run-claude-code-on-a-schedule.md)
 compares the plain approach with what a schedule here adds.
