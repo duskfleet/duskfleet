@@ -625,7 +625,10 @@ export class RunManager {
     const continued = continueFrom && !notContinued ? continueFrom : null;
     // A resumed run continues the earlier run's session under its own run id and log.
     const sessionId = resume?.fromRun.claudeSessionId ?? continued?.claudeSessionId ?? randomUUID();
-    const model = input.model ?? agent.model;
+    // An empty or blank model is not an override (#604): `??` would keep `""`, the executor would
+    // drop the falsy value and the child would run on the CLI default instead of the agent's model.
+    const requestedModel = input.model?.trim() || null;
+    const model = requestedModel ?? agent.model;
     const timeoutMinutes = agent.timeoutMinutes ?? this.config.claude.defaultTimeoutMinutes;
     const kind: RunKind = input.kind ?? "run";
     const runBudgetUsd =
@@ -706,7 +709,7 @@ export class RunManager {
       projectId,
       prompt,
       title,
-      modelRequested: input.model ?? null,
+      modelRequested: requestedModel,
       modelUsed: null,
       // What the execution request carries, so a resumed or continued run records what it passed.
       effort: request.effort ?? null,
@@ -982,7 +985,7 @@ export class RunManager {
     // The original run's project: by id when it had one (the registry path may be a symlink of the resolved one).
     else if (fromRun.projectId) start.projectId = fromRun.projectId;
     else start.projectPath = fromRun.projectPath;
-    const model = input.model ?? fromRun.modelRequested;
+    const model = input.model?.trim() || fromRun.modelRequested;
     if (model) start.model = model;
     // A new task: the effort given for it, else the agent's (runs.effort cannot tell an override
     // from the agent's own value, so the original run's is not carried over).
