@@ -284,6 +284,27 @@ export function effortRefusal(
   return null;
 }
 
+/**
+ * Why a dollar budget for one run (a gate's `budget_usd`, a schedule's `resume_budget_usd`;
+ * issue #531) cannot be used with `agent`, or null when it can or is not set: a harness whose
+ * capabilities lack `hardBudgetUsd` (named by `field`, never dropped). The same refusal as
+ * `RunManager.startRun`, moved to create / update so the schedule never stores it. The value's
+ * own range is the caller's check. An unknown harness is left to `harnessRefusal`.
+ */
+export function harnessBudgetRefusal(
+  budget: unknown,
+  field: string,
+  agent: Pick<AgentDefinition, "id" | "harness">,
+  harnesses: HarnessLookup = builtinHarnesses,
+): string | null {
+  if (budget === undefined || budget === null) return null;
+  const name = harnessOf(agent);
+  const caps = harnesses(name);
+  if (caps && !caps.hardBudgetUsd)
+    return `agent "${agent.id}": ${field} is not supported by harness ${name} (it cannot stop a run at a dollar budget)`;
+  return null;
+}
+
 /** The agent's harness name (`harness:`, else the default). */
 export function harnessOf(agent: { harness?: string | undefined }): string {
   return agent.harness ?? DEFAULT_HARNESS;
