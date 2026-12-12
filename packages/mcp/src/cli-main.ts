@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
  *   duskfleet agents
  *   duskfleet agents create <id> [--model <m>] [--budget <usd>] [...] [--force] -- "<system prompt>"
  *   duskfleet projects
- *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"
+ *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"
  *   (every command takes --json and --verbose; run, runs, run-info, agents, projects, schedules and
  *   budgets print a human view without --json)
  *   duskfleet run --first [--project <absolute path>] [--harness <name>]   # the guided first run of init (first-run.ts)
@@ -189,7 +189,7 @@ function usage(asked = false): never {
       "                          [--allowed-tools <a,b>] [--disallowed-tools <a,b>] [--timeout <minutes>]",
       '                          [--description <text>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
       "  duskfleet projects",
-      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"',
+      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"',
       `  duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
       "  duskfleet runs [--status <status>] [--limit <n>] [--agent <id>]",
       "  duskfleet run-info <run_id> [--events]",
@@ -293,11 +293,43 @@ const AGENT_CREATE_DEFAULTS: Readonly<Record<string, AgentCreateDefaults>> = {
   [CURSOR_HARNESS]: { permissionMode: "dontAsk", timeoutMinutes: 10 },
 };
 
-function csv(value: string): string[] {
-  return value
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+const CLOSER: Record<string, string> = { "(": ")", "{": "}" };
+
+/** True when every `(` and `{` in `rule` is closed by its own kind, in order (#534). */
+function balanced(rule: string): boolean {
+  const open: string[] = [];
+  for (const ch of rule) {
+    if (ch === "(" || ch === "{") open.push(CLOSER[ch] as string);
+    else if ((ch === ")" || ch === "}") && open.pop() !== ch) return false;
+  }
+  return open.length === 0;
+}
+
+/**
+ * `--allowed-tools` / `--disallowed-tools` to rules (#534): split on commas outside parentheses
+ * and braces, so `Bash(git log --format=%h,%s:*)` or `Edit(src/**\/*.{ts,tsx})` stays one rule,
+ * and refuse an entry whose parentheses or braces are unbalanced, naming it, before any file is
+ * written: a split rule would no longer match what the user meant.
+ */
+function toolRules(flag: string, value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "(" || ch === "{") depth++;
+    else if (ch === ")" || ch === "}") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      parts.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start));
+  const rules = parts.map((s) => s.trim()).filter(Boolean);
+  for (const rule of rules) {
+    if (!balanced(rule)) throw new Error(`--${flag}: "${rule}" has unbalanced parentheses or braces`);
+  }
+  return rules;
 }
 
 function numberFlag(name: string, value: string): number {
@@ -388,7 +420,8 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
     );
   }
   // A flag the harness cannot honour is still written: createAgentFromFields refuses it by name.
-  const allowed = values["allowed-tools"] !== undefined ? csv(values["allowed-tools"]) : defaults.allowedTools;
+  const allowed =
+    values["allowed-tools"] !== undefined ? toolRules("allowed-tools", values["allowed-tools"]) : defaults.allowedTools;
   const budget = values.budget !== undefined ? numberFlag("budget", values.budget) : defaults.maxBudgetUsd;
   const fields: Record<string, unknown> = {
     id,
@@ -403,7 +436,8 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
   if (values.model) fields["model"] = values.model;
   // Validated (EFFORT_LEVELS, the harness's capability) by the one create path, like create_agent.
   if (values.effort !== undefined) fields["effort"] = values.effort;
-  if (values["disallowed-tools"] !== undefined) fields["disallowed_tools"] = csv(values["disallowed-tools"]);
+  if (values["disallowed-tools"] !== undefined)
+    fields["disallowed_tools"] = toolRules("disallowed-tools", values["disallowed-tools"]);
   return { id, fields, force: values.force };
 }
 
@@ -1054,6 +1088,16 @@ async function main(): Promise<void> {
       return done(error || (probe && !probe.ok) ? 1 : 0);
     }
     case "run": {
+      // --no-wait was removed (#541): the CLI's shutdown killed the run as it exited. Name the
+      // replacement instead of parseArgs' generic "unknown option".
+      const dashDash = rest.indexOf("--");
+      const flags = dashDash === -1 ? rest : rest.slice(0, dashDash);
+      if (flags.some((arg) => arg === "--no-wait" || arg.startsWith("--no-wait="))) {
+        commandUsage(
+          "run",
+          "--no-wait was removed: a run lives only as long as the CLI that started it. To fire an agent from a script or a git hook, give it a schedule and call `duskfleet schedules run-now <id or name>`",
+        );
+      }
       const { values, positionals } = parseArgs({
         args: rest,
         allowPositionals: true,
@@ -1064,7 +1108,6 @@ async function main(): Promise<void> {
           model: { type: "string", short: "m" },
           effort: { type: "string" },
           title: { type: "string" },
-          "no-wait": { type: "boolean", default: false },
           full: { type: "boolean", default: false },
           first: { type: "boolean", default: false },
           harness: { type: "string" },
@@ -1082,7 +1125,6 @@ async function main(): Promise<void> {
           values.effort !== undefined ||
           values.title !== undefined ||
           values["project-id"] ||
-          values["no-wait"] ||
           values.full
         ) {
           throw new Error(
@@ -1134,9 +1176,7 @@ async function main(): Promise<void> {
       // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
       const session = startedSessionId(run, app.harnesses.lookup);
       process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
-      if (!values["no-wait"]) {
-        run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
-      }
+      run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
       // --full implies JSON: the untrimmed record. --json: the trimmed one, and for a run that did
       // not end clean the cause and fix first, on stderr, as before. Else the human result on stdout.
       if (values.full || jsonOutput) {
@@ -1147,7 +1187,7 @@ async function main(): Promise<void> {
       } else {
         print(run, renderRunResult);
       }
-      return done(run.status === "completed" || run.status === "running" ? 0 : 1);
+      return done(run.status === "completed" ? 0 : 1);
     }
     case "runs": {
       const { values } = parseArgs({
@@ -1186,8 +1226,8 @@ async function main(): Promise<void> {
         const app = await open();
         // Only stamps run_requested_at: the lease holder (normally the service) fires the
         // schedule on its next tick. Nothing is spawned here, so this is the command to call
-        // from a git hook or any script that must return at once (`run --no-wait` would exit
-        // before the run's stream is read).
+        // from a git hook or any script that must return at once (a `run` lives only as long as
+        // the CLI that started it).
         const schedule = app.scheduler.requestRun(target);
         if (!schedule) {
           process.stderr.write(`schedule not found: ${target}\n`);

@@ -14,6 +14,10 @@ All notable changes to Duskfleet are listed here. The format follows
 - **An unknown key in `duskfleet.yaml` now fails the load** instead of being silently dropped, top level or nested (`claude`, `copilot`, `codex`, `cursor`, `scheduler`): a misspelled `claude.default_max_budget` used to leave every agent on the 5 USD default cap. A checkout or a user config that carries a stray key stops at its next start (CLI, MCP server, `serve`) with an error that names the file and the key, and suggests the key it most likely meant, for example `invalid config file <config>/duskfleet.yaml: unknown key "claude.default_max_budget" (did you mean claude.default_max_budget_usd?)`. Fix or remove the key. A process already running keeps its last good configuration and records the failed reload ([#526](https://github.com/duskfleet/duskfleet/issues/526)).
 - **`max_daily_cost_usd` counts runs of unknown cost at their cap.** A run of today that crashed, timed out or is still running, with no recorded cost, now counts as the cap it started with, like the monthly budgets' stand-in, instead of $0. An agent whose runs keep failing is now stopped earlier in the day, often after one such run ([#537](https://github.com/duskfleet/duskfleet/issues/537)).
 
+### Removed
+
+- `duskfleet run --no-wait`. The CLI's exit stopped the run it had just started, and the row later failed as orphaned. The flag is now a usage error that points at `duskfleet schedules run-now <id or name>`, the way to fire an agent from a script or a git hook; `run` exits 0 only for a `completed` run ([#541](https://github.com/duskfleet/duskfleet/issues/541)).
+
 ### Fixed
 
 - **A schema error in `config/projects.yaml`, `data/projects.yaml` or `user_projects_file` names the file.** Every command, `doctor` included, used to stop with a raw JSON array of issues that did not say which of the files to open. The error is now one line with the file and the key, for example `invalid config file <data>/projects.yaml: projects.demo.path: Invalid input: expected string, received number`, and the MCP server's failed-reload log line carries it too ([#527](https://github.com/duskfleet/duskfleet/issues/527)).

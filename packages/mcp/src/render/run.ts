@@ -72,7 +72,7 @@ function failureLines(run: Run, opts: RenderOpts): string[] {
 
 /**
  * The stderr block of `run --json` for a run that did not end clean (failed, timed out, cancelled,
- * or completed but needs review); null for a clean completed run and for one still going (`--no-wait`).
+ * or completed but needs review); null for a clean completed run and for one still going.
  */
 export function runReportLines(run: Run): string[] | null {
   if (!endedUnclean(run)) return null;

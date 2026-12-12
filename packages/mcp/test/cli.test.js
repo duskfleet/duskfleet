@@ -83,6 +83,27 @@ test("cli run --project accepts a registered id or a path; unknown ids and both 
   }
 });
 
+test("cli run --no-wait is a usage error naming schedules run-now, and starts no run (#541)", () => {
+  const { root, configDir, project } = makeRoot();
+  try {
+    for (const flag of ["--no-wait", "--no-wait=true"]) {
+      const res = cli(configDir, ["run", flag, "--project", project, "--", "hello"]);
+      assert.equal(res.status, 2, res.stderr);
+      assert.match(res.stderr, /--no-wait was removed/);
+      assert.match(res.stderr, /schedules run-now <id or name>/);
+      assert.doesNotMatch(res.stderr, / started \(session /, "no run is started");
+    }
+    assert.equal(existsSync(path.join(root, "data", "logs")), false, "no run log was written");
+
+    // After `--` it is prompt text, not the removed flag.
+    const inPrompt = cli(configDir, ["run", "--project", project, "--json", "--", "explain", "--no-wait"]);
+    assert.equal(inPrompt.status, 0, inPrompt.stderr);
+    assert.equal(JSON.parse(inPrompt.stdout).status, "completed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("cli run --project resolves a relative path from the shell directory and records the absolute path (#353)", () => {
   const { root, configDir } = makeRoot();
   try {
@@ -832,6 +853,50 @@ test("agents create names the flag of a schema refusal on one line, never the ra
       assert.doesNotMatch(res.stderr, /bypassPermissions/, args.join(" "));
     }
     assert.equal(existsSync(agentsDir) ? readdirSync(agentsDir).length : 0, 0, "no file left behind");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("agents create keeps a tool rule with a comma inside parentheses or braces whole, and refuses an unbalanced one (#534)", () => {
+  const { root, configDir, agentsDir } = makeFreshRoot();
+  const env = { CLAUDE_BIN: fakeBinary };
+  try {
+    const created = cli(
+      configDir,
+      [
+        "agents",
+        "create",
+        "commas",
+        "--allowed-tools",
+        "Read, Bash(git log --format=%h,%s:*)",
+        "--disallowed-tools",
+        "Edit(src/**/*.{ts,tsx}),Bash(a,b:*)",
+        "--json",
+        "--",
+        "You check commits.",
+      ],
+      env,
+    );
+    assert.equal(created.status, 0, created.stderr);
+    const agent = JSON.parse(created.stdout).agent;
+    assert.deepEqual(agent.allowedTools, ["Read", "Bash(git log --format=%h,%s:*)"]);
+    assert.deepEqual(agent.disallowedTools, ["Edit(src/**/*.{ts,tsx})", "Bash(a,b:*)"]);
+
+    const cases = [
+      [
+        ["--allowed-tools", "Read,Bash(git log"],
+        /--allowed-tools: "Bash\(git log" has unbalanced parentheses or braces/,
+      ],
+      [["--disallowed-tools", "Bash(a)),Read"], /--disallowed-tools: "Bash\(a\)\)" has unbalanced/],
+      [["--disallowed-tools", "Edit(src/*.{ts)}"], /--disallowed-tools: "Edit\(src\/\*\.\{ts\)\}" has unbalanced/],
+    ];
+    for (const [flags, message] of cases) {
+      const res = cli(configDir, ["agents", "create", "broken", ...flags, "--", "Hi."], env);
+      assert.notEqual(res.status, 0, flags.join(" "));
+      assert.match(res.stderr, message, flags.join(" "));
+    }
+    assert.deepEqual(readdirSync(agentsDir), ["commas.md"], "no file left behind by a refused create");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

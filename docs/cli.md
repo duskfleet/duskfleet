@@ -14,7 +14,6 @@ npx duskfleet doctor --probe                             # plus one real hello r
 npx duskfleet run --project ~/Documents/Projects/my-app -- "Add a README section describing the build"
 npx duskfleet run --project my-app --agent my-reviewer --model sonnet -- "Review src/ for obvious bugs"   # registered id or path (--project-id is the explicit form)
 npx duskfleet run --project my-app --agent my-reviewer --effort low -- "..."   # override the agent's effort for this run (low, medium, high, xhigh, max)
-npx duskfleet run --no-wait --project /path -- "..."     # return immediately (see the note below)
 npx duskfleet run --project my-app --title "fix #381" -- "..."   # list the run under a title instead of the first prompt line (max 120 chars)
 npx duskfleet run --project . --agent fixer -- "..."     # relative path: resolved from the shell's directory
 npx duskfleet run --first [--project /path]              # the guided first run of init again (haiku, costs cents)
@@ -311,7 +310,7 @@ Each harness's error patterns and fix texts live in one file of core
 generic ones (not logged in, invalid API key, expired token, unknown model) as a fallback. A
 binary not found is only the executor's own spawn error, never a `spawn ... ENOENT` of a tool the
 CLI ran. A permission denial names the denied tools. The exit code is 0 for
-`completed` or, with `--no-wait`, `running`; 1 otherwise.
+`completed`, 1 otherwise.
 
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /
 more block on stderr as before. The record leaves out `command.argv` (the full spawned command
@@ -347,6 +346,10 @@ harness codex`), as for `create_agent`; see [Harnesses](harnesses.md).
 | `--description <text>` | `description` | empty |
 | `--prompt-file <file>` | body (system prompt) | instead of the text after `--` |
 | `--force` | | overwrite an agent with the same id (a builtin id becomes a user override) |
+
+Both tool flags split on commas outside parentheses and braces, so `Bash(git log --format=%h,%s:*)`
+or `Edit(src/**/*.{ts,tsx})` stays one rule; an entry whose parentheses or braces are unbalanced is
+refused by name before any file is written.
 
 It prints the agent it wrote (and a line when it replaced one with the same id) and, on stderr, the
 file and the next command; with `--json`, stdout is `{ created, overrode, agent }`.
@@ -420,9 +423,9 @@ are listed under Artifacts, `artifacts` in `--json`, the same field as `get_run`
 
 ## Firing an agent from a script or a git hook
 
-`run --no-wait` prints the run id and exits, but the run's stream-json is read by the process
-that spawned it: once the CLI exits nobody records the result and the row stays `running`. Use it
-only to kick a run from an interactive shell you will inspect afterwards.
+`run` waits for the run to end: the run's stream-json is read by the process that spawned it, and
+the run lives only as long as that process. (`run --no-wait` was removed for that reason: the
+CLI's exit stopped the run it had just started; it is now a usage error pointing here.)
 
 For a hook or any script that must return at once, trigger a schedule instead:
 
