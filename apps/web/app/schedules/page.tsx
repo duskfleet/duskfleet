@@ -8,6 +8,7 @@ import {
 } from "@duskfleet/core";
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
+import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
 import { ScheduleActions } from "@/components/ScheduleActions";
 import { SchedulesNote } from "@/components/SchedulesNote";
@@ -20,6 +21,7 @@ import {
   schedulerEnabled,
   schedulerLease,
 } from "@/lib/data";
+import { effortView } from "@/lib/effort";
 import { fmtCost, fmtRelative, fmtTime, runTitle } from "@/lib/format";
 
 const HOLDER_LABEL: Record<string, string> = {
@@ -261,6 +263,7 @@ export default function SchedulesPage() {
                   const idle = s.idle7d;
                   const idleWarn = idle.noopRuns > 0 && idle.noopRuns * 2 >= idle.runs;
                   const message = cardMessage(s, firings);
+                  const effort = effortView("schedule", s.effort, s.agentEffort);
                   return (
                     <article key={s.id} id={s.id} className={`sched-card${s.enabled ? "" : " paused"}`}>
                       <div className="sched-head">
@@ -349,10 +352,14 @@ export default function SchedulesPage() {
                               <span>{s.effectiveProjectId}</span>
                             </>
                           )}
-                          {s.model && (
+                          {(s.model || effort.level) && (
                             <>
                               <span className="sep">·</span>
-                              <span className="model">{s.model}</span>
+                              {/* the schedule's effort, else its agent's; no level = no tag */}
+                              <span className="model-effort">
+                                {s.model && <span className="model">{s.model}</span>}
+                                <EffortTag view={effort} />
+                              </span>
                             </>
                           )}
                           {s.harnessInfo && (
