@@ -19,6 +19,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDatabase, RunRepository, ScheduleRepository } from "@duskfleet/core";
+import { serviceUnitPath } from "../dist/service.js";
 import { testEnv } from "./helpers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -803,6 +804,46 @@ test("agents create --harness refuses a flag the harness cannot honour by name, 
       assert.match(res.stderr, new RegExp(`--harness must be one of claude, copilot, codex, cursor, got "${name}"`));
     }
     assert.equal(existsSync(agentsDir) ? readdirSync(agentsDir).length : 0, 0, "no file left behind");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("uninstall-service refuses an option it does not take and touches nothing (#545)", {
+  skip: process.platform === "win32" ? "fake service managers are POSIX scripts" : false,
+}, () => {
+  const { root, configDir } = makeFreshRoot();
+  const home = path.join(root, "home");
+  const bin = path.join(root, "bin");
+  mkdirSync(home);
+  mkdirSync(bin);
+  const calls = path.join(root, "calls.log");
+  // launchctl / systemctl / schtasks first on PATH: they only log their arguments.
+  for (const name of ["launchctl", "systemctl", "schtasks"]) {
+    writeFileSync(
+      path.join(bin, name),
+      `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(calls)}, ${JSON.stringify(name)} + " " + process.argv.slice(2).join(" ") + "\\n");\n`,
+      { mode: 0o755 },
+    );
+  }
+  const env = { HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const unitPath = serviceUnitPath(process.platform, home);
+  try {
+    for (const flags of [["--print"], ["--dry-run"], ["--frobnicate"], ["now"]]) {
+      mkdirSync(path.dirname(unitPath), { recursive: true });
+      writeFileSync(unitPath, "unit");
+      writeFileSync(calls, "");
+      const res = cli(configDir, ["uninstall-service", ...flags, "--json"], env);
+      assert.notEqual(res.status, 0, flags.join(" "));
+      assert.match(res.stderr, /Unknown option|Unexpected argument/, flags.join(" "));
+      assert.equal(readFileSync(calls, "utf8"), "", `${flags.join(" ")}: no service manager command`);
+      assert.ok(existsSync(unitPath), `${flags.join(" ")}: unit file kept`);
+    }
+    // Control: the bare command reaches the fake service manager and removes the unit.
+    const ok = cli(configDir, ["uninstall-service", "--json"], env);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.notEqual(readFileSync(calls, "utf8"), "");
+    assert.equal(existsSync(unitPath), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
