@@ -92,6 +92,38 @@ test("DST: clocks go forward on 2026-03-29, a 01:30 London job that does not exi
   assert.equal(next.toISOString(), "2026-03-30T00:30:00.000Z", "Monday 01:30 BST");
 });
 
+/** The next `count` fires after `from`, in UTC, as ISO strings. */
+function fires(expression, from, count = 4) {
+  const spec = parseCron(expression);
+  const out = [];
+  let t = new Date(from);
+  for (let i = 0; i < count; i++) {
+    t = nextFire(spec, t, "UTC");
+    out.push(t.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+// Friday 2026-12-04 10:00 UTC, the reference of #538.
+const FRI = "2026-12-04T10:00:00Z";
+
+test("day fields: both restricted without a star = either one matching fires (Vixie OR)", () => {
+  // The 1st of the month or any Monday.
+  assert.deepEqual(fires("0 9 1 * 1", FRI), ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+  assert.deepEqual(fires("0 9 1 * 1", "2026-12-29T10:00:00Z", 2), ["2027-01-01", "2027-01-04"]);
+});
+
+test("day fields: a star-step day field counts as unrestricted, so both must match (Vixie AND, #538)", () => {
+  // Odd days of the month that are Monday to Friday.
+  assert.deepEqual(fires("0 9 */2 * 1-5", FRI), ["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-15"]);
+  // Mondays only.
+  assert.deepEqual(fires("0 9 */1 * 1", FRI), ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+  // The 1st of the month only.
+  assert.deepEqual(fires("0 9 1 * */1", FRI, 2), ["2027-01-01", "2027-02-01"]);
+  // A star-step alone still filters: odd days.
+  assert.deepEqual(fires("0 9 */2 * *", FRI, 3), ["2026-12-05", "2026-12-07", "2026-12-09"]);
+});
+
 test("29 February fires on the next leap day, across a non-leap century year (#514)", () => {
   const spec = parseCron("0 9 29 2 *");
   assert.equal(
@@ -118,6 +150,9 @@ test("a cron with no real calendar day never fires and is refused (#514)", () =>
   assert.doesNotThrow(() => assertCronFires(parseCron("0 9 31 2 mon")));
   assert.doesNotThrow(() => assertCronFires(parseCron("0 9 * * *")));
   assert.equal(nextFire(parseCron("0 9 31 2 *"), new Date("2026-11-25T06:30:00Z"), LONDON), null);
+  // A star-step weekday ANDs (Vixie, #538): it cannot save a day that does not exist.
+  assert.throws(() => assertCronFires(parseCron("0 9 31 2 */1")), /day 31 does not exist in feb/);
+  assert.throws(() => assertCronFires(parseCron("0 9 31 4 */2")), /day 31 does not exist in apr/);
 });
 
 test("hourly jobs in a zone far from UTC", () => {

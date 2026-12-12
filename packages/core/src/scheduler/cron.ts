@@ -4,9 +4,11 @@
  * London time", not Quartz.
  *
  * Supported per field: `*`, `N`, `A-B`, `A,B,C`, `* /S` and `A-B/S` steps, names
- * for months (jan–dec) and weekdays (sun–sat). Day-of-week 7 = Sunday. When both
- * day-of-month and day-of-week are restricted, either one matching fires
- * (standard cron semantics).
+ * for months (jan–dec) and weekdays (sun–sat). Day-of-week 7 = Sunday. Day fields
+ * follow Vixie cron: when neither day-of-month nor day-of-week starts with `*`,
+ * either one matching fires (`0 9 1 * 1` = the 1st and every Monday); when one of
+ * them starts with `*` (a step such as `* /2` included), both must match
+ * (`0 9 * /2 * 1-5` = odd days that are weekdays).
  *
  * `nextFire` walks forward one minute (or one hour when the hour cannot match)
  * and re-derives the local time of each candidate through Intl, so DST shifts
@@ -23,6 +25,9 @@ export interface CronSpec {
   dayOfWeek: Set<number>;
   domRestricted: boolean;
   dowRestricted: boolean;
+  /** The field starts with `*` (Vixie's DOM_STAR / DOW_STAR): day fields then AND, never OR. */
+  domStar: boolean;
+  dowStar: boolean;
   /**
    * Neither the minute nor the hour field contains `*` (as in Vixie cron): a fixed local
    * time such as `30 1 * * *`. On the night clocks go back it fires once, at the first
@@ -54,6 +59,8 @@ export function parseCron(expression: string): CronSpec {
     dayOfWeek: normalizeDow(parseField(dow, 0, 7, DAYS, "day-of-week")),
     domRestricted: dom !== "*",
     dowRestricted: dow !== "*",
+    domStar: dom.startsWith("*"),
+    dowStar: dow.startsWith("*"),
     fixedTime: !min.includes("*") && !hr.includes("*"),
   };
 }
@@ -71,11 +78,13 @@ const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
  * Refuse a cron with no calendar day to fire on: a day-of-month that none of its months has
- * (`0 9 31 2 *`, `0 9 31 4 *`), with day-of-week unrestricted (a restricted one fires on its
- * weekdays too). 29 February is a real day: `nextFire` reaches the next leap day.
+ * (`0 9 31 2 *`, `0 9 31 4 *`, `0 9 31 2 * /1`). A restricted day-of-week saves it only when the
+ * two day fields OR (neither starts with `*`): it then fires on its weekdays too. 29 February is
+ * a real day: `nextFire` reaches the next leap day.
  */
 export function assertCronFires(spec: CronSpec): void {
-  if (!spec.domRestricted || spec.dowRestricted) return;
+  if (!spec.domRestricted) return;
+  if (spec.dowRestricted && !spec.domStar && !spec.dowStar) return;
   const months = [...spec.month];
   if (months.some((m) => [...spec.dayOfMonth].some((d) => d <= MONTH_DAYS[m - 1]!))) return;
   const names = months.sort((a, b) => a - b).map((m) => MONTHS[m - 1]);
@@ -185,10 +194,9 @@ function dayMatches(spec: CronSpec, p: LocalParts): boolean {
   if (!spec.month.has(p.month)) return false;
   const domOk = spec.dayOfMonth.has(p.day);
   const dowOk = spec.dayOfWeek.has(p.weekday);
-  if (spec.domRestricted && spec.dowRestricted) return domOk || dowOk;
-  if (spec.domRestricted) return domOk;
-  if (spec.dowRestricted) return dowOk;
-  return true;
+  // Vixie cron: OR only when neither day field starts with `*`; a bare `*` holds every value, so AND is exact.
+  if (spec.domStar || spec.dowStar) return domOk && dowOk;
+  return domOk || dowOk;
 }
 
 const MINUTE = 60_000;
