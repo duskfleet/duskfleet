@@ -1190,11 +1190,13 @@ export class RunManager {
   /** The WIP guards: why a run of `agent` in `projectPath` is refused right now, or null. */
   private capacityError(agent: AgentDefinition, projectPath: string): string | null {
     // Count this process's runs plus the live runs of other Duskfleet processes on the same
-    // database: every guard, the global cap included, sees the same set.
+    // database: every guard, the global cap included, sees the same set. A `pending` row of a
+    // live owner counts too: it is a run between its insert and its spawn (the git snapshot alone
+    // may take seconds), about to run in that checkout (#539).
     const busy: Array<[string, { projectPath: string; agentId: string; isolated: boolean }]> = [
       ...this.active.entries(),
     ];
-    for (const r of this.runs.listByStatus("running")) {
+    for (const r of [...this.runs.listByStatus("running"), ...this.runs.listByStatus("pending")]) {
       if (!this.active.has(r.id) && !this.ownerIsGone(r)) {
         busy.push([r.id, { ...r, isolated: this.config.agents.get(r.agentId)?.isolated === true }]);
       }
