@@ -111,6 +111,16 @@ function lastCell(s: Schedule): Cell {
   return s.lastOutcome === "error" ? { text: "error", role: "bad" } : s.lastOutcome;
 }
 
+/**
+ * Why a paused schedule is paused: the stored reason (auto-pause, spent budget), else a budget
+ * pause stored before reasons were (its own tick was `skipped_budget`), else a pause by hand.
+ */
+function pauseCause(s: Schedule): string {
+  if (s.pausedReason) return s.pausedReason;
+  if (s.lastOutcome === "skipped_budget") return "paused by the monthly budget (spent): raise it before resuming";
+  return "paused by hand";
+}
+
 function lastRunCell(s: ScheduleWithLastRun): Cell {
   const run = s.lastRun;
   if (!run) return "-";
@@ -149,7 +159,7 @@ export function renderSchedules(value: ScheduleList, opts: RenderOpts): string[]
       lines.push(
         followUp(
           [
-            { text: `${s.pausedReason ?? "paused by hand"} · resume: `, role: null },
+            { text: `${pauseCause(s)} · resume: `, role: null },
             { text: RESUME_HINT, role: "accent" },
           ],
           FOLLOW_INDENT,

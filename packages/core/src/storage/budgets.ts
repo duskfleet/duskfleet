@@ -230,12 +230,16 @@ export class BudgetRepository {
     ).map((r) => ({ id: r.id, name: r.name, agentId: r.agent_id, projectId: r.project_id }));
   }
 
-  /** Pause these schedules (enabled = 0, next_run_at and a pending deferred fire cleared, as update_schedule enabled: false does). */
-  pauseSchedules(ids: string[]): void {
+  /**
+   * Pause these schedules (enabled = 0, next_run_at and a pending deferred fire cleared, as
+   * update_schedule enabled: false does) and store why (`budgetPauseReason`), so a budget pause
+   * never reads as a pause by hand. auto_paused_at is left alone: it bounds the auto-pause streak.
+   */
+  pauseSchedules(ids: string[], reason: string): void {
     const stmt = this.db.prepare(
-      "UPDATE schedules SET enabled = 0, next_run_at = NULL, deferred_until = NULL, deferred_reason = NULL, updated_at = ? WHERE id = ? AND enabled = 1",
+      "UPDATE schedules SET enabled = 0, next_run_at = NULL, deferred_until = NULL, deferred_reason = NULL, paused_reason = ?, updated_at = ? WHERE id = ? AND enabled = 1",
     );
     const now = new Date().toISOString();
-    for (const id of ids) stmt.run(now, id);
+    for (const id of ids) stmt.run(reason, now, id);
   }
 }

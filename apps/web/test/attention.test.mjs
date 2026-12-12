@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODEX_FAILURES, CURSOR_FAILURES, FAILURE_FIXES } from "@duskfleet/core";
+import { budgetPauseReason, CODEX_FAILURES, CURSOR_FAILURES, FAILURE_FIXES } from "@duskfleet/core";
 import {
   ackKey,
   acksFor,
@@ -209,6 +209,18 @@ test("schedules: auto-paused (with a reason) and in error show; resumed or fine 
       ["auto", "Auto-paused", "warn", "The last 3 ended runs were empty"],
     ],
   );
+});
+
+test("a budget pause (#546) is neither an auto-pause item nor a pause by hand", () => {
+  const paused = schedule({
+    enabled: false,
+    pausedReason: budgetPauseReason({ scope: "agent", scopeId: "dev" }),
+    autoPausedAt: ago(600), // left from an older auto-pause: still not an auto-pause now
+    lastOutcome: "skipped_budget",
+  });
+  // No Auto-paused item; the agent's failed run still shows (nobody looked at it by hand).
+  const s = sections({ runs: [run({ status: "timed_out" })], schedules: [paused] });
+  assert.deepEqual(kinds(s), ["failed"]);
 });
 
 test("budgets: at the warning amber, a spent hard stop coral (and the badge coral)", () => {

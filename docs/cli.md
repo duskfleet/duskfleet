@@ -120,7 +120,8 @@ What the list commands show:
   then id, path (home as `~`) and the agents bound to each project (`+n` when they do not fit).
 - `schedules`: the scheduler first (enabled or disabled, whether a process ticks, its holder and
   when its lease ends, a `pause_scheduler` pause in force) and the time zone, then name, agent,
-  cron, state (`✓ on` / `‖ paused`, with a `└` line giving the reason), next fire, last outcome,
+  cron, state (`✓ on` / `‖ paused`, with a `└` line giving the reason: the auto-pause streak,
+  the spent monthly budget, or `paused by hand`), next fire, last outcome,
   how the last run ended and its cost (`!` = needs review), fires / skips. Narrower than 100
   columns drops FIRE/SKIP, then CRON, then LAST RUN.
 - `budgets`: the month and the unpriced policy, then scope, spent (counted = recorded spend plus

@@ -82,6 +82,7 @@ import {
   type BudgetInput,
   type BudgetStatus,
   budgetLabel,
+  budgetPauseReason,
   budgetRefusal,
   budgetStatuses,
   budgetStatusOf,
@@ -1302,7 +1303,10 @@ export class RunManager {
       if (b.scope === "agent") return s.agentId === b.scopeId;
       return scheduleProjectId(s, this.config.agents.get(s.agentId)) === b.scopeId;
     });
-    this.runs.budgets.pauseSchedules(hit.map((s) => s.id));
+    this.runs.budgets.pauseSchedules(
+      hit.map((s) => s.id),
+      budgetPauseReason(b),
+    );
     return hit.map((s) => s.name);
   }
 
