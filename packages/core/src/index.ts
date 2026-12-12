@@ -69,6 +69,7 @@ export {
   writeGlobalFile,
 } from "./config/global-file.js";
 export {
+  ConfigFileError,
   type ConfigLocation,
   ConfigNotFoundError,
   type ConfigSource,

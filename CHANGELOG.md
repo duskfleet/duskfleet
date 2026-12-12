@@ -18,6 +18,10 @@ All notable changes to Duskfleet are listed here. The format follows
 
 - `duskfleet run --no-wait`. The CLI's exit stopped the run it had just started, and the row later failed as orphaned. The flag is now a usage error that points at `duskfleet schedules run-now <id or name>`, the way to fire an agent from a script or a git hook; `run` exits 0 only for a `completed` run ([#541](https://github.com/duskfleet/duskfleet/issues/541)).
 
+### Fixed
+
+- **A schema error in `config/projects.yaml`, `data/projects.yaml` or `user_projects_file` names the file.** Every command, `doctor` included, used to stop with a raw JSON array of issues that did not say which of the files to open. The error is now one line with the file and the key, for example `invalid config file <data>/projects.yaml: projects.demo.path: Invalid input: expected string, received number`, and the MCP server's failed-reload log line carries it too ([#527](https://github.com/duskfleet/duskfleet/issues/527)).
+
 ## [0.6.0] - 2026-11-26
 
 Four schema migrations (32 to 35) run on the first open of an existing database; nothing to do by hand.
