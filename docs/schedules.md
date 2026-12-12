@@ -436,7 +436,10 @@ What to change when a schedule keeps skipping (`skipped_busy`, `skipped_daily_ca
 - A scheduled tick while the account is on its usage limit is recorded as `skipped_quota`
   (before auto-pause and any gate), with "usage limit until <reset time>" as its message: the
   last `provider_quota` run started on this host gave a reset time (`errorDetail.retryNotBefore`)
-  that is still ahead. Not deferred: the first tick after the reset fires as usual. A manual
+  that is still ahead. The check is per harness: only a `provider_quota` run, or a completed
+  run that lifts it, of the schedule's agent's harness counts, so a Codex usage limit never
+  holds back a Claude Code schedule and the other way round. Not deferred: the first tick after
+  the reset fires as usual. A manual
   trigger (**Run now**, `run_schedule_now`) is not held back. The dashboard shows "usage limit
   until 15:40" on the schedule's card.
 - Missed ticks (nobody running) are not caught up (`skip_missed`): the schedule fires once when
