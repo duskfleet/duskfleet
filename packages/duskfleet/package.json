@@ -2,7 +2,21 @@
   "name": "duskfleet",
   "version": "0.6.0",
   "description": "A fleet of agents for your own machine",
-  "keywords": ["claude-code", "claude", "agents", "scheduler", "cron", "mcp", "local-first", "cli"],
+  "keywords": [
+    "claude-code",
+    "claude",
+    "copilot",
+    "github-copilot",
+    "codex",
+    "cursor",
+    "cursor-agent",
+    "agents",
+    "scheduler",
+    "cron",
+    "mcp",
+    "local-first",
+    "cli"
+  ],
   "homepage": "https://duskfleet.com",
   "repository": {
     "type": "git",
