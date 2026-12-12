@@ -8,12 +8,15 @@
  * in" in a report is not a failure.
  *
  * Codes, grouped in families by what a human (or a scheduler) does about them:
- *   setup      auth_required (Claude is not logged in), model_not_found
+ *   setup      auth_required (the CLI is not logged in), model_not_found: matched with the
+ *              run's harness's own patterns (`execution/harness-failures.ts`, issue #550)
  *   limit      max_turns_exhausted, provider_quota (with `retryNotBefore` when the message says when)
  *   transient  transient_upstream (429 / 503 / 529 / overloaded): retrying later may work
  *   refusal    refusal (`stop_reason: refusal`), even on a run that exited 0 (never on a
  *              cancelled or timed-out one)
  */
+
+import { CLAUDE_FAILURES, type HarnessFailureTexts } from "../execution/harness-failures.js";
 
 export const FAILURE_CODES = [
   "auth_required",
@@ -36,8 +39,9 @@ export const FAILURE_FAMILY: Record<FailureCode, FailureFamily> = {
   refusal: "refusal",
 };
 
+/** Claude Code's labels (the default harness); `failureLabel` gives a run's own harness's. */
 export const FAILURE_LABELS: Record<FailureCode, string> = {
-  auth_required: "Claude is not logged in",
+  auth_required: CLAUDE_FAILURES.authLabel,
   model_not_found: "model not found",
   max_turns_exhausted: "max turns reached",
   provider_quota: "usage limit reached",
@@ -45,13 +49,19 @@ export const FAILURE_LABELS: Record<FailureCode, string> = {
   refusal: "the model refused",
 };
 
+/** The label of one code on a run of harness `texts` (`harnessFailures(run.harness)`). */
+export function failureLabel(code: FailureCode, texts: HarnessFailureTexts = CLAUDE_FAILURES): string {
+  return code === "auth_required" ? texts.authLabel : FAILURE_LABELS[code];
+}
+
 /**
  * What a human does about each code, in one line: the hint table `duskfleet run` prints under a
- * failed run and `doctor --probe` gives as advice. One place, so they cannot drift apart.
+ * failed run and `doctor --probe` gives as advice. One place, so they cannot drift apart. The two
+ * setup codes name the CLI: these are Claude Code's; `failureFix` takes the run's harness's.
  */
 export const FAILURE_FIXES: Record<FailureCode, string> = {
-  auth_required: 'Claude Code is not authenticated: run "claude" in a terminal and log in (or check ANTHROPIC_API_KEY)',
-  model_not_found: "check the model name (--model, or the agent's model:) against `claude --help`",
+  auth_required: CLAUDE_FAILURES.fixes.auth_required,
+  model_not_found: CLAUDE_FAILURES.fixes.model_not_found,
   max_turns_exhausted: "the run used all its turns: split the task or narrow the prompt",
   provider_quota: "the account's usage limit is reached: run again after it resets",
   transient_upstream: "the API was overloaded or unavailable: run again later",
@@ -59,18 +69,25 @@ export const FAILURE_FIXES: Record<FailureCode, string> = {
 };
 
 /** A run whose `claude` binary could not be spawned (no failure code: the process never started). */
-export const CLAUDE_NOT_FOUND_FIX =
-  "Claude Code was not found: install it (https://docs.claude.com/en/docs/claude-code), or set claude.binary in duskfleet.yaml or CLAUDE_BIN";
+export const CLAUDE_NOT_FOUND_FIX = CLAUDE_FAILURES.fixes.not_found;
 
-/** True when the run's error says the binary could not be spawned because it does not exist. */
+/**
+ * True when the run's error says the harness's own binary could not be spawned because it does not
+ * exist. Only the executor's spawn error counts: Node's `spawn <bin> ENOENT` at the start of the
+ * error, alone or behind the executors' `spawn failed: ` prefix. A `spawn ... ENOENT` further down
+ * (a tool the CLI ran, quoted in its stderr) is not the CLI missing.
+ */
 export function isClaudeNotFound(error: string | null | undefined): boolean {
-  // Node's spawn error ("spawn /path/to/claude ENOENT"), alone or behind "spawn failed: ".
-  return typeof error === "string" && /\bspawn\b[^\n]*\bENOENT\b/.test(error);
+  return typeof error === "string" && /^(?:spawn failed: (?:Error: )?)?spawn [^\n]*\bENOENT\b/.test(error);
 }
 
-/** The fix line of one code, with what its detail adds (login URL, reset time). */
-export function failureFix(code: FailureCode, detail: FailureDetail | null = null): string {
-  const fix = FAILURE_FIXES[code];
+/** The fix line of one code, with what its detail adds (login URL, reset time), worded for harness `texts`. */
+export function failureFix(
+  code: FailureCode,
+  detail: FailureDetail | null = null,
+  texts: HarnessFailureTexts = CLAUDE_FAILURES,
+): string {
+  const fix = code === "auth_required" || code === "model_not_found" ? texts.fixes[code] : FAILURE_FIXES[code];
   if (code === "auth_required" && detail?.loginUrl) return `${fix}, or open ${detail.loginUrl}`;
   if (code === "provider_quota" && detail?.retryNotBefore) return `${fix} (${detail.retryNotBefore})`;
   return fix;
@@ -104,8 +121,15 @@ export interface FailureInput {
 /** How much of the error text is looked at: Claude Code's message comes first, the stderr tail after it. */
 const ERROR_SCAN_CHARS = 2000;
 
-/** Null when the run did not fail in a way this knows, or did not fail at all. */
-export function classifyFailure(input: FailureInput): FailureClassification | null {
+/**
+ * Null when the run did not fail in a way this knows, or did not fail at all. `texts` = the
+ * harness's own wording of the setup codes (`execution/harness-failures.ts`); the limit, quota and
+ * transient patterns are shared.
+ */
+export function classifyFailure(
+  input: FailureInput,
+  texts: HarnessFailureTexts = CLAUDE_FAILURES,
+): FailureClassification | null {
   const make = (code: FailureCode, detail: FailureDetail | null = null): FailureClassification => ({
     code,
     family: FAILURE_FAMILY[code],
@@ -127,21 +151,16 @@ export function classifyFailure(input: FailureInput): FailureClassification | nu
   const err = (input.error ?? "").slice(0, ERROR_SCAN_CHARS);
   if (!err) return null;
 
-  if (
-    /not logged in|please run \/login|invalid api key|authentication_error|oauth token (?:has )?(?:expired|been revoked)/i.test(
-      err,
-    )
-  ) {
+  // The harness's own wording first, then Claude Code's as a fallback: its patterns are generic
+  // enough ("not logged in", "invalid api key", "token expired") that other CLIs' errors matched
+  // them before #550, and a revoked token must not turn into no code at all.
+  const matches = (code: "auth_required" | "model_not_found") =>
+    texts.patterns[code]?.test(err) || (texts !== CLAUDE_FAILURES && CLAUDE_FAILURES.patterns[code]?.test(err));
+  if (matches("auth_required")) {
     const url = /https?:\/\/[^\s"'<>)]+/.exec(err)?.[0];
     return make("auth_required", url ? { loginUrl: url.replace(/[.,;]+$/, "") } : null);
   }
-  if (
-    /issue with the selected model|model[^\n]{0,80}(?:not found|does not exist|may not exist)|not_found_error[^\n]{0,80}model/i.test(
-      err,
-    )
-  ) {
-    return make("model_not_found");
-  }
+  if (matches("model_not_found")) return make("model_not_found");
   // "Rate limit reached" is a 429 (transient), not the account's usage limit. No bare "quota":
   // a 429 rate_limit_error message can mention one and is still transient.
   if (/usage limit|hit your (?:[\w-]+ )?limit|(?<!rate )limit reached|out of extra usage/i.test(err)) {

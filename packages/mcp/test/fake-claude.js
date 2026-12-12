@@ -8,6 +8,9 @@
  *   "error"    -> result with is_error=true
  *   "auth"     -> like "error", with a logged-out result text (doctor --probe advice)
  *   "hang"     -> emits init then sleeps forever (for cancel / timeout tests)
+ *   "hang-escape" -> like "hang", after starting a detached descendant (its own session, out
+ *                 of the process group) that keeps stdout open for 30 s; its pid goes to
+ *                 ./escaped.pid
  *   "crash"    -> exits 3 with no result line
  *   "empty"    -> text only, no tool_use, then a successful result (a run that did no work)
  *   "subagent" -> delegates to a project agent "reviewer" (task_started, nested
@@ -17,6 +20,8 @@
  *   "subagent-hang" -> same, but the process is killed before the hand-back
  *   "subagent-bash" -> like "subagent", after a main-session Bash call wrapped in
  *                 `task_type: "local_bash"` task lines (2026-11-10): not a subagent
+ *   "stderr-partial" -> like "subagent", after init writes a stderr line without its newline and
+ *                 waits, so the next stdout line arrives while that stderr line is still open
  *   "env"      -> like "ok", result text says whether CLAUDE_BIN reached the child
  *   "env-secret" -> like "ok", result text says what DF_TEST_SECRET is in the child and
  *                 whether PATH and HOME reached it (the environment allow-list)
@@ -195,6 +200,12 @@ out({
   claude_code_version: "9.9.9",
 });
 
+if (prompt === "stderr-partial") {
+  // A stderr warning without a trailing newline, then the stream-json goes on (#543).
+  process.stderr.write("Warning: slow disk");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+}
+
 const budgetStop = () => {
   out({
     type: "assistant",
@@ -303,6 +314,16 @@ if (resumeIdx >= 0) {
   process.exit(1);
 } else if (prompt === "hang") {
   setInterval(() => {}, 1000); // keep alive until killed
+} else if (prompt === "hang-escape") {
+  // A daemon started with setsid: its own session (out of our process group, so the group's
+  // signals miss it) that inherits stdout and outlives us. Its pid goes to escaped.pid in the cwd.
+  const daemon = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    detached: true,
+    stdio: ["ignore", "inherit", "ignore"],
+  });
+  daemon.unref();
+  writeFileSync("escaped.pid", String(daemon.pid));
+  setInterval(() => {}, 1000); // keep alive until killed
 } else if (prompt === "crash") {
   process.exit(3);
 } else if (prompt === "empty") {
@@ -333,7 +354,12 @@ if (resumeIdx >= 0) {
     stop_reason: "end_turn",
   });
   process.exit(0);
-} else if (prompt === "subagent" || prompt === "subagent-hang" || prompt === "subagent-bash") {
+} else if (
+  prompt === "subagent" ||
+  prompt === "subagent-hang" ||
+  prompt === "subagent-bash" ||
+  prompt === "stderr-partial"
+) {
   if (prompt === "subagent-bash") {
     // A plain Bash call in the main session: Claude Code wraps it in task lines of type
     // `local_bash` (shape verified on a run of 2026-11-10, claude-opus-5-5). Not a subagent.

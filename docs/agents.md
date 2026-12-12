@@ -82,7 +82,9 @@ see [where the unattended envelope lives](security.md#where-the-unattended-envel
 
 An agent file you edit by hand can break: invalid frontmatter (or an opening `---` that is never
 closed), an id another file in the same
-directory already has, or a `project:` that is not in `projects.yaml`. Duskfleet skips that one
+directory already has, no `id:` with a file name that is not a valid agent id (lowercase letters,
+digits, `-` or `_`: `My Agent.md` and `rev.agent.md` are skipped; add an `id:` or rename the
+file), or a `project:` that is not in `projects.yaml`. Duskfleet skips that one
 file and loads everything else, so the other agents keep running and their schedules keep firing.
 
 A frontmatter key Duskfleet does not know counts as invalid frontmatter: it is never dropped.
@@ -476,9 +478,13 @@ fields cap an agent per **UTC day** (from 00:00 UTC, whatever the schedule's tim
 
 - `max_daily_runs: <n>`: every run of the agent created since 00:00 UTC counts, whatever its
   outcome (failed, cancelled, a gate run of this agent, a resume). The `n + 1`-th is refused.
-- `max_daily_cost_usd: <x>`: once the recorded cost of the agent's runs since 00:00 UTC is at
-  or above `x`, the next run is refused. A run in progress is not stopped and adds its cost only
-  when it ends, so a day can end above `x` by at most one run's `max_budget_usd` per active run.
+- `max_daily_cost_usd: <x>`: once the counted cost of the agent's runs since 00:00 UTC is at
+  or above `x`, the next run is refused. A run whose cost is unknown (it crashed, timed out or
+  was killed before reporting one, or it is still running) counts as the cap it started with,
+  the same stand-in [monthly budgets](#unknown-costs-fail-closed) use: unknown costs fail closed.
+  So an agent whose runs keep failing is stopped early in the day, often after one such run when
+  its `max_budget_usd` is above `x`. A run in progress is not stopped; it never counts for more
+  than its `max_budget_usd`, so a day can end above `x` by at most one run's cap.
 
 A refusal throws before anything is spawned or recorded, with a message starting
 `daily cap: agent <id> ...`. It is not "busy": busy clears when a run ends, a cap only at the

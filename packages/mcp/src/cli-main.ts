@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
  *   duskfleet agents
  *   duskfleet agents create <id> [--model <m>] [--budget <usd>] [...] [--force] -- "<system prompt>"
  *   duskfleet projects
- *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"
+ *   duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"
  *   (every command takes --json and --verbose; run, runs, run-info, agents, projects, schedules and
  *   budgets print a human view without --json)
  *   duskfleet run --first [--project <absolute path>] [--harness <name>]   # the guided first run of init (first-run.ts)
@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
  */
 import { parseArgs, styleText } from "node:util";
 import {
+  AGENT_ID_PATTERN,
   assertAgentIdFree,
   type BudgetInput,
   budgetLabel,
@@ -57,6 +58,7 @@ import {
   linkToolCheck,
   loadConfig,
   mcpServerConfig,
+  PERMISSION_MODES,
   parseHolder,
   pathDefaulted,
   RUN_STATUSES,
@@ -67,9 +69,11 @@ import {
   SHIPPED_HARNESSES,
   sandboxSupport,
   setDefaultLogLevel,
+  startedSessionId,
   subagentView,
   summarizeRun,
 } from "@duskfleet/core";
+import { shippedHarnessLabels } from "./agent-clis.js";
 import { type App, bootstrap } from "./bootstrap.js";
 import { commandHelp, isCommand, unknownCommandText, wantsHelp } from "./cli-help.js";
 import { assertPortFree, ensureWeb, findWeb, parsePort, startDashboard } from "./dashboard.js";
@@ -98,7 +102,7 @@ import {
 } from "./mcp-register.js";
 import { PROBE_COST_NOTE, type ProbeReport, probeNotRun, runProbe } from "./probe.js";
 import {
-  AGENT_CREATE,
+  agentCreateCommand,
   agentKind,
   type DoctorReport,
   linkModelOverrides,
@@ -171,19 +175,22 @@ const INIT_HINT = "First time here? Run: npx duskfleet init";
 
 /** Usage on stderr with exit 2 (a wrong invocation), or on stdout with exit 0 when asked for (`--help`). */
 function usage(asked = false): never {
+  // Built from the registries (#557): a new harness or MCP host needs no edit here.
+  const harnesses = SHIPPED_HARNESSES.join("|");
+  const targets = MCP_TARGETS.join("|");
   (asked ? process.stdout : process.stderr).write(
     [
       "Duskfleet - A fleet of agents for your own machine.",
       "",
       "Usage:",
-      "  duskfleet init [--yes] [--mcp claude-code|claude-desktop|copilot|codex] [--harness claude|copilot|codex|cursor]",
+      `  duskfleet init [--yes] [--mcp ${targets}] [--harness ${harnesses}]`,
       "  duskfleet agents",
-      "  duskfleet agents create <id> [--harness claude|copilot|codex|cursor] [--model <m>] [--effort <level>] [--budget <usd>] [--permission-mode <mode>]",
+      `  duskfleet agents create <id> [--harness ${harnesses}] [--model <m>] [--effort <level>] [--budget <usd>] [--permission-mode <mode>]`,
       "                          [--allowed-tools <a,b>] [--disallowed-tools <a,b>] [--timeout <minutes>]",
       '                          [--description <text>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
       "  duskfleet projects",
-      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--no-wait] [--json [--full]] -- "<prompt>"',
-      "  duskfleet run --first [--project <absolute path>] [--harness claude|copilot|codex|cursor]",
+      '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"',
+      `  duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
       "  duskfleet runs [--status <status>] [--limit <n>] [--agent <id>]",
       "  duskfleet run-info <run_id> [--events]",
       "  duskfleet repair-subagents",
@@ -197,13 +204,13 @@ function usage(asked = false): never {
       "  duskfleet serve",
       "  duskfleet install-service [--print] [--no-keep-awake]",
       "  duskfleet uninstall-service",
-      "  duskfleet mcp register --target claude-code|claude-desktop|copilot|codex [--dry-run] [--yes]",
+      `  duskfleet mcp register --target ${targets} [--dry-run] [--yes]`,
       "  duskfleet mcp status",
       "  duskfleet doctor [--probe]",
       "  duskfleet --help",
       "  duskfleet --version",
       "",
-      "Agents run on Claude Code, GitHub Copilot CLI or Codex CLI: any one of the three is enough.",
+      `Agents run on ${shippedHarnessLabels()}: any one of them is enough.`,
       "",
       "Any command takes --verbose: info logs on stderr (default: warnings and errors only,",
       "except serve). DUSKFLEET_LOG_LEVEL=debug|info|warn|error overrides both.",
@@ -286,17 +293,71 @@ const AGENT_CREATE_DEFAULTS: Readonly<Record<string, AgentCreateDefaults>> = {
   [CURSOR_HARNESS]: { permissionMode: "dontAsk", timeoutMinutes: 10 },
 };
 
-function csv(value: string): string[] {
-  return value
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+const CLOSER: Record<string, string> = { "(": ")", "{": "}" };
+
+/** True when every `(` and `{` in `rule` is closed by its own kind, in order (#534). */
+function balanced(rule: string): boolean {
+  const open: string[] = [];
+  for (const ch of rule) {
+    if (ch === "(" || ch === "{") open.push(CLOSER[ch] as string);
+    else if ((ch === ")" || ch === "}") && open.pop() !== ch) return false;
+  }
+  return open.length === 0;
+}
+
+/**
+ * `--allowed-tools` / `--disallowed-tools` to rules (#534): split on commas outside parentheses
+ * and braces, so `Bash(git log --format=%h,%s:*)` or `Edit(src/**\/*.{ts,tsx})` stays one rule,
+ * and refuse an entry whose parentheses or braces are unbalanced, naming it, before any file is
+ * written: a split rule would no longer match what the user meant.
+ */
+function toolRules(flag: string, value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "(" || ch === "{") depth++;
+    else if (ch === ")" || ch === "}") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      parts.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start));
+  const rules = parts.map((s) => s.trim()).filter(Boolean);
+  for (const rule of rules) {
+    if (!balanced(rule)) throw new Error(`--${flag}: "${rule}" has unbalanced parentheses or braces`);
+  }
+  return rules;
 }
 
 function numberFlag(name: string, value: string): number {
   const n = Number(value);
   if (value.trim() === "" || !Number.isFinite(n)) throw new Error(`--${name} must be a number, got "${value}"`);
   return n;
+}
+
+/** Permission modes `agents create` may write: bypassPermissions stays a hand-edited choice. */
+const CLI_PERMISSION_MODES: readonly string[] = PERMISSION_MODES.filter((m) => m !== "bypassPermissions");
+
+/** The `agents create` flag that sets an agent field, to name it in a schema refusal (#509). */
+const AGENT_CREATE_FLAGS: Readonly<Record<string, string>> = {
+  id: "agent id",
+  description: "--description",
+  harness: "--harness",
+  permission_mode: "--permission-mode",
+  allowed_tools: "--allowed-tools",
+  disallowed_tools: "--disallowed-tools",
+  timeout_minutes: "--timeout",
+  max_budget_usd: "--budget",
+  model: "--model",
+  effort: "--effort",
+  system_prompt: "system prompt",
+};
+
+function agentCreateFlag(field: string): string {
+  return Object.hasOwn(AGENT_CREATE_FLAGS, field) ? (AGENT_CREATE_FLAGS[field] as string) : field;
 }
 
 /** `agents create <id> [flags] -- "<system prompt>"` to the raw fields of a kind `own` agent. */
@@ -320,6 +381,25 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
   });
   const [id, ...words] = positionals;
   if (!id) commandUsage("agents", 'agents create needs an agent id: agents create <id> -- "<system prompt>"');
+  // Named here, like --harness, rather than as the schema's issue list (#509).
+  if (!AGENT_ID_PATTERN.test(id)) {
+    commandUsage(
+      "agents",
+      `agent id must be lowercase letters, digits, - or _, starting with a letter or digit, got "${id}"`,
+    );
+  }
+  const permissionMode = values["permission-mode"];
+  // bypassPermissions is a valid mode this command refuses with its own message, below.
+  if (
+    permissionMode !== undefined &&
+    permissionMode !== "bypassPermissions" &&
+    !CLI_PERMISSION_MODES.includes(permissionMode)
+  ) {
+    commandUsage(
+      "agents",
+      `--permission-mode must be one of ${CLI_PERMISSION_MODES.join(", ")}, got "${permissionMode}"`,
+    );
+  }
   const harness = values.harness ?? DEFAULT_HARNESS;
   // Own keys only: a plain-object lookup would let --harness toString or __proto__ through.
   const defaults = Object.hasOwn(AGENT_CREATE_DEFAULTS, harness) ? AGENT_CREATE_DEFAULTS[harness] : undefined;
@@ -340,7 +420,8 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
     );
   }
   // A flag the harness cannot honour is still written: createAgentFromFields refuses it by name.
-  const allowed = values["allowed-tools"] !== undefined ? csv(values["allowed-tools"]) : defaults.allowedTools;
+  const allowed =
+    values["allowed-tools"] !== undefined ? toolRules("allowed-tools", values["allowed-tools"]) : defaults.allowedTools;
   const budget = values.budget !== undefined ? numberFlag("budget", values.budget) : defaults.maxBudgetUsd;
   const fields: Record<string, unknown> = {
     id,
@@ -355,7 +436,8 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
   if (values.model) fields["model"] = values.model;
   // Validated (EFFORT_LEVELS, the harness's capability) by the one create path, like create_agent.
   if (values.effort !== undefined) fields["effort"] = values.effort;
-  if (values["disallowed-tools"] !== undefined) fields["disallowed_tools"] = csv(values["disallowed-tools"]);
+  if (values["disallowed-tools"] !== undefined)
+    fields["disallowed_tools"] = toolRules("disallowed-tools", values["disallowed-tools"]);
   return { id, fields, force: values.force };
 }
 
@@ -780,7 +862,14 @@ async function main(): Promise<void> {
         const app = await open();
         const config = app.config;
         const existing = assertAgentIdFree(config, id, force, "--force", null);
-        const agent = createAgentFromFields("own", fields, config, () => app.runs.reloadConfig(), app.harnesses.lookup);
+        const agent = createAgentFromFields(
+          "own",
+          fields,
+          config,
+          () => app.runs.reloadConfig(),
+          app.harnesses.lookup,
+          agentCreateFlag,
+        );
         const { systemPrompt: _p, ...shown } = agent;
         // Human: the acknowledgement on stdout says it. --json: on stderr, stdout stays the object.
         if (jsonOutput) {
@@ -812,13 +901,17 @@ async function main(): Promise<void> {
         };
       });
       // Human: the empty state is on stdout. --json: the hint on stderr, stdout stays `[]`.
+      // The hint names a harness this process registered (#557): no Claude model without Claude Code.
+      const registered = app.harnesses.names();
       if (agents.length === 0 && jsonOutput) {
-        process.stderr.write(`no agents yet: Duskfleet ships none. Create your first one with\n  ${AGENT_CREATE}\n`);
+        process.stderr.write(
+          `no agents yet: Duskfleet ships none. Create your first one with\n  ${agentCreateCommand(registered)}\n`,
+        );
       }
       // Agent files that do not load: after the table; --json keeps stdout the array, so on stderr.
       const skipped = app.config.skippedAgents ?? [];
       if (jsonOutput) for (const s of skipped) process.stderr.write(`${skippedAgentLine(s)}\n`);
-      print(agents, (value, opts) => renderAgents(value, opts, skipped));
+      print(agents, (value, opts) => renderAgents(value, opts, skipped, registered));
       return done();
     }
     case "projects": {
@@ -995,6 +1088,16 @@ async function main(): Promise<void> {
       return done(error || (probe && !probe.ok) ? 1 : 0);
     }
     case "run": {
+      // --no-wait was removed (#541): the CLI's shutdown killed the run as it exited. Name the
+      // replacement instead of parseArgs' generic "unknown option".
+      const dashDash = rest.indexOf("--");
+      const flags = dashDash === -1 ? rest : rest.slice(0, dashDash);
+      if (flags.some((arg) => arg === "--no-wait" || arg.startsWith("--no-wait="))) {
+        commandUsage(
+          "run",
+          "--no-wait was removed: a run lives only as long as the CLI that started it. To fire an agent from a script or a git hook, give it a schedule and call `duskfleet schedules run-now <id or name>`",
+        );
+      }
       const { values, positionals } = parseArgs({
         args: rest,
         allowPositionals: true,
@@ -1005,7 +1108,6 @@ async function main(): Promise<void> {
           model: { type: "string", short: "m" },
           effort: { type: "string" },
           title: { type: "string" },
-          "no-wait": { type: "boolean", default: false },
           full: { type: "boolean", default: false },
           first: { type: "boolean", default: false },
           harness: { type: "string" },
@@ -1023,7 +1125,6 @@ async function main(): Promise<void> {
           values.effort !== undefined ||
           values.title !== undefined ||
           values["project-id"] ||
-          values["no-wait"] ||
           values.full
         ) {
           throw new Error(
@@ -1072,10 +1173,10 @@ async function main(): Promise<void> {
       if (values.title !== undefined) input.title = values.title;
 
       let run = await app.runs.startRun(input);
-      process.stderr.write(`run ${run.id} started (session ${run.claudeSessionId})\nlog: ${run.logPath}\n`);
-      if (!values["no-wait"]) {
-        run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
-      }
+      // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
+      const session = startedSessionId(run, app.harnesses.lookup);
+      process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
+      run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
       // --full implies JSON: the untrimmed record. --json: the trimmed one, and for a run that did
       // not end clean the cause and fix first, on stderr, as before. Else the human result on stdout.
       if (values.full || jsonOutput) {
@@ -1086,7 +1187,7 @@ async function main(): Promise<void> {
       } else {
         print(run, renderRunResult);
       }
-      return done(run.status === "completed" || run.status === "running" ? 0 : 1);
+      return done(run.status === "completed" ? 0 : 1);
     }
     case "runs": {
       const { values } = parseArgs({
@@ -1095,6 +1196,10 @@ async function main(): Promise<void> {
       });
       if (values.status && !(RUN_STATUSES as readonly string[]).includes(values.status)) {
         commandUsage("runs", `unknown status "${values.status}": one of ${RUN_STATUSES.join(", ")}`);
+      }
+      // Whole numbers from 1 only: anything else used to reach SQLite as `LIMIT ?` (#529).
+      if (values.limit !== undefined && !/^\s*[1-9]\d*\s*$/.test(values.limit)) {
+        commandUsage("runs", `--limit must be a whole number from 1, got "${values.limit}"`);
       }
       const app = await open();
       const filter: Parameters<typeof app.runs.listRuns>[0] = {};
@@ -1121,8 +1226,8 @@ async function main(): Promise<void> {
         const app = await open();
         // Only stamps run_requested_at: the lease holder (normally the service) fires the
         // schedule on its next tick. Nothing is spawned here, so this is the command to call
-        // from a git hook or any script that must return at once (`run --no-wait` would exit
-        // before the run's stream is read).
+        // from a git hook or any script that must return at once (a `run` lives only as long as
+        // the CLI that started it).
         const schedule = app.scheduler.requestRun(target);
         if (!schedule) {
           process.stderr.write(`schedule not found: ${target}\n`);

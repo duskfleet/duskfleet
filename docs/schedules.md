@@ -14,8 +14,18 @@ to one) and model and effort overrides.
 45 7 * * 1-5       weekdays at 07:45
 ```
 
+A yearly date fires on that date every year; `0 9 29 2 *` fires on each 29 February, the
+next leap day (up to eight years away, as from 2096 to 2104). A cron with no real calendar
+day, such as `0 9 31 2 *`, `0 9 31 4 *` or `0 9 31 2 */1` (see the day-field rule below), is refused at create and update ("never fires")
+instead of being stored as an enabled schedule with no next run.
+
 The cron parser is in-house (no dependency) and DST-safe: it re-derives local time per
 candidate minute, so a schedule at 08:00 fires at 08:00 on both sides of a clock change.
+On the night clocks go back, a fixed-time schedule (no `*` in the minute or hour field, such
+as `30 1 * * *`) whose time falls in the repeated hour fires once, at the first occurrence of
+that local time; schedules with `*` there (`*/30 1 * * *`, `30 * * * *`) fire in both copies
+of the hour, since they count elapsed time. A time skipped when clocks go forward does not
+fire that day.
 
 Day-of-month and day-of-week follow Vixie cron (cronie, the Linux default). When neither field
 starts with `*`, either one matching fires: `0 9 1 * 1` runs on the 1st and on every Monday.

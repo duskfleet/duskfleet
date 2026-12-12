@@ -12,7 +12,8 @@
  *
  * `nextFire` walks forward one minute (or one hour when the hour cannot match)
  * and re-derives the local time of each candidate through Intl, so DST shifts
- * cannot make it skip a valid instant.
+ * cannot make it skip a valid instant. A fixed-time job (`fixedTime`) skips the second
+ * occurrence of a local time repeated when clocks go back, so it fires once that night.
  */
 
 export interface CronSpec {
@@ -27,6 +28,13 @@ export interface CronSpec {
   /** The field starts with `*` (Vixie's DOM_STAR / DOW_STAR): day fields then AND, never OR. */
   domStar: boolean;
   dowStar: boolean;
+  /**
+   * Neither the minute nor the hour field contains `*` (as in Vixie cron): a fixed local
+   * time such as `30 1 * * *`. On the night clocks go back it fires once, at the first
+   * occurrence of the repeated local time; jobs with `*` there (every N minutes, `0 * * * *`)
+   * fire on both, since they count elapsed time.
+   */
+  fixedTime: boolean;
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -53,6 +61,7 @@ export function parseCron(expression: string): CronSpec {
     dowRestricted: dow !== "*",
     domStar: dom.startsWith("*"),
     dowStar: dow.startsWith("*"),
+    fixedTime: !min.includes("*") && !hr.includes("*"),
   };
 }
 
@@ -62,6 +71,26 @@ function normalizeDow(set: Set<number>): Set<number> {
     set.add(0);
   }
   return set;
+}
+
+/** Days in each month (1-12), February counted with its leap day. */
+const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Refuse a cron with no calendar day to fire on: a day-of-month that none of its months has
+ * (`0 9 31 2 *`, `0 9 31 4 *`, `0 9 31 2 * /1`). A restricted day-of-week saves it only when the
+ * two day fields OR (neither starts with `*`): it then fires on its weekdays too. 29 February is
+ * a real day: `nextFire` reaches the next leap day.
+ */
+export function assertCronFires(spec: CronSpec): void {
+  if (!spec.domRestricted) return;
+  if (spec.dowRestricted && !spec.domStar && !spec.dowStar) return;
+  const months = [...spec.month];
+  if (months.some((m) => [...spec.dayOfMonth].some((d) => d <= MONTH_DAYS[m - 1]!))) return;
+  const names = months.sort((a, b) => a - b).map((m) => MONTHS[m - 1]);
+  throw new CronError(
+    `cron "${spec.expression}" never fires: day ${[...spec.dayOfMonth].sort((a, b) => a - b).join(",")} does not exist in ${names.join(",")}`,
+  );
 }
 
 function parseField(field: string, min: number, max: number, names: string[] | null, label: string): Set<number> {
@@ -157,7 +186,12 @@ export function localParts(date: Date, timeZone: string): LocalParts {
 }
 
 function matches(spec: CronSpec, p: LocalParts): boolean {
-  if (!spec.minute.has(p.minute) || !spec.hour.has(p.hour) || !spec.month.has(p.month)) return false;
+  return spec.minute.has(p.minute) && spec.hour.has(p.hour) && dayMatches(spec, p);
+}
+
+/** The local day of `p` (month, day-of-month, weekday) is one the spec fires on. */
+function dayMatches(spec: CronSpec, p: LocalParts): boolean {
+  if (!spec.month.has(p.month)) return false;
   const domOk = spec.dayOfMonth.has(p.day);
   const dowOk = spec.dayOfWeek.has(p.weekday);
   // Vixie cron: OR only when neither day field starts with `*`; a bare `*` holds every value, so AND is exact.
@@ -168,19 +202,44 @@ function matches(spec: CronSpec, p: LocalParts): boolean {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+/** Local wall time of `p` read as if it were UTC, in ms (minute precision). */
+function wallMs(p: LocalParts): number {
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+}
+
+/**
+ * True when the local wall time `p` of the whole-minute instant `t` already occurred earlier,
+ * i.e. `t` is in the hour repeated after clocks go back. The UTC offset three hours before is
+ * the pre-change one (no zone changes twice within three hours); when it is larger, the same
+ * wall time happened `offset difference` ms earlier, provided that earlier instant still shows it.
+ */
+function isRepeatedWallTime(t: number, p: LocalParts, timeZone: string): boolean {
+  const offset = wallMs(p) - t;
+  const before = t - 3 * HOUR;
+  const offsetBefore = wallMs(localParts(new Date(before), timeZone)) - before;
+  if (offsetBefore <= offset) return false;
+  const earlier = t - (offsetBefore - offset);
+  return wallMs(localParts(new Date(earlier), timeZone)) === wallMs(p);
+}
+
 /**
  * First instant strictly after `after` that matches the spec in `timeZone`.
- * Returns null when nothing matches within `horizonDays`.
+ * Returns null when nothing matches within `horizonDays`. The default covers the longest gap
+ * between two 29 Februaries (eight years, across a century year such as 2100).
  */
-export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 400): Date | null {
+export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 8 * 366 + 1): Date | null {
   let t = Math.floor(after.getTime() / MINUTE) * MINUTE + MINUTE; // next whole minute
   const limit = after.getTime() + horizonDays * 24 * HOUR;
   while (t <= limit) {
     const d = new Date(t);
     const p = localParts(d, timeZone);
-    if (matches(spec, p)) return d;
+    if (matches(spec, p) && !(spec.fixedTime && isRepeatedWallTime(t, p, timeZone))) return d;
     // Nothing in this hour can match: jump to the next hour boundary (DST-safe, re-derived each loop).
-    if (!spec.hour.has(p.hour) || !spec.month.has(p.month)) t += (60 - p.minute) * MINUTE;
+    // When nothing on this local day can match, first jump to 23:00 (a clock change on the way lands
+    // an hour early or at midnight, never past it): years of non-matching days stay cheap.
+    const dayOk = dayMatches(spec, p);
+    if (!dayOk && p.hour < 23) t += ((23 - p.hour) * 60 - p.minute) * MINUTE;
+    else if (!dayOk || !spec.hour.has(p.hour)) t += (60 - p.minute) * MINUTE;
     else t += MINUTE;
   }
   return null;

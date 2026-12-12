@@ -14,11 +14,10 @@ npx duskfleet doctor --probe                             # plus one real hello r
 npx duskfleet run --project ~/Documents/Projects/my-app -- "Add a README section describing the build"
 npx duskfleet run --project my-app --agent my-reviewer --model sonnet -- "Review src/ for obvious bugs"   # registered id or path (--project-id is the explicit form)
 npx duskfleet run --project my-app --agent my-reviewer --effort low -- "..."   # override the agent's effort for this run (low, medium, high, xhigh, max)
-npx duskfleet run --no-wait --project /path -- "..."     # return immediately (see the note below)
 npx duskfleet run --project my-app --title "fix #381" -- "..."   # list the run under a title instead of the first prompt line (max 120 chars)
 npx duskfleet run --project . --agent fixer -- "..."     # relative path: resolved from the shell's directory
 npx duskfleet run --first [--project /path]              # the guided first run of init again (haiku, costs cents)
-npx duskfleet runs --status completed --limit 10
+npx duskfleet runs --status completed --limit 10   # --limit: a whole number from 1 (default 20, at most 200)
 npx duskfleet run-info <run_id> --events   # includes subagents; --events adds the timeline
 npx duskfleet repair-subagents             # backfill subagent rows of finished runs from their logs
 npx duskfleet agents                                     # empty list + a hint to agents create on a fresh install
@@ -114,7 +113,9 @@ What the list commands show:
 - `agents`: id, kind (`own` / `link`), source (`builtin` / `user`), model (`default` = the Claude
   Code default, `agent` = a link that uses its project agent's model), bound project (`none`),
   budget and timeout per run, description. With no agent: `no agents yet` and the `agents create`
-  command (with `--json`: `[]`, the hint on stderr).
+  command (with `--json`: `[]`, the hint on stderr). That command, here and in `doctor`, is Claude
+  Code's (`--model haiku`) when Claude Code is found, else `--harness <name>` of the first agent
+  CLI found, with no Claude model.
 - `projects`: the `allowed_project_roots` in the header (`any directory` when there are none),
   then id, path (home as `~`) and the agents bound to each project (`+n` when they do not fit).
 - `schedules`: the scheduler first (enabled or disabled, whether a process ticks, its holder and
@@ -241,7 +242,8 @@ skips that question), then:
    step's promise: `permission_mode: dontAsk`, Edit, Write and NotebookEdit disallowed, no
    write, Bash or MCP tool allowed, `inherit_mcp` off, a budget of at most $0.25, and no binding
    to another project. Otherwise the step stops before registering anything and names what
-   to change. On the other CLIs the agent has only fields that CLI honours: Copilot gets
+   to change. A `first-run` file that does not load (a skipped agent, `duskfleet agents` lists
+   it) is never written over: the step stops the same way and names the file. On the other CLIs the agent has only fields that CLI honours: Copilot gets
    `harness: copilot`, no model, no budget, `allowed_tools: [read]`, `disallowed_tools: [write,
    shell]`; Codex gets `harness: codex`, no model, no budget, no tool rules, and `dontAsk` (its
    read-only sandbox). Without `--harness`, an existing `first-run` whose CLI is usable here
@@ -285,7 +287,7 @@ A run with no agent, when none exists, fails with
 
 On stderr, the run id and its log as it starts. On stdout, once it ends, one header line
 (`run <id> <glyph status> · <duration> · <cost>`, an estimated cost marked `~`, an unpriced one
-`?`); when the run did not end clean (failed, timed out, cancelled, or completed but
+its tokens in + out, `4.0k tk`, or `?` when none were recorded); when the run did not end clean (failed, timed out, cancelled, or completed but
 [needs review](dashboard.md#needs-review)), three lines follow: the cause in one line, the fix when
 there is one, and where to look next; then the log path. A run against a Claude that is not
 logged in:
@@ -300,8 +302,15 @@ log: <data>/logs/7f3c9a2e-....jsonl
 
 The fix lines come from one table in core (`FAILURE_FIXES` per error code, `REVIEW_REASON_FIXES`
 per review reason, plus a `claude` binary that was not found), the same one `doctor --probe`
-uses for its advice. A permission denial names the denied tools. The exit code is 0 for
-`completed` or, with `--no-wait`, `running`; 1 otherwise.
+uses for its advice. A line that names the CLI (not logged in, unknown model, non-zero exit,
+binary not found) names the run's own harness: a Cursor run without a login gets
+`Cursor Agent CLI is not authenticated: run "cursor-agent login" ...`, never a Claude Code hint.
+Each harness's error patterns and fix texts live in one file of core
+(`execution/harness-failures.ts`); a harness's own patterns are tried first, then Claude Code's
+generic ones (not logged in, invalid API key, expired token, unknown model) as a fallback. A
+binary not found is only the executor's own spawn error, never a `spawn ... ENOENT` of a tool the
+CLI ran. A permission denial names the denied tools. The exit code is 0 for
+`completed`, 1 otherwise.
 
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /
 more block on stderr as before. The record leaves out `command.argv` (the full spawned command
@@ -337,6 +346,10 @@ harness codex`), as for `create_agent`; see [Harnesses](harnesses.md).
 | `--description <text>` | `description` | empty |
 | `--prompt-file <file>` | body (system prompt) | instead of the text after `--` |
 | `--force` | | overwrite an agent with the same id (a builtin id becomes a user override) |
+
+Both tool flags split on commas outside parentheses and braces, so `Bash(git log --format=%h,%s:*)`
+or `Edit(src/**/*.{ts,tsx})` stays one rule; an entry whose parentheses or braces are unbalanced is
+refused by name before any file is written.
 
 It prints the agent it wrote (and a line when it replaced one with the same id) and, on stderr, the
 file and the next command; with `--json`, stdout is `{ created, overrode, agent }`.
@@ -410,9 +423,9 @@ are listed under Artifacts, `artifacts` in `--json`, the same field as `get_run`
 
 ## Firing an agent from a script or a git hook
 
-`run --no-wait` prints the run id and exits, but the run's stream-json is read by the process
-that spawned it: once the CLI exits nobody records the result and the row stays `running`. Use it
-only to kick a run from an interactive shell you will inspect afterwards.
+`run` waits for the run to end: the run's stream-json is read by the process that spawned it, and
+the run lives only as long as that process. (`run --no-wait` was removed for that reason: the
+CLI's exit stopped the run it had just started; it is now a usage error pointing here.)
 
 For a hook or any script that must return at once, trigger a schedule instead:
 
@@ -497,7 +510,10 @@ usage` when both kinds are listed. `runs --json` prints the same total as one li
 your Claude subscription`. The human table ends with `total $x · ~ estimated · ? unpriced, not
 in the total (n)`: in its COST column `$0.08` is reported, `~$0.21` estimated (an API value, not
 billed), `<$0.01` (or `~<$0.01`) a run that cost something but less than a cent, and `?` unpriced
-(ended without a cost). The total sums the real values and follows the same rule: `total <$0.01`
+(ended without a cost). An unpriced run that recorded tokens (Codex, Cursor, Copilot) shows them
+instead, in + out, as `4.0k tk`, and the footer then reads `tk unpriced, not in the total (n), tk =
+tokens in + out`; `run-info` prints the full counts on a `tokens` line under Usage (`3,631 in · 325
+out`, cache read and cache write when non-zero) for every run that recorded them. The total sums the real values and follows the same rule: `total <$0.01`
 when the listed runs cost something but less than a cent together, `total $0.00` only when they
 cost nothing (estimates are marked by `· ~ estimated`, not on the number). The same notation is
 used for one run's cost in `run`, in the LAST RUN column of `schedules`, in the `doctor` probe,
@@ -515,8 +531,8 @@ run. Null when the failure matches no code, and for runs recorded before it exis
 
 | `errorCode` | `errorFamily` | From |
 |---|---|---|
-| `auth_required` | `setup` | "Not logged in", "Please run /login", invalid API key, expired OAuth token; `errorDetail.loginUrl` when the message gives a URL |
-| `model_not_found` | `setup` | "issue with the selected model", a model that does not exist, `not_found_error` on a model |
+| `auth_required` | `setup` | the run's CLI says it has no login. Claude Code: "Not logged in", "Please run /login", invalid API key, expired OAuth token; Cursor: "Authentication required"; Copilot: "No authentication information found". `errorDetail.loginUrl` when the message gives a URL |
+| `model_not_found` | `setup` | the run's CLI refuses the model. Claude Code: "issue with the selected model", a model that does not exist, `not_found_error` on a model; Codex: "model is not supported"; Cursor and Copilot: "Cannot use this model", Copilot also "Model ... is not available" |
 | `max_turns_exhausted` | `limit` | result subtype or terminal reason `max_turns` (`error_max_turns`) |
 | `provider_quota` | `limit` | usage limit reached / "hit your limit" / "hit your 5-hour limit"; `errorDetail.retryNotBefore` (ISO) from `limit reached\|<epoch>`, "resets at <ISO>" or "resets 3pm (Europe/London)" |
 | `transient_upstream` | `transient` | API errors 429, 503, 529, `overloaded`, `rate_limit_error`: a later retry may work |

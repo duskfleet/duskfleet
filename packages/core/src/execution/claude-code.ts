@@ -24,6 +24,7 @@ import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { allowListedMcpPrefixes, missingMcpServers } from "./mcp.js";
 import { sandboxSettings } from "./sandbox.js";
 import { effectivePath } from "./search-path.js";
+import { releaseStdioAfterExit } from "./stdio-release.js";
 import { createStreamState, ingestLine, isSessionNotFound, looksLikeContextExhaustion } from "./stream-json.js";
 import {
   type ExecutionEvent,
@@ -51,6 +52,8 @@ export interface ClaudeCodeExecutorOptions {
    * (then SIGKILL after the kill grace). Default 5 s; tests shorten it.
    */
   resultGraceMs?: number;
+  /** Time between SIGTERM and SIGKILL when the group is ended. Default 5 s; tests shorten it. */
+  killGraceMs?: number;
   /**
    * `claude.env_passthrough`, for `claude --version` (which has no request). A run gets its own
    * list in `ExecutionRequest.envPassthrough`, re-read from the config on every run.
@@ -64,7 +67,8 @@ const KILL_GRACE_MS = 5_000;
 const RESULT_GRACE_MS = 5_000;
 /**
  * The child leads its own process group, so a signal reaches what it spawned too (hooks,
- * shells) and a grandchild holding stdout open cannot keep the run alive. Windows has no
+ * shells) and a grandchild holding stdout open cannot keep the run alive (one that left the
+ * group is cut off by `releaseStdioAfterExit` after the SIGKILL). Windows has no
  * process groups (and `detached` would open a console there).
  */
 const OWN_PROCESS_GROUP = process.platform !== "win32";
@@ -210,6 +214,7 @@ export class ClaudeCodeExecutor implements Executor {
     const billingType = billingTypeOf(env);
     const required = req.resumeSessionId ? [] : (req.requiredMcpServers ?? []);
     const resultGraceMs = this.options.resultGraceMs ?? RESULT_GRACE_MS;
+    const killGraceMs = this.options.killGraceMs ?? KILL_GRACE_MS;
 
     /** Signal the current child's whole process group (the child alone where there are no groups). */
     const signal = (sig: NodeJS.Signals) => {
@@ -225,12 +230,17 @@ export class ClaudeCodeExecutor implements Executor {
       child.kill(sig);
     };
 
-    /** SIGTERM the group now, SIGKILL it if it is still there after the grace. */
+    /**
+     * SIGTERM the group now, SIGKILL it if it is still there after the grace, then stop waiting
+     * for pipes a descendant outside the group may still hold (#542).
+     */
     const endGroup = () => {
       signal("SIGTERM");
       killTimer = setTimeout(() => {
-        if (!closed) signal("SIGKILL");
-      }, KILL_GRACE_MS);
+        if (closed || !child) return;
+        signal("SIGKILL");
+        releaseStdioAfterExit(child);
+      }, killGraceMs);
     };
 
     const terminate = (reason: ExecutionResult["outcome"]) => {
@@ -312,7 +322,7 @@ export class ClaudeCodeExecutor implements Executor {
         proc.stderr!.setEncoding("utf8");
         proc.stderr!.on("data", (chunk: string) => {
           stderrTail = (stderrTail + chunk).slice(-4000);
-          logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+          logStream?.writeStderr(chunk);
           emit({ type: "stderr", text: chunk });
         });
 

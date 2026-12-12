@@ -45,8 +45,10 @@ import {
 } from "./copilot-jsonl.js";
 import { copilotRuleRefusal } from "./copilot-rules.js";
 import { COPILOT_CAPABILITIES, COPILOT_HARNESS, linkBodyRefusal } from "./harness.js";
+import { COPILOT_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { effectivePath } from "./search-path.js";
+import { releaseStdioAfterExit } from "./stdio-release.js";
 import type {
   ExecutionEvent,
   ExecutionHandle,
@@ -66,6 +68,8 @@ export interface CopilotExecutorOptions {
   envPassthrough?: string[];
   /** How long the process group may outlive the `result` line before it is ended. Default 5 s. */
   resultGraceMs?: number;
+  /** Time between SIGTERM and SIGKILL when the group is ended. Default 5 s. */
+  killGraceMs?: number;
 }
 
 /** Name of the agent file the persona is written to (`<tmp>/.github/agents/<name>.agent.md`). */
@@ -160,7 +164,9 @@ export class CopilotExecutor implements Executor {
         },
         (err, stdout) => {
           if (err) reject(err);
-          else resolve(stdout.trim());
+          // Copilot prints a second line ("Run 'copilot update' ...", seen on 1.0.116, #548):
+          // keep the first one, or the doctor/init lines wrap.
+          else resolve(stdout.trim().split(/\r?\n/, 1)[0]?.trim() ?? "");
         },
       );
     });
@@ -247,8 +253,10 @@ export class CopilotExecutor implements Executor {
     const endGroup = () => {
       signal("SIGTERM");
       killTimer = setTimeout(() => {
-        if (!closed) signal("SIGKILL");
-      }, KILL_GRACE_MS);
+        if (closed) return;
+        signal("SIGKILL");
+        releaseStdioAfterExit(child); // a descendant outside the group may hold the pipes (#542)
+      }, this.options.killGraceMs ?? KILL_GRACE_MS);
     };
     const terminate = (reason: ExecutionResult["outcome"]) => {
       if (outcome || closed) return;
@@ -324,7 +332,7 @@ export class CopilotExecutor implements Executor {
         const window = stderrTail + chunk; // the tail before the cut: a line split across chunks still matches
         if (!stderrSessionNotFound && isCopilotSessionNotFound(0, window)) stderrSessionNotFound = true;
         stderrTail = window.slice(-4000);
-        logStream?.write(`#stderr ${chunk.replace(/\n(?!$)/g, "\n#stderr ")}`);
+        logStream?.writeStderr(chunk);
         emit({ type: "stderr", text: chunk });
       });
       child.on("error", (err) => {
@@ -490,14 +498,17 @@ function finalResult(input: {
     contextExhausted: false,
     sessionNotFound: input.sessionNotFound,
     // Only the error text of a failed run is classified; no fixture shows a rate limit yet.
-    failure: classifyFailure({
-      outcome: input.outcome,
-      error: input.outcome === "failed" ? input.error : null,
-      terminalReason: null,
-      subtype: null,
-      stopReason: null,
-      endedAt: input.endedAt,
-    }),
+    failure: classifyFailure(
+      {
+        outcome: input.outcome,
+        error: input.outcome === "failed" ? input.error : null,
+        terminalReason: null,
+        subtype: null,
+        stopReason: null,
+        endedAt: input.endedAt,
+      },
+      COPILOT_FAILURES,
+    ),
     rawResult: state.result || input.usageFile ? { result: state.result?.raw ?? null, usage: input.usageFile } : null,
     subagents: [],
   };

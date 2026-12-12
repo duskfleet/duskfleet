@@ -62,7 +62,7 @@ Requirements: a supported platform (below), Node.js **24+** (built-in `node:sqli
 addons; `.nvmrc` pins it, and an older Node gets `Duskfleet needs Node 24 or newer; you have
 vX.Y.Z`), and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and
 **logged in** for the user that runs Duskfleet (Duskfleet does not manage authentication).
-GitHub Copilot CLI or Codex CLI works too: **any one of the three is enough** (`init` lists
+GitHub Copilot CLI, Codex CLI or Cursor Agent CLI works too: **any one of the four is enough** (`init` lists
 what it found; the steps below use Claude Code, see [Harnesses](docs/harnesses.md) and
 [`agents create --harness`](docs/cli.md#agents-create) for the others).
 Only runs need the login: before it, `init`, `doctor`, `agents create`, the other read-only
@@ -240,7 +240,7 @@ with diagrams: [How it works](docs/how-it-works.md).
 | **Dashboard** | Runs with cost, timeline and issues; a run that hit a permission denial is "needs review", never green. [Dashboard](docs/dashboard.md) |
 | **MCP tools** | 19 tools to create agents, start and inspect runs and manage schedules from a chat. [MCP server](docs/mcp-server.md) |
 | **CLI** | The same operations from a terminal, plus `serve` and `install-service` for the scheduler. [CLI](docs/cli.md) |
-| **Harnesses** | One run path, one adapter per agent CLI: Claude Code, GitHub Copilot CLI and Codex CLI; an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
+| **Harnesses** | One run path, one adapter per agent CLI: Claude Code, GitHub Copilot CLI, Codex CLI and Cursor Agent CLI; an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
 
 ## Commands
 
@@ -252,7 +252,7 @@ option: [CLI](docs/cli.md).
 | Command | What it does |
 |---|---|
 | `doctor` | Claude binary and version, where config and data live, scheduler state. [CLI](docs/cli.md#doctor-logs-and-diffs) |
-| `run --project <id or path> --agent <id> [--model <m>] [--no-wait] -- "<task>"` | Starts one run and prints its record. [CLI](docs/cli.md) |
+| `run --project <id or path> --agent <id> [--model <m>] -- "<task>"` | Starts one run, waits for it to end and prints its record. [CLI](docs/cli.md) |
 | `runs` | Lists recorded runs, with `needsReview` and the reasons. [CLI](docs/cli.md#what-a-run-records) |
 | `run-info <run_id> [--events]` | One run in full, subagents included; `--events` adds the timeline. [CLI](docs/cli.md) |
 | `agents`, `projects`, `schedules` | Lists agents, registered projects and schedules. [CLI](docs/cli.md) |
