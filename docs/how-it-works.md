@@ -62,7 +62,7 @@ claude -p --output-format stream-json ...   # cwd = the target project
 
 The other harnesses have their own command lines (`copilot --output-format json`,
 `codex exec --json ... -`, `cursor-agent -p --output-format stream-json`; the table in
-[Harnesses](harnesses.md#what-the-three-harnesses-look-like-through-the-seam)).
+[Harnesses](harnesses.md#what-claude-codex-and-copilot-look-like-through-the-seam)).
 
 The [agent](agents.md) decides the rest of the command line: its permission mode, its model,
 and what its harness supports of the rest. On Claude Code that is its tool allow-list, its
