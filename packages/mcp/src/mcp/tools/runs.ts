@@ -83,6 +83,8 @@ export function registerRunTools(server: McpServer, ctx: ToolContext): void {
           .describe("Agent id from list_agents; required unless duskfleet.yaml sets default_agent"),
         model: z
           .string()
+          .trim()
+          .min(1)
           .optional()
           .describe("Claude model alias or id, e.g. 'sonnet', 'opus'. Omit to use the agent/CLI default"),
         effort: z
