@@ -840,6 +840,50 @@ test("agents create names the flag of a schema refusal on one line, never the ra
   }
 });
 
+test("agents create keeps a tool rule with a comma inside parentheses or braces whole, and refuses an unbalanced one (#534)", () => {
+  const { root, configDir, agentsDir } = makeFreshRoot();
+  const env = { CLAUDE_BIN: fakeBinary };
+  try {
+    const created = cli(
+      configDir,
+      [
+        "agents",
+        "create",
+        "commas",
+        "--allowed-tools",
+        "Read, Bash(git log --format=%h,%s:*)",
+        "--disallowed-tools",
+        "Edit(src/**/*.{ts,tsx}),Bash(a,b:*)",
+        "--json",
+        "--",
+        "You check commits.",
+      ],
+      env,
+    );
+    assert.equal(created.status, 0, created.stderr);
+    const agent = JSON.parse(created.stdout).agent;
+    assert.deepEqual(agent.allowedTools, ["Read", "Bash(git log --format=%h,%s:*)"]);
+    assert.deepEqual(agent.disallowedTools, ["Edit(src/**/*.{ts,tsx})", "Bash(a,b:*)"]);
+
+    const cases = [
+      [
+        ["--allowed-tools", "Read,Bash(git log"],
+        /--allowed-tools: "Bash\(git log" has unbalanced parentheses or braces/,
+      ],
+      [["--disallowed-tools", "Bash(a)),Read"], /--disallowed-tools: "Bash\(a\)\)" has unbalanced/],
+      [["--disallowed-tools", "Edit(src/*.{ts)}"], /--disallowed-tools: "Edit\(src\/\*\.\{ts\)\}" has unbalanced/],
+    ];
+    for (const [flags, message] of cases) {
+      const res = cli(configDir, ["agents", "create", "broken", ...flags, "--", "Hi."], env);
+      assert.notEqual(res.status, 0, flags.join(" "));
+      assert.match(res.stderr, message, flags.join(" "));
+    }
+    assert.deepEqual(readdirSync(agentsDir), ["commas.md"], "no file left behind by a refused create");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a CLAUDE_BIN that does not exist falls through to claude.binary and never reaches the run's child", () => {
   const { root, configDir } = makeRoot();
   try {
