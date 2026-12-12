@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isBudgetPause } from "@duskfleet/core";
 import Link from "next/link";
 import { AgentStatus } from "@/components/AgentStatus";
 import { HarnessTag } from "@/components/HarnessTag";
@@ -60,7 +61,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const autoPaused = new Set<string>();
   for (const s of listSchedules()) {
     schedulesByAgent.set(s.agentId, [...(schedulesByAgent.get(s.agentId) ?? []), s.id]);
-    if (!s.enabled && s.pausedReason && s.autoPausedAt) autoPaused.add(s.agentId);
+    if (!s.enabled && s.pausedReason && !isBudgetPause(s.pausedReason) && s.autoPausedAt) autoPaused.add(s.agentId);
   }
 
   const groupOf = (a: Agent) => (a.project && projects.some((p) => p.id === a.project) ? a.project : ANY);

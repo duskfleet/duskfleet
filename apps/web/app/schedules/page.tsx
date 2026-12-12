@@ -1,6 +1,7 @@
 import {
   DEFAULT_GATE_BUDGET_USD,
   DEFAULT_GATE_MARKER,
+  isBudgetPause,
   parseHolder,
   REVIEW_REASON_LABELS,
   type RunSummary,
@@ -280,7 +281,7 @@ export default function SchedulesPage() {
                           >
                             {s.enabled ? "enabled" : "paused"}
                           </span>
-                          {!s.enabled && s.pausedReason && (
+                          {!s.enabled && s.pausedReason && !isBudgetPause(s.pausedReason) && (
                             <span
                               className="badge attention"
                               title={`${s.pausedReason}${s.autoPausedAt ? ` · ${fmtTime(s.autoPausedAt)}` : ""}. Resume to fire again; only runs after this pause count towards the next streak (scheduler.auto_pause_after).`}
@@ -460,7 +461,7 @@ export default function SchedulesPage() {
                             ) : (
                               "never fired"
                             )}
-                            {!s.enabled && s.pausedReason && s.autoPausedAt && (
+                            {!s.enabled && s.pausedReason && !isBudgetPause(s.pausedReason) && s.autoPausedAt && (
                               <span title={fmtTime(s.autoPausedAt)}>
                                 {" "}
                                 · auto-paused{" "}
@@ -657,7 +658,8 @@ interface CardMessage {
 /**
  * The card's one message, under the header (DS-24). The auto-pause reason is written by core's
  * `autoPauseReason` and always ends with "last run <id>": the id is split off that stable suffix
- * rather than stored a second time. A budget pause stores no reason; its skip is the last firing.
+ * rather than stored a second time. A budget pause stores its own reason (`budgetPauseReason`,
+ * #546); one paused before that stores none, and its skip is the last firing.
  */
 function cardMessage(
   s: ScheduleRow,
@@ -672,8 +674,8 @@ function cardMessage(
     if (last?.outcome === "skipped_budget") {
       return { tone: "warn", text: `paused by the monthly budget${last.error ? `: ${last.error}` : ""}` };
     }
-    // No stored cause: a pause by hand, or a monthly budget pause of a schedule whose own tick did
-    // not trip it (core pauses the whole scope, with a skipped_budget firing only on the one that did).
+    // No stored cause: a pause by hand, or a budget pause written before core stored its reason
+    // (#546) on a schedule whose own tick did not trip it.
     if (s.lastOutcome === "error" && s.lastError) {
       return { tone: "bad", text: `paused · nothing fires until Resume · last fire failed: ${s.lastError}` };
     }

@@ -1,4 +1,4 @@
-import { REVIEW_REASON_LABELS } from "@duskfleet/core";
+import { isBudgetPause, REVIEW_REASON_LABELS } from "@duskfleet/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentActions } from "@/components/AgentActions";
@@ -61,7 +61,9 @@ export default async function AgentPage({ params, searchParams }: Params) {
   const budget = scopeBudget({ agentId: id });
   const home = homeDir();
   const suggestions = (deniedBashSuggestions(10).get(id) ?? []).filter((t) => !bashAllowed(a.allowedTools ?? [], t));
-  const autoPaused = schedules.some((x) => !x.enabled && x.pausedReason && x.autoPausedAt);
+  const autoPaused = schedules.some(
+    (x) => !x.enabled && x.pausedReason && !isBudgetPause(x.pausedReason) && x.autoPausedAt,
+  );
   const state = agentState({
     running: (s?.running ?? 0) > 0,
     autoPaused,
@@ -459,9 +461,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
                     </div>
                     <span className="muted ad-next" title={x.nextRunAt ? fmtTime(x.nextRunAt) : undefined}>
                       {!x.enabled
-                        ? x.pausedReason && x.autoPausedAt
-                          ? "paused · auto"
-                          : "paused"
+                        ? isBudgetPause(x.pausedReason)
+                          ? "paused · budget"
+                          : x.pausedReason && x.autoPausedAt
+                            ? "paused · auto"
+                            : "paused"
                         : x.nextRunAt
                           ? `next ${fmtClock(x.nextRunAt)}`
                           : "–"}
