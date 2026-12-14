@@ -1220,7 +1220,7 @@ test("auto-pause: quota runs without a reset time and max_turns runs still count
   try {
     const s = t.scheduler.create({ name: "doomed", agentId: "coder", prompt: "denied", cron: "* * * * *" });
     markQuota(t.db, (await t.fireAndWait(s.id)).id);
-    assert.equal(t.runs.quotaResetAt(), null, "no reset time: nothing to skip until");
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null, "no reset time: nothing to skip until");
     const turns = await t.fireAndWait(s.id);
     t.db
       .prepare(
@@ -1246,7 +1246,7 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
     const first = await t.fireAndWait(s.id);
     const reset = new Date(Date.now() + 3600_000).toISOString();
     markQuota(t.db, first.id, reset);
-    assert.equal(t.runs.quotaResetAt(), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
 
     t.due(s.id);
     await t.tickAll();
@@ -1264,14 +1264,14 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
     await t.runs.waitForRun(t.repo.get(s.id).lastRunId, 15_000);
     // The manual run started a newer row; its own failure is not a quota one, but the last
     // provider_quota run still decides.
-    assert.equal(t.runs.quotaResetAt(), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
     const manualId = t.repo.get(s.id).lastRunId;
     const { owner } = t.db.prepare("SELECT owner FROM runs WHERE id = ?").get(first.id);
 
     // A newer quota run of another host neither hides this host's (host filtered in SQL) nor counts.
     markQuota(t.db, manualId, new Date(Date.now() + 7200_000).toISOString());
     t.db.prepare("UPDATE runs SET owner = 'serve@another-host:1' WHERE id = ?").run(manualId);
-    assert.equal(t.runs.quotaResetAt(), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
 
     // A run on this host that completed after the quota run: the limit lifted early.
     t.db
@@ -1279,18 +1279,18 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
         "UPDATE runs SET status = 'completed', error_code = NULL, error_family = NULL, error_detail_json = NULL, owner = ? WHERE id = ?",
       )
       .run(owner, manualId);
-    assert.equal(t.runs.quotaResetAt(), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
     t.db.prepare("UPDATE runs SET status = 'failed', owner = 'serve@another-host:1' WHERE id = ?").run(manualId);
-    assert.equal(t.runs.quotaResetAt(), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
 
     // Another host's quota run says nothing about this one.
     t.db.prepare("UPDATE runs SET owner = 'serve@another-host:1' WHERE id = ?").run(first.id);
-    assert.equal(t.runs.quotaResetAt(), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
     t.db.prepare("UPDATE runs SET owner = ? WHERE id = ?").run(owner, first.id);
 
     // Past the reset time the tick fires as usual.
     markQuota(t.db, first.id, new Date(Date.now() - 1000).toISOString());
-    assert.equal(t.runs.quotaResetAt(), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
     t.due(s.id);
     await t.tickAll();
     assert.equal(t.repo.get(s.id).lastOutcome, "started");

@@ -466,9 +466,10 @@ export class RunRepository {
    * limit: one that failed on it (error_code provider_quota) or one that completed (the limit had
    * lifted by then). Other failures prove nothing either way and are skipped. The host is matched
    * in SQL on the owner `role@host:pid` (as `parseHolder` reads it), so other hosts' runs sharing
-   * the DB cannot hide this one's. NULL owners (older builds) never match.
+   * the DB cannot hide this one's. NULL owners (older builds) never match. Only runs of `harness`
+   * count (each agent CLI has its own account limit); it has no default on purpose (#615).
    */
-  lastQuotaSignalOnHost(host: string, harness: string = DEFAULT_HARNESS): Run | null {
+  lastQuotaSignalOnHost(host: string, harness: string): Run | null {
     const row = this.db
       .prepare(
         `SELECT * FROM runs
