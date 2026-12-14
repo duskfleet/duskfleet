@@ -1113,8 +1113,10 @@ export class RunManager {
    * per machine login; another host's runs say nothing about this one), unless a run on this host
    * completed after it: the limit lifted early (plan change, a manual run that went through).
    * Lets the scheduler skip a tick (`skipped_quota`) instead of starting a run that fails in seconds.
+   * `harness` has no default on purpose (#615): each agent CLI has its own account limit, and a
+   * caller that forgot it would silently check Claude Code's only (#590).
    */
-  quotaResetAt(now: Date = new Date(), harness: string = DEFAULT_HARNESS): string | null {
+  quotaResetAt(now: Date, harness: string): string | null {
     const last = this.runs.lastQuotaSignalOnHost(parseHolder(this.owner).host, harness);
     if (last?.errorCode !== "provider_quota") return null;
     const at = last.errorDetail?.retryNotBefore;

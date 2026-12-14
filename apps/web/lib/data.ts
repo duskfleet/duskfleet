@@ -75,6 +75,7 @@ import {
 import { cliCommand, detectInstall, type Install, usableMcpEntry } from "./cli";
 import { DEFAULT_HARNESS_NAME, type HostHarnesses, harnessInfo } from "./harness";
 import { linkTarget } from "./link-target";
+import { type QuotaReset, type QuotaResetRow, quotaResets } from "./quota";
 import { ACTIVE_SQL, ACTIVE_STATUSES, RUNNING_COUNT_SQL } from "./running";
 import { costModel, listScoped, scopeList } from "./scope";
 import { mergeSeries } from "./trends";
@@ -862,8 +863,8 @@ export interface Overview {
   costGatesUsd: number;
   /** Runs that hit the provider's usage limit (error_code provider_quota) in the last 7 days. */
   quotaHitsWeek: number;
-  /** Latest reset time those runs reported, when it is still ahead; null otherwise. */
-  quotaResetAt: string | null;
+  /** Per harness, the latest reset time those runs reported when still ahead, soonest first (#615). */
+  quotaResets: QuotaReset[];
 }
 
 /** billing_type = 'api' is billed; anything else (subscription, or not recorded) is API value. */
@@ -912,12 +913,10 @@ export function overview(
               COALESCE(SUM(CASE WHEN kind = 'gate' THEN cost_usd END), 0)         AS cost_gates,
               COALESCE(SUM(${API_COST_SQL}), 0)                                   AS cost_api,
               COALESCE(SUM(CASE WHEN created_at >= ? THEN ${API_COST_SQL} END), 0) AS cost_api_24h,
-              COALESCE(SUM(error_code = 'provider_quota' AND created_at >= ?), 0) AS quota_hits,
-              MAX(CASE WHEN error_code = 'provider_quota' AND created_at >= ?
-                       THEN json_extract(error_detail_json, '$.retryNotBefore') END) AS quota_reset
+              COALESCE(SUM(error_code = 'provider_quota' AND created_at >= ?), 0) AS quota_hits
        FROM runs ${where.length ? "WHERE " + where.join(" AND ") : ""}`,
     )
-    .get(utcDayStart(now), since, since, week, week, ...values) as {
+    .get(utcDayStart(now), since, since, week, ...values) as {
     total: number;
     running: number | null;
     finished: number | null;
@@ -932,9 +931,17 @@ export function overview(
     cost_api: number;
     cost_api_24h: number;
     quota_hits: number;
-    quota_reset: string | null;
   };
-  const resetMs = r.quota_reset ? Date.parse(r.quota_reset) : Number.NaN;
+  // One row per harness: each agent CLI has its own account limit and reset (#615).
+  const quotaRows = db
+    .prepare(
+      `SELECT COALESCE(harness, 'claude') AS harness,
+              MAX(json_extract(error_detail_json, '$.retryNotBefore')) AS reset
+       FROM runs
+       WHERE error_code = 'provider_quota' AND created_at >= ? ${where.map((w) => `AND ${w}`).join(" ")}
+       GROUP BY COALESCE(harness, 'claude')`,
+    )
+    .all(week, ...values) as unknown as QuotaResetRow[];
   // One row per (run, stored reason): the counts behind the reason chips, same scope as above.
   const reasons = db
     .prepare(
@@ -960,7 +967,7 @@ export function overview(
     cost24h: split(r.cost_24h, r.cost_api_24h),
     costGatesUsd: r.cost_gates,
     quotaHitsWeek: r.quota_hits,
-    quotaResetAt: resetMs > now.getTime() ? new Date(resetMs).toISOString() : null,
+    quotaResets: quotaResets(quotaRows, now),
   };
 }
 
