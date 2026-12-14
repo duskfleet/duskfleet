@@ -42,6 +42,38 @@ export class ConfigNotFoundError extends Error {
   override name = "ConfigNotFoundError";
 }
 
+/**
+ * `duskfleet.yaml` (#526) or a `projects.yaml` file (#527) fails its schema. Still fatal
+ * (`writeGlobalFile` relies on the throw), but the message names the file and each key in one line,
+ * never zod's raw issue array: the user has several such files and nothing else said which one to open.
+ */
+export class ConfigFileError extends Error {
+  override name = "ConfigFileError";
+  constructor(
+    readonly file: string,
+    readonly issues: string[],
+  ) {
+    super(`invalid config file ${file}: ${issues.join("; ")}`);
+  }
+}
+
+/** One schema issue as a line that names the key (dotted). */
+function configIssueMessage(issue: z.core.$ZodIssue): string {
+  return `${issue.path.map(String).join(".") || "(file)"}: ${issue.message}`;
+}
+
+/** `schema.parse(raw)`, with a schema error turned into a `ConfigFileError` naming `file`. */
+function parseConfigFile<T extends z.ZodType>(
+  schema: T,
+  raw: unknown,
+  file: string,
+  issueMessage: (issue: z.core.$ZodIssue) => string = configIssueMessage,
+): z.output<T> {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new ConfigFileError(file, parsed.error.issues.map(issueMessage));
+}
+
 /** Where the config directory came from: DUSKFLEET_CONFIG, a repo-local config/, or the user-level one. */
 export type ConfigSource = "env" | "repo" | "user";
 
@@ -282,11 +314,7 @@ export function loadConfig(configDir: string): DuskFleetConfig {
     throw new ConfigNotFoundError(`Config file not found: ${globalPath}`);
   }
   const raw = parseYaml(readFileSync(globalPath, "utf8")) ?? {};
-  const parsed = globalSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new Error(`invalid config file ${globalPath}: ${parsed.error.issues.map(globalIssueMessage).join("; ")}`);
-  }
-  const g = parsed.data;
+  const g = parseConfigFile(globalSchema, raw, globalPath, globalIssueMessage);
 
   const { dataDir, dataSource } = dataDirFor(configDir, g.data_dir);
   const allowedProjectRoots = g.allowed_project_roots.map((r) => path.resolve(configDir, expandHome(r)));
@@ -558,7 +586,7 @@ export function guessAgentId(raw: string): string | null {
 function loadProjects(file: string, configDir: string): Map<string, ProjectDefinition> {
   const projects = new Map<string, ProjectDefinition>();
   if (!existsSync(file)) return projects;
-  const parsed = projectsSchema.parse(parseYaml(readFileSync(file, "utf8")) ?? {});
+  const parsed = parseConfigFile(projectsSchema, parseYaml(readFileSync(file, "utf8")) ?? {}, file);
   for (const [id, p] of Object.entries(parsed.projects)) {
     // Relative paths resolve from the config/ directory, like data_dir.
     const def: ProjectDefinition = { id, path: path.resolve(configDir, expandHome(p.path)) };
