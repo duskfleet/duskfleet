@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AgentActions } from "@/components/AgentActions";
 import { AgentRunNow } from "@/components/AgentRunNow";
 import { AgentStatus } from "@/components/AgentStatus";
+import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunTable } from "@/components/RunTable";
@@ -22,6 +23,7 @@ import {
   type RunBucket,
   scopeBudget,
 } from "@/lib/data";
+import { effortView } from "@/lib/effort";
 import { fmtClock, fmtCost, fmtInt, fmtPct, fmtTime, shortModel, tildePath, WRAP_UP_RESERVE_RULE } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -146,16 +148,19 @@ export default async function AgentPage({ params, searchParams }: Params) {
               <span className="muted">any project</span>
             )}
             <span className="sep">·</span>
-            {a.effectiveModel ? (
-              <span title={a.effectiveModel}>{shortModel(a.effectiveModel)}</span>
-            ) : (
-              <span
-                className="warn-text"
-                title="No model set: runs use the Claude Code default, which can be the most expensive model. Set one with update_agent."
-              >
-                model not set
-              </span>
-            )}
+            <span className="model-effort">
+              {a.effectiveModel ? (
+                <span title={a.effectiveModel}>{shortModel(a.effectiveModel)}</span>
+              ) : (
+                <span
+                  className="warn-text"
+                  title="No model set: runs use the Claude Code default, which can be the most expensive model. Set one with update_agent."
+                >
+                  model not set
+                </span>
+              )}
+              <EffortTag view={effortView("agent", a.effort)} detail />
+            </span>
             <span className="sep">·</span>
             <HarnessTag info={a.harnessInfo} />
             <span className="sep">·</span>
@@ -318,6 +323,29 @@ export default async function AgentPage({ params, searchParams }: Params) {
             <div className="ad-panel-head">
               <h2>Configuration</h2>
             </div>
+            <h3 className="ad-sub">Runs on</h3>
+            <dl className="kv ad-kv">
+              <dt>model</dt>
+              <dd className="mono">
+                {a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
+                <span className="muted">
+                  {" · "}
+                  {a.modelSource === "agent"
+                    ? "set in the agent file"
+                    : a.modelSource === "link"
+                      ? "from the project agent"
+                      : "CLI default, the agent file sets none"}
+                </span>
+              </dd>
+              <dt>effort</dt>
+              <dd className="mono">
+                {a.effort ?? "default"}
+                <span className="muted">
+                  {" · "}
+                  {a.effort ? "set in the agent file" : "CLI default, the agent file sets none"}
+                </span>
+              </dd>
+            </dl>
             <h3 className="ad-sub">Permissions</h3>
             <dl className="kv ad-kv">
               <dt>permission mode</dt>
