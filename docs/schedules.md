@@ -16,7 +16,7 @@ to one) and model and effort overrides.
 
 A yearly date fires on that date every year; `0 9 29 2 *` fires on each 29 February, the
 next leap day (up to eight years away, as from 2096 to 2104). A cron with no real calendar
-day, such as `0 9 31 2 *` or `0 9 31 4 *`, is refused at create and update ("never fires")
+day, such as `0 9 31 2 *`, `0 9 31 4 *` or `0 9 31 2 */1` (see the day-field rule below), is refused at create and update ("never fires")
 instead of being stored as an enabled schedule with no next run.
 
 The cron parser is in-house (no dependency) and DST-safe: it re-derives local time per
@@ -26,6 +26,11 @@ as `30 1 * * *`) whose time falls in the repeated hour fires once, at the first 
 that local time; schedules with `*` there (`*/30 1 * * *`, `30 * * * *`) fire in both copies
 of the hour, since they count elapsed time. A time skipped when clocks go forward does not
 fire that day.
+
+Day-of-month and day-of-week follow Vixie cron (cronie, the Linux default). When neither field
+starts with `*`, either one matching fires: `0 9 1 * 1` runs on the 1st and on every Monday.
+When one of them starts with `*`, a step such as `*/2` included, both must match:
+`0 9 */2 * 1-5` runs on odd days that are weekdays, and `0 9 1 * */1` only on the 1st.
 
 Coming from `claude -p` in cron, launchd or a systemd timer? The guide
 [Run Claude Code on a schedule on your own machine](guides/run-claude-code-on-a-schedule.md)
