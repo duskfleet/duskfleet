@@ -300,7 +300,18 @@ export interface RunsFilter {
 }
 
 /** A run plus the label the UI shows for its project (registry id when known, else the folder name) and its linked retry, if any. */
-export type RunWithProject = Run & { projectLabel: string; resumedByRunId: string | null };
+export type RunWithProject = Run & {
+  projectLabel: string;
+  resumedByRunId: string | null;
+  /** The run's agent's own `effort:` today (null = none), to tell an override; undefined = agent not loaded. */
+  agentEffort?: string | null | undefined;
+};
+
+/** The loaded agents' own `effort:` by id (null = none set); an absent id = the agent is not loaded. */
+function agentEfforts(): (agentId: string) => string | null | undefined {
+  const agents = config().agents;
+  return (agentId) => (agents.has(agentId) ? (agents.get(agentId)?.effort ?? null) : undefined);
+}
 
 /**
  * Older runs were recorded without `projectId` even when the path is a registered
@@ -356,8 +367,14 @@ export function listRuns(filter: RunsFilter = {}): RunWithProject[] {
   }
   if (inMemory) list = list.slice(0, limit);
   const label = projectLabeller();
+  const effortOf = agentEfforts();
   const resumedBy = runs.resumedByMany(list.map((r) => r.id));
-  return list.map((r) => ({ ...r, projectLabel: label(r), resumedByRunId: resumedBy.get(r.id) ?? null }));
+  return list.map((r) => ({
+    ...r,
+    projectLabel: label(r),
+    resumedByRunId: resumedBy.get(r.id) ?? null,
+    agentEffort: effortOf(r.agentId),
+  }));
 }
 
 /** How a run ended, as the agent page's Recent runs Status filter partitions them (stored review verdict). */
@@ -392,8 +409,14 @@ export function agentRecentRuns(agentId: string, buckets: RunBucket[], limit: nu
     .all(agentId, limit) as Array<{ id: string }>;
   const list = ids.map((r) => runs.get(r.id)).filter((r): r is Run => r !== null);
   const label = projectLabeller();
+  const effortOf = agentEfforts();
   const resumedBy = runs.resumedByMany(list.map((r) => r.id));
-  return list.map((r) => ({ ...r, projectLabel: label(r), resumedByRunId: resumedBy.get(r.id) ?? null }));
+  return list.map((r) => ({
+    ...r,
+    projectLabel: label(r),
+    resumedByRunId: resumedBy.get(r.id) ?? null,
+    agentEffort: effortOf(r.agentId),
+  }));
 }
 
 /** Label for a single run (detail page). */
@@ -445,7 +468,15 @@ export function getRun(id: string) {
   const resumedFrom = run.resumedFromRunId ? runs.get(run.resumedFromRunId) : null;
   const resumedBy = runs.resumedBy(id);
   // Read apart from the events: their limit may cut the diff event of a long run.
-  return { run, events: runs.events(id), diff: runs.diff(id), resumedFrom, resumedBy };
+  return {
+    run,
+    events: runs.events(id),
+    diff: runs.diff(id),
+    resumedFrom,
+    resumedBy,
+    /** The agent's own `effort:` today, to tell an override (undefined = agent not loaded). */
+    agentEffort: agentEfforts()(run.agentId),
+  };
 }
 
 /** The run's patch (`<dataDir>/logs/<run id>.diff`, written by core with the diff event); null when the id would leave that directory. */
@@ -1061,6 +1092,8 @@ export function listSchedules() {
       idle7d,
       /** The harness of the schedule's agent; null when the agent is not loaded (its own warning says so). */
       harnessInfo: cfg.agents.has(s.agentId) ? harnessInfo(cfg.agents.get(s.agentId)?.harness, host) : null,
+      /** The schedule's agent's own `effort:` (null = none; undefined = agent not loaded). */
+      agentEffort: cfg.agents.has(s.agentId) ? (cfg.agents.get(s.agentId)?.effort ?? null) : undefined,
     };
   });
 }

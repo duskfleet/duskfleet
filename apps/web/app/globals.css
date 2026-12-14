@@ -722,6 +722,43 @@ a.stat.tile-link:active,
 .harness.warn-text {
   color: var(--warn);
 }
+/* reasoning effort, a suffix tag 6 px after the model (DS-36): set / override / default */
+.effort-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.effort-tag.effort-set {
+  background: var(--panel-2);
+  color: var(--muted);
+}
+/* the outline is the non-colour cue of an override; never the accent tint as a fill */
+.effort-tag.effort-override {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.effort-tag.effort-default {
+  border-color: var(--border);
+  color: var(--faint);
+}
+/* model and tag never split at narrow widths */
+.model-effort {
+  white-space: nowrap;
+}
+.effort-caption {
+  color: var(--faint);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
 .tag {
   display: inline-block;
   padding: 0 6px;
