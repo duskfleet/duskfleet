@@ -14,6 +14,7 @@ import {
   type RunsFilter,
 } from "@/lib/data";
 import { fmtClock, fmtCost, fmtDayClock, fmtInt, fmtPct, fmtSplit, shortModel } from "@/lib/format";
+import { quotaResetText } from "@/lib/quota";
 import { isActiveRun } from "@/lib/running";
 
 export const dynamic = "force-dynamic";
@@ -401,7 +402,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
                 <br />
                 <span className="warn-text" title="Runs that ended on the provider's usage limit (provider_quota)">
                   {fmtInt(o.quotaHitsWeek)} {o.quotaHitsWeek === 1 ? "run" : "runs"} hit the usage limit this week
-                  {o.quotaResetAt && ` · next reset ${fmtClock(o.quotaResetAt)}`}
+                  {quotaResetText(o.quotaResets, (iso) => fmtClock(iso))}
                 </span>
               </>
             )}
