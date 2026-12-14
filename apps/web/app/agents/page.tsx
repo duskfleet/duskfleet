@@ -1,6 +1,7 @@
 import path from "node:path";
 import Link from "next/link";
 import { AgentStatus } from "@/components/AgentStatus";
+import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { Spark } from "@/components/Spark";
@@ -15,6 +16,7 @@ import {
   listSchedules,
   projectAgentsFor,
 } from "@/lib/data";
+import { effortView } from "@/lib/effort";
 import { fmtAgo, fmtCost, fmtPct, fmtTime, shortModel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -365,16 +367,19 @@ function AgentRow({ row: r }: { row: Row }) {
         </div>
       </td>
       <td className="ar-model">
-        {a.effectiveModel ? (
-          <code title={a.effectiveModel}>{shortModel(a.effectiveModel)}</code>
-        ) : (
-          <code
-            className="warn-text"
-            title="No model set: runs use the Claude Code default, which can be the most expensive model"
-          >
-            default
-          </code>
-        )}
+        <span className="model-effort">
+          {a.effectiveModel ? (
+            <code title={a.effectiveModel}>{shortModel(a.effectiveModel)}</code>
+          ) : (
+            <code
+              className="warn-text"
+              title="No model set: runs use the Claude Code default, which can be the most expensive model"
+            >
+              default
+            </code>
+          )}
+          <EffortTag view={effortView("agent", a.effort)} />
+        </span>
         <HarnessTag info={a.harnessInfo} />
       </td>
       <td className="ar-runs">
