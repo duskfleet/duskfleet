@@ -356,6 +356,24 @@ test("doctor warns about a link whose allowed_tools name a tool the project agen
   }
 });
 
+test("a schema error in data/projects.yaml: doctor, doctor --json and agents name the file and key (#527)", () => {
+  const { root, configDir } = makeRoot();
+  try {
+    mkdirSync(path.join(root, "data"), { recursive: true });
+    const file = path.join(root, "data", "projects.yaml");
+    writeFileSync(file, "projects:\n  demo:\n    path: 42\n");
+    for (const args of [["doctor"], ["doctor", "--json"], ["agents"]]) {
+      const r = cli(configDir, args);
+      assert.equal(r.status, 1, args.join(" "));
+      assert.equal(r.stdout, "", args.join(" "));
+      assert.ok(r.stderr.startsWith(`error: invalid config file ${file}: projects.demo.path: `), r.stderr);
+      assert.equal(r.stderr.trimEnd().split("\n").length, 1, `one line: ${r.stderr}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("an agent file that does not load: agents and doctor name it, its runs fail with its error, the rest works", () => {
   const { root, configDir, project } = makeRoot();
   try {
