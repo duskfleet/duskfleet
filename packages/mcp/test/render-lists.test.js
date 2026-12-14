@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "./helpers.js";
+import { budgetPauseReason } from "@duskfleet/core";
 import { COMMAND_HELP } from "../dist/cli-help.js";
 import {
   AGENT_CREATE,
@@ -185,6 +186,24 @@ test("renderSchedules at 100 columns: status line, time zone, every column, └ 
     "",
     "json: add --json · fire one now: duskfleet schedules run-now <name>",
   ]);
+});
+
+test("renderSchedules: a budget pause names the budget, never 'paused by hand' (#546)", () => {
+  const paused = { ...SCHEDULES[1], pausedReason: null };
+  const follow = (s) =>
+    renderSchedules({ scheduler: TICKING, schedules: [s] }, plain(200)).find((l) => l.includes("└"));
+  // A row paused before the reason was stored: its own tick was skipped_budget.
+  const legacy = follow({ ...paused, lastOutcome: "skipped_budget" });
+  assert.match(
+    legacy,
+    /└ paused by the monthly budget \(spent\): raise it before resuming · resume: duskfleet dashboard/,
+  );
+  assert.doesNotMatch(legacy, /by hand/);
+  // The stored reason (also on the scope's other schedules, which have no skipped_budget firing).
+  const stored = follow({ ...paused, pausedReason: budgetPauseReason({ scope: "agent", scopeId: "fixer" }) });
+  assert.match(stored, /└ paused by the monthly budget \(agent fixer, spent\): raise it before resuming/);
+  // No reason and no budget skip: a pause by hand.
+  assert.match(follow(paused), /└ paused by hand · resume: duskfleet dashboard/);
 });
 
 test("renderSchedules at 80 columns drops FIRE/SKIP then CRON, below 70 LAST RUN; the status header wraps", () => {

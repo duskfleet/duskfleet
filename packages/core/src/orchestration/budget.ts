@@ -270,6 +270,22 @@ export function budgetLabel(b: Pick<Budget, "scope" | "scopeId">): string {
   return b.scope === "global" ? "global" : `${b.scope} ${b.scopeId}`;
 }
 
+/** How every `paused_reason` a spent hard-stop budget stores starts (`budgetPauseReason`). */
+const BUDGET_PAUSE_PREFIX = "paused by the monthly budget";
+
+/**
+ * The `paused_reason` stored on the schedules a spent hard-stop budget pauses (issue #546), so
+ * readers can tell a budget pause from a pause by hand (no reason) and from an auto-pause.
+ */
+export function budgetPauseReason(b: Pick<Budget, "scope" | "scopeId">): string {
+  return `${BUDGET_PAUSE_PREFIX} (${budgetLabel(b)}, spent): raise it before resuming, nothing resumes it on its own`;
+}
+
+/** True for a `paused_reason` written by `budgetPauseReason`: a budget pause, not an auto-pause. */
+export function isBudgetPause(pausedReason: string | null | undefined): boolean {
+  return pausedReason?.startsWith(BUDGET_PAUSE_PREFIX) ?? false;
+}
+
 /** Why a run is refused by this (over, hard-stop) budget. */
 export function budgetRefusal(s: BudgetStatus, pausedSchedules: string[], now: Date): string {
   const paused = pausedSchedules.length

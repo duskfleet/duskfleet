@@ -15,8 +15,10 @@ import "./helpers.js"; // drops an inherited CLAUDE_BIN before any executor is b
 import {
   BudgetError,
   BusyError,
+  budgetPauseReason,
   ClaudeCodeExecutor,
   DailyCapError,
+  isBudgetPause,
   loadConfig,
   openDatabase,
   RunManager,
@@ -161,6 +163,16 @@ test("a spent hard-stop project budget refuses runs on the project and pauses it
     assert.equal(after.nextRunAt, null, "a paused schedule has no next run");
     assert.equal(t.repo.get(sibling.id).enabled, false, "the other schedule of the project is paused too");
     assert.equal(t.repo.get(outside.id).enabled, true, "a schedule on another project keeps running");
+    // #546: every paused row says it is a budget pause (the sibling has no firing of its own),
+    // not an auto-pause; resume clears it like any other paused_reason.
+    for (const id of [inScope.id, sibling.id]) {
+      const row = t.repo.get(id);
+      assert.equal(row.pausedReason, budgetPauseReason({ scope: "project", scopeId: "demo" }));
+      assert.ok(isBudgetPause(row.pausedReason), "told apart from a pause by hand");
+      assert.equal(row.autoPausedAt, null, "not an auto-pause");
+    }
+    assert.equal(t.repo.get(outside.id).pausedReason, null);
+    assert.ok(!isBudgetPause("the last 3 runs did no useful work (3 completed with 0 tool calls); last run r1"));
 
     await assert.rejects(t.runs.startRun({ prompt: "ok", agentId: "helper" }), (err) => {
       assert.ok(err instanceof BudgetError, "refused as BudgetError");

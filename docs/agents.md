@@ -522,7 +522,10 @@ after the busy guards and the daily caps, before anything is spawned. A spent ha
 throws a `BudgetError` (message `budget: the <scope> budget is spent ...`) and pauses every
 enabled schedule of the scope (global: all of them; agent: that agent's; project: the schedules
 that run on it, by their own `project_id` or their agent's binding). A schedule tick refused
-this way is `skipped_budget`. Paused schedules stay paused when the month turns or the budget
+this way is `skipped_budget`. Each paused schedule stores why as its `pausedReason`
+(`paused by the monthly budget (<scope>, spent): raise it before resuming, ...`), so
+`duskfleet schedules` and the dashboard name the budget instead of a pause by hand; resuming
+clears it. Paused schedules stay paused when the month turns or the budget
 is raised or deleted: resume them by hand. A run in progress is not stopped, but it counts while
 it runs (below), so parallel runs cannot overshoot a budget their stand-ins already fill.
 

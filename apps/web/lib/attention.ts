@@ -12,6 +12,7 @@ import {
   type FailureCode,
   failureFix,
   harnessFailures,
+  isBudgetPause,
   isClaudeNotFound,
   isOrphaned,
   linkFolder,
@@ -461,7 +462,8 @@ function scheduleItems(schedules: AttentionSchedule[], since: number): ScheduleI
   for (const s of schedules) {
     // The newest firing or outcome row: an auto-pause writes one, so does an errored fire.
     const seen = { subjectId: s.id, dismissable: true };
-    if (!s.enabled && s.pausedReason) {
+    // A budget pause (#546) is the Budgets section's item, not an auto-pause.
+    if (!s.enabled && s.pausedReason && !isBudgetPause(s.pausedReason)) {
       const when = s.autoPausedAt ?? s.lastFiredAt;
       if (!when || Date.parse(when) < since) continue;
       items.push({

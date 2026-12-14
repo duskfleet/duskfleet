@@ -226,7 +226,8 @@ in a fixed order. Empty sections are hidden:
 3. **Failed runs**: failed, timed-out and orphaned runs, one item per agent with a count.
 4. **Needs review**: completed runs with a stored [review reason](#needs-review), one item per agent.
 5. **Schedules paused or in error**: auto-paused schedules (`paused_reason`) and schedules whose
-   last firing errored. A schedule paused by hand is not listed.
+   last firing errored. A schedule paused by hand is not listed, nor one paused by a spent
+   budget (its `paused_reason` names the budget; the budget's own item covers it).
 6. **Link personas changed**: a schedule whose last run of a link agent started with a project
    agent file (`.claude/agents/<name>.md`) other than the schedule's previous run had. One item
    per schedule, opening the run; nothing is blocked.
