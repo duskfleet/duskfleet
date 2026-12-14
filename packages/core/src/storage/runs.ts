@@ -468,16 +468,17 @@ export class RunRepository {
    * in SQL on the owner `role@host:pid` (as `parseHolder` reads it), so other hosts' runs sharing
    * the DB cannot hide this one's. NULL owners (older builds) never match.
    */
-  lastQuotaSignalOnHost(host: string): Run | null {
+  lastQuotaSignalOnHost(host: string, harness: string = DEFAULT_HARNESS): Run | null {
     const row = this.db
       .prepare(
         `SELECT * FROM runs
          WHERE owner IS NOT NULL
            AND substr(owner, instr(owner, '@') + 1, length(?) + 1) = ? || ':'
+           AND harness = ?
            AND (status = 'completed' OR error_code = 'provider_quota')
          ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       )
-      .get(host, host) as unknown as RunRow | undefined;
+      .get(host, host, harness) as unknown as RunRow | undefined;
     return row ? rowToRun(row) : null;
   }
 

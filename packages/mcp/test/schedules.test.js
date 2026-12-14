@@ -14,8 +14,10 @@ import {
   autoPauseReason,
   BusyError,
   ClaudeCodeExecutor,
+  CodexExecutor,
   DailyCapError,
   DEFAULT_NOOP_PATTERN,
+  HarnessRegistry,
   isNoopRun,
   loadConfig,
   NOOP_TEXT_LIMIT,
@@ -33,6 +35,7 @@ import { testEnv } from "./helpers.js"; // drops an inherited CLAUDE_BIN before 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeBinary = path.join(here, "fake-claude.js");
+const fakeCodexBinary = path.join(here, "fake-codex.js");
 const serverEntry = path.join(here, "..", "dist", "index.js");
 const cliEntry = path.join(here, "..", "dist", "cli.js");
 
@@ -1294,6 +1297,71 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
     assert.equal(t.runs.listRuns({}).length, 3);
   } finally {
     await t.close(root);
+  }
+});
+
+test("usage limit is scoped per harness: a Codex quota or completion does not affect Claude Code schedules (#590)", async () => {
+  const { root, configDir } = makeRoot();
+  writeFileSync(path.join(configDir, "duskfleet.yaml"), `${globalYaml()}codex:\n  binary: "${fakeCodexBinary}"\n`);
+  writeFileSync(
+    path.join(configDir, "agents", "codexy.md"),
+    `---\nproject: demo\nharness: codex\npermission_mode: acceptEdits\n---\nBe brief.\n`,
+  );
+  const config = loadConfig(configDir);
+  const db = openDatabase(config.dataDir);
+  const runs = new RunManager(
+    config,
+    new RunRepository(db),
+    new HarnessRegistry([
+      new ClaudeCodeExecutor({ binary: fakeBinary, strictMcpConfig: true, allowBypassPermissions: false }),
+      new CodexExecutor({ binary: fakeCodexBinary }),
+    ]),
+  );
+  const repo = new ScheduleRepository(db);
+  const scheduler = new Scheduler(repo, runs, { tickMs: 1000, holder: "A" });
+  const due = (id) => repo.update(id, { nextRunAt: new Date(Date.now() - 1000).toISOString() });
+  const tickAll = async () => {
+    await scheduler.tick();
+    await scheduler.settled();
+  };
+
+  try {
+    const reset = new Date(Date.now() + 3 * 3600_000).toISOString();
+
+    // 1. A Codex usage-limit failure must not skip a Claude Code schedule.
+    const codexRun = await runs.startRun({ agentId: "codexy", prompt: "fixture:edit" });
+    await runs.waitForRun(codexRun.id, 15_000);
+    markQuota(db, codexRun.id, reset);
+    assert.equal(runs.quotaResetAt(new Date(), "codex"), reset);
+    assert.equal(runs.quotaResetAt(new Date(), "claude"), null);
+
+    const claudeSched = scheduler.create({ name: "nightly", agentId: "coder", prompt: "ok", cron: "* * * * *" });
+    due(claudeSched.id);
+    await tickAll();
+    const afterCodexQuota = repo.get(claudeSched.id);
+    assert.equal(afterCodexQuota.lastOutcome, "started");
+    await runs.waitForRun(afterCodexQuota.lastRunId, 15_000);
+
+    // 2. A completed Codex run must not lift a Claude Code usage-limit skip.
+    markQuota(db, afterCodexQuota.lastRunId, reset);
+    assert.equal(runs.quotaResetAt(new Date(), "claude"), reset);
+
+    const codexOk = await runs.startRun({ agentId: "codexy", prompt: "fixture:edit" });
+    await runs.waitForRun(codexOk.id, 15_000);
+    assert.equal(runs.quotaResetAt(new Date(), "codex"), null);
+    assert.equal(runs.quotaResetAt(new Date(), "claude"), reset);
+
+    due(claudeSched.id);
+    await tickAll();
+    const afterCodexOk = repo.get(claudeSched.id);
+    assert.equal(afterCodexOk.lastOutcome, "skipped_quota");
+    assert.equal(afterCodexOk.lastError, `usage limit until ${reset}`);
+  } finally {
+    scheduler.stop();
+    runs.shutdown();
+    await new Promise((r) => setTimeout(r, 300));
+    db.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

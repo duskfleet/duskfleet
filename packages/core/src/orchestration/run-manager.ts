@@ -1113,8 +1113,8 @@ export class RunManager {
    * completed after it: the limit lifted early (plan change, a manual run that went through).
    * Lets the scheduler skip a tick (`skipped_quota`) instead of starting a run that fails in seconds.
    */
-  quotaResetAt(now: Date = new Date()): string | null {
-    const last = this.runs.lastQuotaSignalOnHost(parseHolder(this.owner).host);
+  quotaResetAt(now: Date = new Date(), harness: string = DEFAULT_HARNESS): string | null {
+    const last = this.runs.lastQuotaSignalOnHost(parseHolder(this.owner).host, harness);
     if (last?.errorCode !== "provider_quota") return null;
     const at = last.errorDetail?.retryNotBefore;
     if (!at) return null;
