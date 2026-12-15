@@ -56,6 +56,8 @@
   /* coral lifted (Dark) / deepened (Light) for small text on --bad-bg; --bad itself is never small text */
   --bad-ink: light-dark(#a12636, #f4949c);
   --bad-tint: light-dark(rgba(176, 44, 59, 0.05), rgba(226, 75, 90, 0.08));
+  /* the Claude colour mark only (DS-35); Light is a darker tone for 3:1 on panel-2 */
+  --harness-claude-mark: light-dark(#c15f3c, #d97757);
   --run: light-dark(#1a6488, #6fc4e8);
   --run-bg: light-dark(rgba(26, 100, 136, 0.1), rgba(111, 196, 232, 0.14));
   /* Light has no drop shadow: a 1 px border-coloured edge instead */
@@ -755,19 +757,60 @@ a.stat.tile-link:active,
   padding: 0 8px;
   color: var(--text);
 }
-/* harness (agent CLI) next to the model: claude / copilot / codex; amber when this host cannot start it.
-   A block: its own line under the model in the Agents and Runs Model cells (the Agent header and
-   schedule meta lines are flex rows, where it sits inline); a narrow column wraps
-   "copilot · not installed" rather than overflow it */
-.harness {
-  display: block;
+/* DS-35 Agent/RunsOn (#631): [mark] [harness name] model [effort], one line, 6 px gap; the mark never
+   separates from the model. The problem badge follows on the same line and wraps under it when the
+   cell is narrow: nothing is dropped from the label */
+.runs-on {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: 100%;
+}
+.runs-on-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.runs-on-line .effort-tag {
+  margin-left: 0;
+}
+/* the pill model already pads itself; inside the label the mark's gap is the spacing */
+.runs-on-line .pill.model {
+  padding: 0;
+}
+.harness-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text);
+  overflow: visible;
+}
+.harness-mark.mark-color {
+  color: var(--harness-claude-mark);
+}
+.harness-mark.mark-unknown {
+  color: var(--muted);
+}
+/* missing on this host: the monochrome mark dimmed, crossed by a slash in coral ink (never colour alone) */
+.harness-mark.mark-slashed .mark-shape {
+  opacity: 0.7;
+}
+.harness-mark .mark-slash {
+  stroke: var(--bad-ink);
+}
+.runs-on-harness {
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 21px;
   color: var(--muted);
 }
-.harness.warn-text {
-  color: var(--warn);
+.runs-on-missing .runs-on-harness {
+  color: var(--bad-ink);
+}
+.runs-on-badge {
+  white-space: nowrap;
 }
 /* reasoning effort, a suffix tag 6 px after the model (DS-36): set / override / default */
 .effort-tag {
@@ -898,8 +941,9 @@ a.stat.tile-link:active,
 .runs .c-status {
   width: 152px;
 }
+/* Runs on: mark + model + effort tag on one line (DS-35 asks 280 px, which includes the account of #499) */
 .runs .c-model {
-  width: 120px;
+  width: 180px;
 }
 .runs .c-duration {
   width: 116px;
@@ -1967,8 +2011,9 @@ h2 .h2-id {
 .agent-table .c-status {
   width: 144px; /* the needs-review pill is ~116 px; 124 px left it 100 px */
 }
+/* Runs on: mark + model + effort tag on one line (DS-35 asks 280 px, which includes the account of #499) */
 .agent-table .c-model {
-  width: 96px;
+  width: 180px;
 }
 .agent-table .c-runs {
   width: 120px;

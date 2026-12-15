@@ -3,9 +3,9 @@ import { isBudgetPause } from "@duskfleet/core";
 import Link from "next/link";
 import { AgentStatus } from "@/components/AgentStatus";
 import { EffortTag } from "@/components/EffortTag";
-import { HarnessTag } from "@/components/HarnessTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
+import { RunsOn } from "@/components/RunsOn";
 import { Spark } from "@/components/Spark";
 import { type AgentState, agentState, cleanTone } from "@/lib/agents";
 import {
@@ -299,7 +299,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
               <tr>
                 <th className="c-status">Status</th>
                 <th className="c-agent">Agent</th>
-                <th className="c-model">Model</th>
+                <th className="c-model">Runs on</th>
                 <th className="c-runs">Runs 7d</th>
                 <th className="c-clean">Clean</th>
                 <th className="c-cost">Cost 7d</th>
@@ -369,20 +369,25 @@ function AgentRow({ row: r }: { row: Row }) {
         </div>
       </td>
       <td className="ar-model">
-        <span className="model-effort">
-          {a.effectiveModel ? (
-            <code title={a.effectiveModel}>{shortModel(a.effectiveModel)}</code>
-          ) : (
-            <code
-              className="warn-text"
-              title="No model set: runs use the Claude Code default, which can be the most expensive model"
-            >
-              default
-            </code>
-          )}
-          <EffortTag view={effortView("agent", a.effort)} />
-        </span>
-        <HarnessTag info={a.harnessInfo} />
+        <RunsOn
+          info={a.harnessInfo}
+          model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
+          effort={a.effort}
+        >
+          <span className="model-effort">
+            {a.effectiveModel ? (
+              <code title={a.effectiveModel}>{shortModel(a.effectiveModel)}</code>
+            ) : (
+              <code
+                className="warn-text"
+                title="No model set: runs use the Claude Code default, which can be the most expensive model"
+              >
+                default
+              </code>
+            )}
+            <EffortTag view={effortView("agent", a.effort)} />
+          </span>
+        </RunsOn>
       </td>
       <td className="ar-runs">
         <span className="ar-l">Runs 7d</span>

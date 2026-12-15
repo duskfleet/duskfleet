@@ -5,9 +5,9 @@ import { AgentActions } from "@/components/AgentActions";
 import { AgentRunNow } from "@/components/AgentRunNow";
 import { AgentStatus } from "@/components/AgentStatus";
 import { EffortTag } from "@/components/EffortTag";
-import { HarnessTag } from "@/components/HarnessTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
+import { RunsOn } from "@/components/RunsOn";
 import { RunTable } from "@/components/RunTable";
 import { Spark } from "@/components/Spark";
 import { agentState, cleanTone } from "@/lib/agents";
@@ -151,21 +151,25 @@ export default async function AgentPage({ params, searchParams }: Params) {
               <span className="muted">any project</span>
             )}
             <span className="sep">·</span>
-            <span className="model-effort">
-              {a.effectiveModel ? (
-                <span title={a.effectiveModel}>{shortModel(a.effectiveModel)}</span>
-              ) : (
-                <span
-                  className="warn-text"
-                  title="No model set: runs use the Claude Code default, which can be the most expensive model. Set one with update_agent."
-                >
-                  model not set
-                </span>
-              )}
-              <EffortTag view={effortView("agent", a.effort)} detail />
-            </span>
-            <span className="sep">·</span>
-            <HarnessTag info={a.harnessInfo} />
+            <RunsOn
+              info={a.harnessInfo}
+              model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
+              effort={a.effort}
+            >
+              <span className="model-effort">
+                {a.effectiveModel ? (
+                  <span title={a.effectiveModel}>{shortModel(a.effectiveModel)}</span>
+                ) : (
+                  <span
+                    className="warn-text"
+                    title="No model set: runs use the Claude Code default, which can be the most expensive model. Set one with update_agent."
+                  >
+                    model not set
+                  </span>
+                )}
+                <EffortTag view={effortView("agent", a.effort)} detail />
+              </span>
+            </RunsOn>
             <span className="sep">·</span>
             <code className="ad-file" title={a.sourcePath}>
               {a.fileLabel}

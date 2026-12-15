@@ -20,6 +20,7 @@ import { Expandable } from "@/components/Expandable";
 import { LinkMark } from "@/components/LinkMark";
 import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
+import { RunsOn } from "@/components/RunsOn";
 import { StatusBadge } from "@/components/StatusBadge";
 import { adjacentRuns, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
 import { deniedLabel, markDenied } from "@/lib/denied";
@@ -39,6 +40,7 @@ import {
   tildeText,
   WRAP_UP_RESERVE_RULE,
 } from "@/lib/format";
+import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
 
 export const dynamic = "force-dynamic";
 
@@ -167,12 +169,19 @@ export default async function RunPage({
           <span className="sep">·</span>
           <span title={run.projectPath}>{project}</span>
           <span className="sep">·</span>
-          <span className="model-effort">
-            <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
-              {shortModel(run.modelUsed ?? run.modelRequested)}
+          {/* DS-35: the harness the run was recorded with (runs.harness), then its model and effort */}
+          <RunsOn
+            info={{ name: run.harness || DEFAULT_HARNESS_NAME, missing: null }}
+            model={shortModel(run.modelUsed ?? run.modelRequested)}
+            effort={effort.level}
+          >
+            <span className="model-effort">
+              <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
+                {shortModel(run.modelUsed ?? run.modelRequested)}
+              </span>
+              <EffortTag view={effort} detail />
             </span>
-            <EffortTag view={effort} detail />
-          </span>
+          </RunsOn>
           <span className="sep">·</span>
           <span title={fmtTime(started)}>{fmtRelative(started)}</span>
           {run.scheduleId && (
