@@ -89,7 +89,9 @@ export function usageView(u: UsageWindow, filtered: boolean): UsageView {
     view.money.none = "no dollar cost reported";
     note = unpriced ? (u.unpricedRuns === u.runs ? `all ${unpriced}` : unpriced) : null;
   }
-  // "Filter on" leads line 3; "included" goes, as in the frame ("in this filter · in your Claude plan").
-  view.note = note && filtered ? `in this filter · ${note.replace(/^included /, "")}` : note;
+  // "Filter on" leads line 3, alone when there is nothing else to say; "included" goes, as in
+  // the frame ("in this filter · in your Claude plan").
+  if (filtered) view.note = note ? `in this filter · ${note.replace(/^included /, "")}` : "in this filter";
+  else view.note = note;
   return view;
 }

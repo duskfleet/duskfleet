@@ -839,7 +839,7 @@ export function modelStats(filter: Pick<RunsFilter, "agentId" | "projectPath"> &
   }));
 }
 
-/** Every count is real runs (kind 'run'); gate runs only show in the cost (costGatesUsd). */
+/** Every count is real runs (kind 'run'); gate runs only show in the cost. */
 export interface Overview {
   total: number;
   running: number;
@@ -860,8 +860,6 @@ export interface Overview {
   /** costUsd and costLast24hUsd by billing type (costLabels decides the wording). */
   cost: CostSplit;
   cost24h: CostSplit;
-  /** Part of costUsd spent by schedule gate agents (runs of kind 'gate'). */
-  costGatesUsd: number;
   /** Runs that hit the provider's usage limit (error_code provider_quota) in the last 7 days. */
   quotaHitsWeek: number;
   /** Per harness, the latest reset time those runs reported when still ahead, soonest first (#615). */
@@ -900,7 +898,7 @@ export function overview(
     .prepare(
       // Counts are real runs only: a gate run is a schedule's yes/no check, and one that ends
       // budget_exhausted or with a denial must not raise the failed / needs-review KPIs. Its
-      // cost is part of the spend, shown apart (cost_gates).
+      // cost is part of the spend.
       `SELECT COALESCE(SUM(kind = 'run'), 0)                                     AS total,
               SUM(kind = 'run' AND ${ACTIVE_SQL})                                 AS running,
               SUM(kind = 'run' AND status IN ('completed','failed','timed_out','cancelled')) AS finished,
@@ -911,7 +909,6 @@ export function overview(
               SUM(kind = 'run' AND ${NEEDS_REVIEW_SQL} AND created_at >= ?)       AS needs_review_today,
               COALESCE(SUM(cost_usd), 0)                                          AS cost_usd,
               COALESCE(SUM(CASE WHEN created_at >= ? THEN cost_usd END), 0)       AS cost_24h,
-              COALESCE(SUM(CASE WHEN kind = 'gate' THEN cost_usd END), 0)         AS cost_gates,
               COALESCE(SUM(${API_COST_SQL}), 0)                                   AS cost_api,
               COALESCE(SUM(CASE WHEN created_at >= ? THEN ${API_COST_SQL} END), 0) AS cost_api_24h,
               COALESCE(SUM(error_code = 'provider_quota' AND created_at >= ?), 0) AS quota_hits
@@ -928,7 +925,6 @@ export function overview(
     needs_review_today: number | null;
     cost_usd: number;
     cost_24h: number;
-    cost_gates: number;
     cost_api: number;
     cost_api_24h: number;
     quota_hits: number;
@@ -966,7 +962,6 @@ export function overview(
     costLast24hUsd: r.cost_24h,
     cost: split(r.cost_usd, r.cost_api),
     cost24h: split(r.cost_24h, r.cost_api_24h),
-    costGatesUsd: r.cost_gates,
     quotaHitsWeek: r.quota_hits,
     quotaResets: quotaResets(quotaRows, now),
   };

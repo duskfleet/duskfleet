@@ -95,6 +95,10 @@ test("UsageTile: filter on: in this filter leads line 3, without 'included'; a d
   assert.match(html, /title="−4% runs vs previous 30 days"/);
 });
 
+test("UsageTile: filter on with nothing else for line 3 still says in this filter", () => {
+  assert.match(text(render(base, true)), /no dollar cost reportedin this filter$/);
+});
+
 test("UsageTile: no change shows (0%)", () => {
   assert.match(text(render({ ...plan, previousRuns: 260 })), /last 30 days\(0%\)/);
 });

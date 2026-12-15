@@ -16,7 +16,8 @@ import {
   type RunsFilter,
   usageWindow,
 } from "@/lib/data";
-import { fmtCost, fmtDayClock, fmtInt, fmtPct, fmtSplit, shortModel } from "@/lib/format";
+import { fmtClock, fmtCost, fmtDayClock, fmtInt, fmtPct, fmtSplit, shortModel } from "@/lib/format";
+import { quotaResetText } from "@/lib/quota";
 import { isActiveRun } from "@/lib/running";
 import { usageView } from "@/lib/usage";
 
@@ -252,6 +253,18 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
           </div>
         );
       })}
+
+      {/* Out of the Usage tile, which keeps three lines (#635): the week's usage-limit hits stay on this page. */}
+      {o.quotaHitsWeek > 0 && (
+        <div className="callout warn" style={{ margin: "0 0 16px" }}>
+          <span className="icon">!</span>
+          <div title="Runs that ended on the provider's usage limit (provider_quota)">
+            {fmtInt(o.quotaHitsWeek)} {o.quotaHitsWeek === 1 ? "run" : "runs"} hit the usage limit this week
+            {scoped ? " in this filter" : ""}
+            {quotaResetText(o.quotaResets, (iso) => fmtClock(iso))}.
+          </div>
+        </div>
+      )}
 
       <div className="toolbar">
         <div className="toolbar-row runs-filters">
