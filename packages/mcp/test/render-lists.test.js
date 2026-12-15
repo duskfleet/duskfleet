@@ -265,6 +265,34 @@ test("renderScheduleRequested: a ✓ line, then who fires it or how to start a s
   );
 });
 
+test("renderScheduleRequested: a scheduler pause in force is named, never 'within 30s' (#570)", () => {
+  const pause = {
+    pausedUntil: "2026-11-09T14:00:00Z",
+    pausedAt: "2026-11-09T11:00:00Z",
+    reason: "maintenance",
+    pausedBy: null,
+  };
+  const ticker = { holder: "serve@mac:42", tickSeconds: 30 };
+  assert.deepEqual(renderScheduleRequested(SCHEDULES[0], ticker, plain(), pause), [
+    "✓ schedule pr review requested",
+    "  ‖ the scheduler is paused until 2026-11-09T14:00:00Z (in 2h): maintenance",
+    "  serve@mac:42 fires it on the first tick after that",
+  ]);
+  assert.deepEqual(renderScheduleRequested(SCHEDULES[0], null, plain(), { ...pause, reason: null }), [
+    "✓ schedule pr review requested",
+    "  ‖ the scheduler is paused until 2026-11-09T14:00:00Z (in 2h)",
+    "  nothing is ticking: start a scheduler with duskfleet serve; it fires on the first tick after the pause",
+  ]);
+  assert.equal(
+    scheduleRequestedLine(SCHEDULES[0], ticker, plain(), pause),
+    'schedule "pr review" requested; the scheduler is paused until 2026-11-09T14:00:00Z (in 2h): maintenance, serve@mac:42 fires it on the first tick after that',
+  );
+  assert.equal(
+    scheduleRequestedLine(SCHEDULES[0], null, plain(), pause),
+    'schedule "pr review" requested; the scheduler is paused until 2026-11-09T14:00:00Z (in 2h): maintenance, and nothing is ticking: it fires on a scheduler\'s first tick after the pause (duskfleet serve / install-service)',
+  );
+});
+
 const BUDGET_BASE = {
   warnPercent: 80,
   hardStop: true,

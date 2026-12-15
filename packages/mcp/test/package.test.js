@@ -78,6 +78,18 @@ test("every command answers --help / -h with its own usage and exit 0, without a
   assert.doesNotMatch(run(workspaceCli, ["tools", "--help"]).stdout, /^[[{]/);
 });
 
+test("agents create, run and init help show the accepted harnesses and MCP targets", () => {
+  const sections = [["agents", "create"], ["run"], ["init"]];
+  const acceptedHarnesses = /\[--harness claude\|copilot\|codex\|cursor\]/;
+  for (const args of sections) {
+    const r = run(workspaceCli, [...args, "--help"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, acceptedHarnesses, args.join(" "));
+  }
+  const init = run(workspaceCli, ["init", "--help"]);
+  assert.match(init.stdout, /\[--mcp claude-code\|claude-desktop\|copilot\|codex\]/);
+});
+
 test("an unknown command is named with the command list, exit 2, before any config load", () => {
   for (const env of [{ DUSKFLEET_CONFIG: path.join(tmpdir(), "duskfleet-no-such-config") }, {}]) {
     const r = run(workspaceCli, ["bogus"], env);

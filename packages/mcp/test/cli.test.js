@@ -589,6 +589,44 @@ test("cli schedules run-now stamps run_requested_at by id or name and spawns not
   }
 });
 
+test("cli schedules run-now under a scheduler pause names the pause, never 'within 30s' (#570)", () => {
+  const { root, configDir } = makeRoot();
+  try {
+    const config = loadConfig(configDir);
+    const db = openDatabase(config.dataDir);
+    const repo = new ScheduleRepository(db);
+    repo.insert({
+      name: "rn",
+      agentId: "coder",
+      projectId: "demo",
+      prompt: "ok",
+      cron: "0 3 1 1 *",
+      timeZone: "UTC",
+      enabled: true,
+      nextRunAt: null,
+    });
+    // A live holder (what `serve` holds) and a pause_scheduler of two hours.
+    assert.ok(repo.acquireLease("serve@test:1", 10 * 60_000));
+    const until = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    repo.setPause(until, "maintenance", "serve@test:1");
+    db.close();
+
+    const human = cli(configDir, ["schedules", "run-now", "rn"]);
+    assert.equal(human.status, 0, human.stderr);
+    assert.doesNotMatch(human.stdout, /within \d+s/);
+    assert.match(human.stdout, new RegExp(`the scheduler is paused until ${until} \\(in [12]h\\): maintenance`));
+    assert.match(human.stdout, /serve@test:1 fires it on the first tick after that/);
+
+    const json = cli(configDir, ["schedules", "run-now", "rn", "--json"]);
+    assert.equal(json.status, 0, json.stderr);
+    assert.ok(JSON.parse(json.stdout).runRequestedAt);
+    assert.doesNotMatch(json.stderr, /within \d+s/);
+    assert.match(json.stderr, /the scheduler is paused until .*: maintenance, serve@test:1 fires it on the first tick/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 /** A fresh clone: no config/agents directory at all, default_agent null, claude found through CLAUDE_BIN. */
 function makeFreshRoot() {
   const root = mkdtempSync(path.join(tmpdir(), "duskfleet-cli-fresh-"));

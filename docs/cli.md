@@ -196,7 +196,7 @@ written or loaded stops with the fix and exit 1:
 `init --yes` asks nothing: steps 1-3 and the summary, step 4 only with `--mcp <host>`
 (`claude-code`, `claude-desktop`, `copilot` or `codex`, the targets of `mcp register`); without
 `--mcp` it never writes a host's config. `--harness
-claude|copilot|codex` picks the guided first run's CLI without asking. It too succeeds
+claude|copilot|codex|cursor` picks the guided first run's CLI without asking. It too succeeds
 without a login, so a script can prepare a machine before anyone logs in; a config that
 cannot be written or loaded exits non-zero at once. A failed `--mcp` registration (or a
 target picked at the prompt) does not stop `init`: it is printed on stderr, the first run and the
@@ -220,6 +220,7 @@ Try a first run on a project of yours? It creates a read-only "first-run" agent,
 | Claude Code (`claude`) | one run on haiku, usually a few cents |
 | GitHub Copilot CLI (`copilot`) | a premium request of your Copilot plan (its default model); no dollar cost is reported |
 | Codex CLI (`codex`) | your Codex subscription's usage (its default model); no dollar cost is reported |
+| Cursor Agent CLI (`cursor`) | your Cursor plan's usage (its default model); no dollar cost is reported |
 
 The CLI is Claude Code when it is usable, else the first usable one in that order. With several
 usable, a terminal asks `Run it on which agent CLI? [claude/codex] (default claude)` after `y`
@@ -264,7 +265,10 @@ skips that question), then:
 
 `run --first` exits 0 when the run completed, 1 when the path or the run was refused or the run did not
 complete. It takes no `--agent`, `--model` or prompt: those are fixed; only `--project` and
-`--harness`.
+`--harness`. A relative `--project` is refused: give the absolute path, as `pwd` prints it in the
+project folder. With `--json`, stdout holds only the ended run's record (the same JSON as `run
+--json`); the step's lines, the summary and the questions go to stderr. A refusal before the run
+prints no JSON.
 
 ## First run
 
@@ -438,7 +442,9 @@ This only stamps `run_requested_at` on the schedule row (the same thing the dash
 now** does); the process holding the scheduler lease, normally the
 [service](schedules.md#who-ticks), fires it on its next tick (≤ `tick_seconds`), even when the
 schedule is paused, with the usual busy rules. Nothing is spawned by the hook itself. It prints
-one line saying who fires it and within how long (or that nothing is ticking); with `--json`
+one line saying who fires it and within how long (or that nothing is ticking); while the whole
+scheduler is paused (`pause_scheduler`) it names the pause and its end instead, since the request
+waits for the first tick after it; with `--json`
 stdout is the schedule row and that line goes to stderr. A
 `pre-push` hook that asks for a PR review after every push looks like this (`.git/hooks/pre-push`,
 executable; `.git/` is never versioned):
