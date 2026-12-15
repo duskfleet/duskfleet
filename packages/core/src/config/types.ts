@@ -131,6 +131,12 @@ export interface AgentDefinition {
    * the agent hash of every existing agent stays what it was.
    */
   harness?: string;
+  /**
+   * The named account that pays for this agent's runs (`account:`, issue #481): one of `accounts:` in
+   * duskfleet.yaml, bound to the same harness. Unset = the harness's default login, today's
+   * behaviour; left out of the definition when the file does not set it (agent hash unchanged).
+   */
+  account?: string;
   /** Markdown body of the agent file. Sent via --append-system-prompt when non-empty. */
   systemPrompt: string;
   /** Absolute path of the file this agent was loaded from. */
@@ -189,6 +195,20 @@ export interface CodexConfig {
 export interface CursorConfig {
   /** Path of the `cursor-agent` binary; null = `cursor-agent` on PATH. Without one the harness is not registered. */
   binary: string | null;
+}
+
+/**
+ * One of `accounts:` in duskfleet.yaml (issue #481): which login or key of a harness pays for the
+ * runs of the agents that name it. It says only where the credentials are, never a value.
+ */
+export interface AccountDefinition {
+  id: string;
+  /** The harness this account belongs to; an agent on another harness is refused. */
+  harness: string;
+  /** A login directory of that CLI (absolute, `~` expanded). Absent = the CLI's default directory. */
+  home?: string;
+  /** Names of variables passed to the run for this account only (e.g. ANTHROPIC_API_KEY). */
+  env?: string[];
 }
 
 export interface SchedulerConfig {
@@ -253,6 +273,8 @@ export interface DuskFleetConfig {
   scheduler: SchedulerConfig;
   agents: Map<string, AgentDefinition>;
   projects: Map<string, ProjectDefinition>;
+  /** `accounts:` of duskfleet.yaml (issue #481). Optional for configs built by hand (tests): absent = none. */
+  accounts?: Map<string, AccountDefinition>;
   /**
    * Agent files the loader skipped (invalid frontmatter, duplicate id, unknown project): the rest
    * of the config loads without them. Their id is unavailable, never served by a builtin of the

@@ -87,6 +87,21 @@ export const harnessNameSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-_]*$/, "harness must be lowercase letters, digits, - or _ (e.g. claude)");
 
+/**
+ * `account:` (agent frontmatter, issue #481): the name of one of `accounts:` in duskfleet.yaml. Whether
+ * it exists and belongs to the agent's harness is checked on create / update and at run start
+ * (`accountRefusal`), never on load.
+ */
+export const accountNameSchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-_]*$/, "account must be lowercase letters, digits, - or _ (e.g. claude-personal)");
+
+/** The name of an account in `accounts:` (duskfleet.yaml). */
+export const ACCOUNT_ID_PATTERN = /^[a-z0-9][a-z0-9-_]*$/;
+
+/** An account's `env` entry: one exact variable name (no `PREFIX_*`: an account names its credential). */
+export const ACCOUNT_ENV_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /** Refusal when an agent file or a create / update sets both names of the link field (issue #466). */
 export const BOTH_PROJECT_AGENT_FIELDS =
   "set project_agent or claude_agent, not both: claude_agent is the older name of the same field";
@@ -124,6 +139,7 @@ const agentSpecInputSchema = z.object({
   sandbox_weaker_network_isolation: z.boolean().optional(),
   codex_network: z.boolean().optional(),
   harness: harnessNameSchema.optional(),
+  account: accountNameSchema.optional(),
   system_prompt: z.string().default(""),
 });
 
@@ -253,6 +269,7 @@ export function agentToSpec(a: AgentDefinition): AgentSpec {
     spec.sandbox_weaker_network_isolation = a.sandboxWeakerNetworkIsolation;
   if (a.codexNetwork !== undefined) spec.codex_network = a.codexNetwork;
   if (a.harness !== undefined) spec.harness = a.harness;
+  if (a.account !== undefined) spec.account = a.account;
   return spec;
 }
 

@@ -33,6 +33,7 @@ import { createInterface } from "node:readline";
 import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
+import { withAccountEnv } from "./account-env.js";
 import { childEnv } from "./child-env.js";
 import { probeCliVersion } from "./cli-version.js";
 import { type CursorStreamState, createCursorState, ingestCursorLine } from "./cursor-stream.js";
@@ -350,7 +351,8 @@ export class CursorExecutor implements Executor {
       const plan = spawnPlan(this.binary, argv);
       child = spawn(plan.file, plan.args, {
         cwd: req.cwd,
-        env: { ...childEnv(req.envPassthrough), CURSOR_CONFIG_DIR: configDir },
+        // An account on Cursor is its default login only (no `home`, no `env`): nothing to change today.
+        env: { ...withAccountEnv(childEnv(req.envPassthrough), req.accountEnv), CURSOR_CONFIG_DIR: configDir },
         stdio: ["pipe", "pipe", "pipe"], // stdin carries the prompt, never argv
         shell: false,
         windowsVerbatimArguments: plan.windowsVerbatimArguments,

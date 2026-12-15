@@ -34,6 +34,7 @@ import { COPILOT_PROJECT_AGENTS } from "../config/project-agent-folder.js";
 import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
+import { withAccountEnv } from "./account-env.js";
 import { childEnv, envNameMatches } from "./child-env.js";
 import {
   type CopilotStreamState,
@@ -137,7 +138,8 @@ export class CopilotExecutor implements Executor {
     const plan = spawnPlan(this.binary, ["mcp", "list", "--json"]);
     const r = spawnSync(plan.file, plan.args, {
       cwd: request.cwd,
-      env: copilotEnv(request.envPassthrough),
+      // The account's COPILOT_HOME holds its own MCP config: list the servers the run will see.
+      env: withAccountEnv(copilotEnv(request.envPassthrough), request.accountEnv),
       encoding: "utf8",
       timeout: MCP_LIST_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "pipe"],
@@ -270,7 +272,7 @@ export class CopilotExecutor implements Executor {
       const plan = spawnPlan(this.binary, argv);
       child = spawn(plan.file, plan.args, {
         cwd: req.cwd,
-        env: copilotEnv(req.envPassthrough),
+        env: withAccountEnv(copilotEnv(req.envPassthrough), req.accountEnv),
         stdio: ["pipe", "pipe", "pipe"], // stdin carries the prompt, never argv
         shell: false,
         windowsVerbatimArguments: plan.windowsVerbatimArguments,
