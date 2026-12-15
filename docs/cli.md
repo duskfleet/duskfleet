@@ -196,7 +196,7 @@ written or loaded stops with the fix and exit 1:
 `init --yes` asks nothing: steps 1-3 and the summary, step 4 only with `--mcp <host>`
 (`claude-code`, `claude-desktop`, `copilot` or `codex`, the targets of `mcp register`); without
 `--mcp` it never writes a host's config. `--harness
-claude|copilot|codex` picks the guided first run's CLI without asking. It too succeeds
+claude|copilot|codex|cursor` picks the guided first run's CLI without asking. It too succeeds
 without a login, so a script can prepare a machine before anyone logs in; a config that
 cannot be written or loaded exits non-zero at once. A failed `--mcp` registration (or a
 target picked at the prompt) does not stop `init`: it is printed on stderr, the first run and the
@@ -220,6 +220,7 @@ Try a first run on a project of yours? It creates a read-only "first-run" agent,
 | Claude Code (`claude`) | one run on haiku, usually a few cents |
 | GitHub Copilot CLI (`copilot`) | a premium request of your Copilot plan (its default model); no dollar cost is reported |
 | Codex CLI (`codex`) | your Codex subscription's usage (its default model); no dollar cost is reported |
+| Cursor Agent CLI (`cursor`) | your Cursor plan's usage (its default model); no dollar cost is reported |
 
 The CLI is Claude Code when it is usable, else the first usable one in that order. With several
 usable, a terminal asks `Run it on which agent CLI? [claude/codex] (default claude)` after `y`
