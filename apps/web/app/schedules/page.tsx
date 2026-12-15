@@ -10,7 +10,7 @@ import {
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
 import { EffortTag } from "@/components/EffortTag";
-import { HarnessTag } from "@/components/HarnessTag";
+import { RunsOn } from "@/components/RunsOn";
 import { ScheduleActions } from "@/components/ScheduleActions";
 import { SchedulesNote } from "@/components/SchedulesNote";
 import { cliCommand, installServiceCommand } from "@/lib/cli";
@@ -353,21 +353,30 @@ export default function SchedulesPage() {
                               <span>{s.effectiveProjectId}</span>
                             </>
                           )}
-                          {(s.model || effort.level) && (
+                          {s.harnessInfo ? (
                             <>
                               <span className="sep">·</span>
-                              {/* the schedule's effort, else its agent's; no level = no tag */}
-                              <span className="model-effort">
-                                {s.model && <span className="model">{s.model}</span>}
-                                <EffortTag view={effort} />
-                              </span>
+                              {/* DS-35 label: the agent's harness mark, then the schedule's model and its
+                                  effort, else its agent's; no level = no tag */}
+                              <RunsOn info={s.harnessInfo} model={s.model ?? null} effort={effort.level}>
+                                {(s.model || effort.level) && (
+                                  <span className="model-effort">
+                                    {s.model && <span className="model">{s.model}</span>}
+                                    <EffortTag view={effort} />
+                                  </span>
+                                )}
+                              </RunsOn>
                             </>
-                          )}
-                          {s.harnessInfo && (
-                            <>
-                              <span className="sep">·</span>
-                              <HarnessTag info={s.harnessInfo} />
-                            </>
+                          ) : (
+                            (s.model || effort.level) && (
+                              <>
+                                <span className="sep">·</span>
+                                <span className="model-effort">
+                                  {s.model && <span className="model">{s.model}</span>}
+                                  <EffortTag view={effort} />
+                                </span>
+                              </>
+                            )
                           )}
                           {s.gate && (
                             <>
