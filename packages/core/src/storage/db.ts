@@ -534,6 +534,31 @@ function migrationsLine(count: number, from: number, to: number): string {
 /** How long a write waits for another process's transaction before it fails with "database is locked". */
 export const BUSY_TIMEOUT_MS = 5000;
 
+/** SQLITE_BUSY ("database is locked") or one of its extended codes, as node:sqlite reports it. */
+export function isSqliteBusy(err: unknown): boolean {
+  const code = (err as { errcode?: unknown } | null)?.errcode;
+  return typeof code === "number" && (code & 0xff) === 5;
+}
+
+/**
+ * Runs `fn` again while it fails with SQLITE_BUSY, for statements SQLite refuses without calling
+ * the busy handler. Sleeps synchronously between tries (10 ms, doubling up to 100 ms) and gives up
+ * with the last error once `timeoutMs` has passed.
+ */
+export function retryBusy<T>(fn: () => T, timeoutMs = BUSY_TIMEOUT_MS): T {
+  const deadline = Date.now() + timeoutMs;
+  let pauseMs = 10;
+  for (;;) {
+    try {
+      return fn();
+    } catch (err) {
+      if (!isSqliteBusy(err) || Date.now() >= deadline) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pauseMs);
+      pauseMs = Math.min(pauseMs * 2, 100);
+    }
+  }
+}
+
 export function openDatabase(dataDir: string): DatabaseSync {
   mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, "duskfleet.db");
@@ -545,12 +570,22 @@ export function openDatabase(dataDir: string): DatabaseSync {
   // leaves half a state behind (a run spawned but never marked running, seen 2026-11-03). Wait instead.
   // First, before journal_mode = WAL: switching the mode needs a lock too.
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
-  db.exec("PRAGMA journal_mode = WAL;");
+  // The busy timeout does not cover everything on a fresh file (#625). Switching a rollback-mode
+  // file to WAL reads the header, then upgrades that read to a write, and SQLite never runs the
+  // busy handler for such an upgrade (it would deadlock): a process switching the mode while
+  // another one does fails at once with "database is locked". So the statements before the
+  // migration loop are retried on SQLITE_BUSY until the same deadline; each is idempotent.
+  // The migration loop needs no retry: BEGIN IMMEDIATE takes the write lock with no read before it.
+  retryBusy(() => db.exec("PRAGMA journal_mode = WAL;"));
   db.exec("PRAGMA foreign_keys = ON;");
-  db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);");
+  retryBusy(() =>
+    db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);"),
+  );
 
   const applied = new Set(
-    (db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map((r) => r.version),
+    retryBusy(() => db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map(
+      (r) => r.version,
+    ),
   );
   // Another process may be migrating the same file right now (the MCP servers, `serve` and the
   // dashboard start together after a login or an upgrade, #540). Each migration takes the write

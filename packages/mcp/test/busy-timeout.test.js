@@ -11,7 +11,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import "./helpers.js";
-import { BUSY_TIMEOUT_MS, openDatabase } from "@duskfleet/core";
+import { BUSY_TIMEOUT_MS, isSqliteBusy, openDatabase, retryBusy } from "@duskfleet/core";
 
 /** Another process holding a write transaction on the file for `holdMs`. Resolves once it holds it. */
 function holdWriteLock(file, holdMs) {
@@ -53,6 +53,67 @@ test("openDatabase sets a busy timeout, so a write waits for another process's t
     db.close();
     rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+test("switching a rollback-mode file to WAL waits for another process's write lock (#625)", async () => {
+  // SQLite refuses the switch at once, busy timeout or not: it upgrades a read to a write.
+  const dataDir = mkdtempSync(path.join(tmpdir(), "duskfleet-walswitch-"));
+  const file = path.join(dataDir, "duskfleet.db");
+  try {
+    const seed = new DatabaseSync(file);
+    seed.exec("CREATE TABLE seed (x INTEGER)");
+    seed.close();
+    const holder = await holdWriteLock(file, 400);
+    const db = openDatabase(dataDir);
+    try {
+      assert.equal(db.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
+      assert.ok(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get().n > 0);
+    } finally {
+      db.close();
+    }
+    await new Promise((resolve) => holder.once("exit", resolve));
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("retryBusy retries only SQLITE_BUSY, and gives up with the last error after its timeout", () => {
+  const busy = Object.assign(new Error("database is locked"), { errcode: 5 });
+  assert.equal(isSqliteBusy(busy), true);
+  assert.equal(isSqliteBusy(Object.assign(new Error("snapshot"), { errcode: 517 })), true); // SQLITE_BUSY_SNAPSHOT
+  assert.equal(isSqliteBusy(Object.assign(new Error("constraint"), { errcode: 19 })), false);
+  assert.equal(isSqliteBusy(new Error("plain")), false);
+
+  let calls = 0;
+  const value = retryBusy(() => {
+    calls++;
+    if (calls < 3) throw busy;
+    return "ok";
+  });
+  assert.equal(value, "ok");
+  assert.equal(calls, 3);
+
+  calls = 0;
+  const other = Object.assign(new Error("constraint"), { errcode: 19 });
+  assert.throws(
+    () =>
+      retryBusy(() => {
+        calls++;
+        throw other;
+      }),
+    (e) => e === other,
+  );
+  assert.equal(calls, 1);
+
+  const before = Date.now();
+  assert.throws(
+    () =>
+      retryBusy(() => {
+        throw busy;
+      }, 50),
+    (e) => e === busy,
+  );
+  assert.ok(Date.now() - before >= 50);
 });
 
 /** A process that opens the database in `dataDir` (running its pending migrations) and exits. */
