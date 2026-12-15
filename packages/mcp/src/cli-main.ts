@@ -1134,7 +1134,9 @@ async function main(): Promise<void> {
           );
         }
         const app = await open();
-        const prompter = stdinPrompter();
+        // --json (#571): stdout is the ended run's JSON, as `run --json` prints it; every human
+        // line and question of the step goes to stderr.
+        const prompter = stdinPrompter(jsonOutput ? process.stderr : process.stdout);
         try {
           return done(
             await runFirstRun(
@@ -1144,6 +1146,7 @@ async function main(): Promise<void> {
                 projectPath: values.project,
                 harness: values.harness ?? null,
                 askHarness: process.stdin.isTTY === true,
+                onRunEnded: jsonOutput ? (run) => print(trimmedRun(run)) : undefined,
               },
               prompter,
             ),

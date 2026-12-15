@@ -10,6 +10,7 @@
  * so no agent-less run mode exists. Answers are read line by line from stdin (a terminal, or a
  * pipe in tests); end of input takes each question's default.
  */
+import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 import {
   type AgentDefinition,
@@ -106,15 +107,15 @@ export interface Prompter {
  * Line reader over stdin. The async iterator buffers lines that arrive before the question is
  * asked (a pipe delivers every answer at once), which `rl.question` would drop.
  */
-export function stdinPrompter(): Prompter {
+export function stdinPrompter(output: NodeJS.WritableStream = process.stdout): Prompter {
   const rl = createInterface({ input: process.stdin, terminal: false });
   const lines = rl[Symbol.asyncIterator]();
   return {
     async ask(question) {
-      process.stdout.write(question);
+      output.write(question);
       const next = await lines.next();
       if (next.done) {
-        process.stdout.write("\n");
+        output.write("\n");
         return null;
       }
       return next.value;
@@ -134,9 +135,16 @@ export interface FirstRunOptions {
   usable?: readonly string[] | undefined;
   /** Ask which CLI when several are usable and `harness` is not given (a terminal only). */
   askHarness?: boolean | undefined;
+  /**
+   * `run --first --json` (#571): the ended run goes to this callback (the CLI prints its JSON on
+   * stdout) and every human line of the step, the summary included, goes to stderr instead.
+   */
+  onRunEnded?: ((run: Run) => void) | undefined;
 }
 
-const out = (s: string) => process.stdout.write(`${s}\n`);
+/** Where the step's human lines go: stdout, or stderr under `--json` (set by `runFirstRun`). */
+let humanStream: NodeJS.WritableStream = process.stdout;
+const out = (s: string) => humanStream.write(`${s}\n`);
 const fail = (s: string) => process.stderr.write(`${s}\n`);
 
 const yes = (answer: string | null, byDefault: boolean) =>
@@ -355,6 +363,7 @@ async function offerDelete(app: App, prompter: Prompter): Promise<void> {
  * step), 1 when it was refused or did not complete.
  */
 export async function runFirstRun(app: App, options: FirstRunOptions, prompter: Prompter): Promise<number> {
+  humanStream = options.onRunEnded ? process.stderr : process.stdout;
   let clis: AgentCli[] | null = null;
   let usable = options.usable;
   if (!usable) {
@@ -394,6 +403,13 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
   const input = options.projectPath ?? (await prompter.ask("Absolute path of a project directory: "))?.trim();
   if (!input) {
     fail("First run: no project path given; nothing was run");
+    return 1;
+  }
+  // Core's own wording (shared with MCP) points at "the CLI" for a relative path; this is the CLI (#571).
+  if (!isAbsolute(expandHome(input))) {
+    fail(
+      `First run: the project path must be absolute, got "${input}"; give the full path, as printed by pwd in the project folder. Nothing was run`,
+    );
     return 1;
   }
   let projectId: string;
@@ -439,5 +455,6 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
   out("");
   // Only offer to delete a file this step wrote: a pre-existing first-run agent is the user's.
   if (created) await offerDelete(app, prompter);
+  options.onRunEnded?.(run);
   return run.status === "completed" ? 0 : 1;
 }
