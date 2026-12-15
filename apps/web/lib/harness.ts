@@ -20,6 +20,37 @@ export interface HarnessInfo {
   missing: { label: "not installed" | "not registered"; reason: string } | null;
 }
 
+/** Harnesses with a drawn mark (DS-35, `Harness/Mark/*`); any other name gets the `unknown` ring. */
+export const MARKED_HARNESSES = ["claude", "copilot", "codex", "cursor"] as const;
+export type HarnessMarkName = (typeof MARKED_HARNESSES)[number] | "unknown";
+
+export interface RunsOnView {
+  /** Which mark to draw: the harness's own, else the `unknown` ring. */
+  mark: HarnessMarkName;
+  /** Claude's colour mark; never when the harness is missing (always monochrome then, DS-35 rule 7). */
+  color: boolean;
+  /** The harness name is printed only when it has no mark or this host cannot start it. */
+  printName: boolean;
+  /** Accessible name and tooltip: "Runs on <harness>, model <model>[, effort <level>]". */
+  label: string;
+}
+
+/**
+ * The `Agent/RunsOn` label (DS-35, issue #631, without the account of #499): which mark, whether
+ * the harness name is printed, and the accessible name. `model` as shown (`default` when none is
+ * set); null where the surface names no model (a schedule that keeps its agent's).
+ */
+export function runsOnView(info: HarnessInfo, model: string | null, effort?: string | null): RunsOnView {
+  const marked = (MARKED_HARNESSES as readonly string[]).includes(info.name);
+  const mark = marked ? (info.name as HarnessMarkName) : "unknown";
+  return {
+    mark,
+    color: mark === "claude" && !info.missing,
+    printName: !marked || info.missing !== null,
+    label: `Runs on ${info.name}${model ? `, model ${model}` : ""}${effort ? `, effort ${effort}` : ""}`,
+  };
+}
+
 export function harnessInfo(name: string | null | undefined, host: HostHarnesses): HarnessInfo {
   const n = name || DEFAULT_HARNESS_NAME;
   if (!host.has(n))

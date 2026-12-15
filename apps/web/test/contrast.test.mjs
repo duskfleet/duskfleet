@@ -85,6 +85,14 @@ for (const mode of MODES) {
     }
   });
 
+  // DS-35: the Claude colour mark is a non-text graphic, 3:1 on every ground a label sits on
+  test(`${mode}: --harness-claude-mark on --bg, --panel and --panel-2 >= 3:1`, () => {
+    for (const bg of ["--bg", "--panel", "--panel-2"]) {
+      const ratio = tokenContrast(tokens, mode, "--harness-claude-mark", bg);
+      assert.ok(ratio >= 3, `--harness-claude-mark on ${bg} is ${fmt(ratio)}:1`);
+    }
+  });
+
   // Panels are separated from --bg by their edge, not by their fill (on Light the --shadow is that
   // 1 px border-coloured edge), so the edge is what must stay visible against the panel.
   test(`${mode}: --border stays visible against --panel (>= 1.2:1)`, () => {

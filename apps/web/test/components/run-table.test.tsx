@@ -86,13 +86,13 @@ test("RunTable: live columns, Elapsed and Started (relative)", () => {
   // Minutes, not hours: "n h ago" turns into "yesterday …" just after midnight.
   const started = new Date(Date.now() - 10 * 60_000).toISOString();
   const html = renderToStaticMarkup(<RunTable runs={[run({ startedAt: started })]} emptyText="" />);
-  assert.deepEqual(headers(html), ["Status", "Run", "Model", "Elapsed", "Turns", "API value", "Started"]);
+  assert.deepEqual(headers(html), ["Status", "Run", "Runs on", "Elapsed", "Turns", "API value", "Started"]);
   assert.match(html, /<td class="when col-started" title="[^"]+">10 min ago<\/td>/);
 });
 
 test("RunTable: ended columns, Duration and Ended (wall clock)", () => {
   const html = renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" ended />);
-  assert.deepEqual(headers(html), ["Status", "Run", "Model", "Duration", "Turns", "API value", "Ended"]);
+  assert.deepEqual(headers(html), ["Status", "Run", "Runs on", "Duration", "Turns", "API value", "Ended"]);
   // The clock is in the machine's locale (10:10 PM, 22:10): only its shape is pinned.
   assert.match(html, /<td class="when col-started" title="[^"]+">[^<]*\d:\d{2}[^<]*<\/td>/);
   assert.doesNotMatch(html, / ago</);
@@ -240,14 +240,19 @@ test("RunTable: scheduled, gate and retry links", () => {
   );
 });
 
-test("RunTable: the harness the run was recorded with, under the model; claude when the row has none", () => {
+test("RunTable: the mark of the harness the run was recorded with, before the model; no harness word", () => {
   const copilot = renderToStaticMarkup(<RunTable runs={[run({ harness: "copilot" })]} emptyText="" />);
+  assert.match(copilot, /<td class="col-model"><span class="runs-on" role="group" aria-label="Runs on copilot, model /);
   assert.match(
     copilot,
-    /<\/span><span class="harness" title="Runs on the copilot agent CLI \(harness\)">copilot<\/span><\/td>/,
+    /<span class="runs-on-line"><svg class="harness-mark mark-copilot"[^>]*>.*?<\/svg><span class="model-effort">/,
   );
+  assert.doesNotMatch(copilot, /runs-on-harness/);
+});
+
+test("RunTable: a row with no harness recorded shows the Claude colour mark", () => {
   const legacy = renderToStaticMarkup(<RunTable runs={[run({ harness: undefined })]} emptyText="" />);
-  assert.match(legacy, /<span class="harness" title="[^"]+">claude<\/span>/);
+  assert.match(legacy, /<svg class="harness-mark mark-claude mark-color"/);
 });
 
 test("RunTable: the effort the run used, a tag after the model; outlined when it overrides the agent's", () => {
