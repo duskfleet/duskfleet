@@ -79,6 +79,7 @@ import { type QuotaReset, type QuotaResetRow, quotaResets } from "./quota";
 import { ACTIVE_SQL, ACTIVE_STATUSES, RUNNING_COUNT_SQL } from "./running";
 import { costModel, listScoped, scopeList } from "./scope";
 import { mergeSeries } from "./trends";
+import { USAGE_DAYS, type UsageWindow } from "./usage";
 
 interface Services {
   configDir: string;
@@ -968,6 +969,73 @@ export function overview(
     costGatesUsd: r.cost_gates,
     quotaHitsWeek: r.quota_hits,
     quotaResets: quotaResets(quotaRows, now),
+  };
+}
+
+/**
+ * The Usage tile of the Runs page (DS-39, issue #635): runs started in the last USAGE_DAYS days
+ * (any status, running included) and in the USAGE_DAYS before, their priced cost by cost_status,
+ * the unpriced count and the harnesses seen, on the Project / Agent scope of the other tiles.
+ * Real runs only (kind 'run'), as every count of the tiles. A row older than cost_status (NULL)
+ * reads as the dashboard always read it: billing_type 'api' reported, else estimated.
+ */
+export function usageWindow(
+  filter: Pick<RunsFilter, "agentId" | "projectPath" | "agentIds" | "projectPaths"> = {},
+  now = new Date(),
+): UsageWindow {
+  const { db } = services();
+  const day = 24 * 3600_000;
+  const from = new Date(now.getTime() - USAGE_DAYS * day).toISOString();
+  const before = new Date(now.getTime() - 2 * USAGE_DAYS * day).toISOString();
+  const where: string[] = ["kind = 'run'", "COALESCE(started_at, created_at) >= ?"];
+  const values: string[] = [before];
+  for (const [column, list] of [
+    ["agent_id", scopeList(filter.agentId, filter.agentIds)],
+    ["project_path", scopeList(filter.projectPath, filter.projectPaths)],
+  ] as const) {
+    const set = list.filter((v): v is string => Boolean(v));
+    if (!set.length) continue;
+    where.push(`${column} IN (${set.map(() => "?").join(", ")})`);
+    values.push(...set);
+  }
+  const at = "COALESCE(started_at, created_at)";
+  const status = `CASE WHEN cost_usd IS NULL THEN cost_status
+                       ELSE COALESCE(cost_status, CASE WHEN billing_type = 'api' THEN 'reported' ELSE 'estimated' END) END`;
+  const r = db
+    .prepare(
+      `SELECT COALESCE(SUM(${at} >= ?), 0)                                                    AS runs,
+              COALESCE(SUM(${at} < ?), 0)                                                     AS previous_runs,
+              COALESCE(SUM(CASE WHEN ${at} >= ? AND ${status} = 'estimated' THEN cost_usd END), 0) AS estimated_usd,
+              COALESCE(SUM(${at} >= ? AND ${status} = 'estimated'), 0)                        AS estimated_runs,
+              COALESCE(SUM(CASE WHEN ${at} >= ? AND ${status} = 'reported' THEN cost_usd END), 0)  AS reported_usd,
+              COALESCE(SUM(${at} >= ? AND ${status} = 'reported'), 0)                         AS reported_runs,
+              COALESCE(SUM(${at} >= ? AND ${status} = 'unpriced'), 0)                         AS unpriced_runs
+       FROM runs WHERE ${where.join(" AND ")}`,
+    )
+    .get(from, from, from, from, from, from, from, ...values) as {
+    runs: number;
+    previous_runs: number;
+    estimated_usd: number;
+    estimated_runs: number;
+    reported_usd: number;
+    reported_runs: number;
+    unpriced_runs: number;
+  };
+  const harnesses = db
+    .prepare(
+      `SELECT DISTINCT COALESCE(harness, '${DEFAULT_HARNESS_NAME}') AS harness FROM runs
+       WHERE ${where.join(" AND ")} AND ${at} >= ? ORDER BY harness`,
+    )
+    .all(...values, from) as Array<{ harness: string }>;
+  return {
+    runs: r.runs,
+    previousRuns: r.previous_runs,
+    estimatedUsd: r.estimated_usd,
+    estimatedRuns: r.estimated_runs,
+    reportedUsd: r.reported_usd,
+    reportedRuns: r.reported_runs,
+    unpricedRuns: r.unpriced_runs,
+    harnesses: harnesses.map((h) => h.harness),
   };
 }
 
