@@ -4,7 +4,7 @@
  * row per schedule with how its last run *ended*, not only that the tick started it, and a `└` line
  * under a paused one. Narrow terminals drop FIRE/SKIP, then CRON, then LAST RUN.
  */
-import type { Schedule, SchedulerStatus, ScheduleWithLastRun } from "@duskfleet/core";
+import type { Schedule, SchedulerPause, SchedulerStatus, ScheduleWithLastRun } from "@duskfleet/core";
 import {
   type Cell,
   type Column,
@@ -178,24 +178,54 @@ export interface Ticker {
   tickSeconds: number;
 }
 
+/** "the scheduler is paused until <instant> (in 2h): <reason>" — a `pause_scheduler` in force (#570). */
+function pausedClause(pause: SchedulerPause, opts: RenderOpts): string {
+  const now = opts.now ?? new Date();
+  return `the scheduler is paused until ${pause.pausedUntil} (${fmtRelative(pause.pausedUntil, now)})${pause.reason ? `: ${pause.reason}` : ""}`;
+}
+
 /**
  * `schedules run-now`: the confirmation line `--json` prints on stderr (plain, one line).
- * `name` is painted only when `opts.color`.
+ * `name` is painted only when `opts.color`. While `pause_scheduler` is in force nothing fires,
+ * run-now requests included, so the line names the pause instead of a tick (#570).
  */
 export function scheduleRequestedLine(
   schedule: Pick<Schedule, "name">,
   ticker: Ticker | null,
   opts: RenderOpts,
+  pause: SchedulerPause | null = null,
 ): string {
   const name = paint("accent", `"${schedule.name}"`, opts);
+  if (pause) {
+    return ticker
+      ? `schedule ${name} requested; ${pausedClause(pause, opts)}, ${ticker.holder} fires it on the first tick after that`
+      : `schedule ${name} requested; ${pausedClause(pause, opts)}, and nothing is ticking: it fires on a scheduler's first tick after the pause (duskfleet serve / install-service)`;
+  }
   return ticker
     ? `schedule ${name} requested; ${ticker.holder} fires it within ${ticker.tickSeconds}s`
     : `schedule ${name} requested, but nothing is ticking: it fires when a scheduler starts (duskfleet serve / install-service)`;
 }
 
-/** `schedules run-now` acknowledged: a `✓` line, then who fires it or the command that starts a scheduler. */
-export function renderScheduleRequested(schedule: Schedule, ticker: Ticker | null, opts: RenderOpts): string[] {
+/**
+ * `schedules run-now` acknowledged: a `✓` line, then who fires it or the command that starts a
+ * scheduler; while the scheduler is paused, the pause and that it fires after it (#570).
+ */
+export function renderScheduleRequested(
+  schedule: Schedule,
+  ticker: Ticker | null,
+  opts: RenderOpts,
+  pause: SchedulerPause | null = null,
+): string[] {
   const head = `${paint("ok", GLYPH.ok, opts)} schedule ${paint("accent", schedule.name, opts)} requested`;
+  if (pause) {
+    return [
+      head,
+      `  ${paint("warn", GLYPH.paused, opts)} ${pausedClause(pause, opts)}`,
+      ticker
+        ? `  ${ticker.holder} fires it on the first tick after that`
+        : `  nothing is ticking: start a scheduler with ${paint("accent", "duskfleet serve", opts)}; it fires on the first tick after the pause`,
+    ];
+  }
   if (ticker) return [head, `  ${ticker.holder} fires it within ${ticker.tickSeconds}s`];
   return [head, `  nothing is ticking: start a scheduler with ${paint("accent", "duskfleet serve", opts)}`];
 }

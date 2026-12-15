@@ -442,7 +442,9 @@ This only stamps `run_requested_at` on the schedule row (the same thing the dash
 now** does); the process holding the scheduler lease, normally the
 [service](schedules.md#who-ticks), fires it on its next tick (≤ `tick_seconds`), even when the
 schedule is paused, with the usual busy rules. Nothing is spawned by the hook itself. It prints
-one line saying who fires it and within how long (or that nothing is ticking); with `--json`
+one line saying who fires it and within how long (or that nothing is ticking); while the whole
+scheduler is paused (`pause_scheduler`) it names the pause and its end instead, since the request
+waits for the first tick after it; with `--json`
 stdout is the schedule row and that line goes to stderr. A
 `pre-push` hook that asks for a PR review after every push looks like this (`.git/hooks/pre-push`,
 executable; `.git/` is never versioned):
