@@ -1,12 +1,14 @@
 /**
  * Several Duskfleet processes write one database. A write that meets another process's
- * transaction waits (PRAGMA busy_timeout) instead of failing at once with "database is locked".
+ * transaction waits (PRAGMA busy_timeout) instead of failing at once with "database is locked",
+ * and processes migrating the same file at once never apply a migration twice.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import "./helpers.js";
 import { BUSY_TIMEOUT_MS, openDatabase } from "@duskfleet/core";
@@ -50,5 +52,53 @@ test("openDatabase sets a busy timeout, so a write waits for another process's t
   } finally {
     db.close();
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+/** A process that opens the database in `dataDir` (running its pending migrations) and exits. */
+function openInChild(dataDir) {
+  const core = import.meta.resolve("@duskfleet/core");
+  const code = `import(${JSON.stringify(core)}).then((m) => {
+    try { m.openDatabase(process.argv[1]).close(); }
+    catch (e) { process.stderr.write(e.message); process.exitCode = 1; }
+  });`;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code, dataDir], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let err = "";
+  child.stderr.on("data", (d) => {
+    err += d;
+  });
+  return new Promise((resolve) => child.once("close", (code) => resolve({ code, err })));
+}
+
+test("processes opening a fresh database together all start, each migration applied once (#540)", async () => {
+  for (let round = 0; round < 4; round++) {
+    const dataDir = mkdtempSync(path.join(tmpdir(), "duskfleet-migrace-"));
+    try {
+      const results = await Promise.all([openInChild(dataDir), openInChild(dataDir), openInChild(dataDir)]);
+      for (const r of results) assert.equal(r.code, 0, `round ${round}: ${r.err}`);
+      // Same schema as one process alone would leave: every version recorded, none missing.
+      // Read without openDatabase for the raced file, so nothing is migrated by the check itself.
+      const versions = (dir, migrate) => {
+        const db = migrate ? openDatabase(dir) : new DatabaseSync(path.join(dir, "duskfleet.db"));
+        try {
+          return db
+            .prepare("SELECT version FROM schema_migrations ORDER BY version")
+            .all()
+            .map((r) => r.version);
+        } finally {
+          db.close();
+        }
+      };
+      const alone = mkdtempSync(path.join(tmpdir(), "duskfleet-migalone-"));
+      try {
+        assert.deepEqual(versions(dataDir, false), versions(alone, true));
+      } finally {
+        rmSync(alone, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   }
 });
