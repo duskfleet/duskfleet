@@ -28,6 +28,11 @@ test("describeCron: the common shapes of real schedules (#634)", () => {
   assert.equal(d("*/20 8-20 * * 1-5"), "weekdays 08–20, every 20 min");
   assert.equal(d("5-59/20 * * * *"), "every day, every 20 min from :05");
   assert.equal(d("* * * * *"), "every day, every minute");
+  // a step within a single hour names that hour, never "09–09"
+  assert.equal(d("*/20 9 * * *"), "every day 09:00–09:59, every 20 min");
+  assert.equal(d("* 9 * * *"), "every day 09:00–09:59, every minute");
+  assert.equal(d("*/15 7 * * 1-5"), "weekdays 07:00–07:59, every 15 min");
+  assert.equal(d("5-59/20 9 * * *"), "every day 09:00–09:59, every 20 min from :05");
   // minutes not evenly spaced are listed
   assert.equal(d("10,20,45 * * * *"), "every day hourly at :10, :20 and :45");
   assert.equal(d("0,30 9 * * 1-5"), "weekdays at 09:00 and 09:30");

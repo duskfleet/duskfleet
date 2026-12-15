@@ -16,6 +16,7 @@ to one) and model and effort overrides.
 0,30 * * * *        every day, every 30 min (:00, :30)
 25,55 8-20 * * 1-5  weekdays 08–20 at :25 and :55
 */20 8-20 * * 1-5   weekdays 08–20, every 20 min
+*/15 7 * * 1-5      weekdays 07:00–07:59, every 15 min
 ```
 
 The right column is the description the dashboard shows next to the cron and `list_schedules`

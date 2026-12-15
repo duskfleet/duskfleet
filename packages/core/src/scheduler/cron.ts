@@ -248,7 +248,7 @@ export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonD
 /**
  * Human-ish description for dashboards, e.g. "weekdays 08–20 at :30", "every day, every 30 min
  * (:00, :30)", "weekdays 08–20, every 20 min". An hour range names the hours it fires in
- * (`8-20` = "08–20": the last fires are in the 20:00 hour). Null when the shape has no short
+ * (`8-20` = "08–20": the last fires are in the 20:00 hour; a step in one hour: "09:00–09:59"). Null when the shape has no short
  * description (a day of month, some months, scattered hours, many scattered minutes): callers
  * then show the expression alone, never the expression twice.
  */
@@ -295,8 +295,11 @@ function evenStep(minutes: number[]): number | null {
   return minutes.every((m, i) => m === minutes[0]! + i * step) ? step : null;
 }
 
+/** `8-20` = "08–20"; a single hour is spelled out ("09:00–09:59"), never "09–09". */
 function hourRange(hours: number[]): string {
-  return `${pad(hours[0]!)}–${pad(hours[hours.length - 1]!)}`;
+  const first = pad(hours[0]!);
+  if (hours.length === 1) return `${first}:00–${first}:59`;
+  return `${first}–${pad(hours[hours.length - 1]!)}`;
 }
 
 function joinAnd(xs: string[]): string {
