@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AgentStatus } from "@/components/AgentStatus";
 import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
+import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { Spark } from "@/components/Spark";
 import { type AgentState, agentState, cleanTone } from "@/lib/agents";
@@ -407,15 +408,20 @@ function AgentRow({ row: r }: { row: Row }) {
         </span>
       </td>
       <td className="ar-links">
-        <Link href={runsHref}>runs →</Link>
+        <Link href={runsHref} className="go-link">
+          runs
+          <LinkMark />
+        </Link>
         {r.scheduleIds.length > 0 && (
           <Link
             href={`/schedules#${r.scheduleIds[0]}`}
+            className="go-link"
             title={
               r.scheduleIds.length > 1 ? `${r.scheduleIds.length} schedules: ${r.scheduleIds.join(", ")}` : undefined
             }
           >
-            schedule →
+            schedule
+            <LinkMark />
           </Link>
         )}
       </td>

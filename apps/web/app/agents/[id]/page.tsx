@@ -6,6 +6,7 @@ import { AgentRunNow } from "@/components/AgentRunNow";
 import { AgentStatus } from "@/components/AgentStatus";
 import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
+import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunTable } from "@/components/RunTable";
 import { Spark } from "@/components/Spark";
@@ -221,7 +222,10 @@ export default async function AgentPage({ params, searchParams }: Params) {
         >
           <div className="stat-head">
             <div className="label">Needs review</div>
-            <span className="tile-more">Runs →</span>
+            <span className="tile-more">
+              Runs
+              <LinkMark />
+            </span>
           </div>
           <div className={`value ${reasonTotal ? "warn" : ""}`}>{fmtInt(reasonTotal)}</div>
           <div className="sub">
@@ -296,7 +300,10 @@ export default async function AgentPage({ params, searchParams }: Params) {
                   {fmtInt(w?.runs ?? 0)} in {DAYS} days
                 </span>
               </h2>
-              <Link href={runsHref}>all runs of this agent →</Link>
+              <Link href={runsHref} className="go-link">
+                all runs of this agent
+                <LinkMark />
+              </Link>
             </div>
             <div className="ad-filter">
               <MultiSelect
@@ -473,7 +480,12 @@ export default async function AgentPage({ params, searchParams }: Params) {
               <h2>
                 Schedules <span className="count">{schedules.length}</span>
               </h2>
-              {schedules.length > 0 && <Link href={`/schedules#${schedules[0]?.id}`}>open in Schedules →</Link>}
+              {schedules.length > 0 && (
+                <Link href={`/schedules#${schedules[0]?.id}`} className="go-link">
+                  open in Schedules
+                  <LinkMark />
+                </Link>
+              )}
             </div>
             {schedules.length ? (
               <ul className="ad-scheds">

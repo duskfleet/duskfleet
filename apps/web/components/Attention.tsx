@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LinkMark } from "@/components/LinkMark";
 import { MarkSeenButton, SeenGroup, SeenToggle } from "@/components/SeenControls";
 import {
   type AgentFileItem,
@@ -117,8 +118,9 @@ function Main({
 function Act({ href, children }: { href: string; children: ReactNode }) {
   return (
     <td className="c-act">
-      <Link href={href} className="att-link">
+      <Link href={href} className="att-link go-link">
         {children}
+        <LinkMark />
       </Link>
     </td>
   );
@@ -146,7 +148,10 @@ function LoginRows({ item, now }: { item: LoginItem; now: number }) {
         <td className="c-when num">{fmtClock(item.at, now)}</td>
         <td className="c-act">
           <details className="att-fix">
-            <summary aria-controls={fixId}>How to fix →</summary>
+            <summary aria-controls={fixId} className="go-link">
+              How to fix
+              <LinkMark />
+            </summary>
           </details>
         </td>
         <SeenCell item={item} />
@@ -172,7 +177,7 @@ function RunRowItem({ item, now }: { item: RunItem; now: number }) {
       <td className="c-meta mono">{item.model ? shortModel(item.model) : "–"}</td>
       <td className="c-meta num mono">{minutes(item.durationMs)}</td>
       <td className="c-when num">{fmtClock(item.at, now)}</td>
-      <Act href={`/runs/${item.runId}`}>Open run →</Act>
+      <Act href={`/runs/${item.runId}`}>Open run</Act>
       <SeenCell item={item} />
     </tr>
   );
@@ -194,7 +199,7 @@ function ScheduleRow({ item, now }: { item: ScheduleItem; now: number }) {
       />
       <td className="c-when num">{fmtClock(item.at, now)}</td>
       <td className="c-meta num">{next}</td>
-      <Act href={`/schedules#${item.scheduleId}`}>Open schedule →</Act>
+      <Act href={`/schedules#${item.scheduleId}`}>Open schedule</Act>
       <SeenCell item={item} />
     </tr>
   );
@@ -210,7 +215,7 @@ function BudgetRow({ item, now }: { item: BudgetItem; now: number }) {
       <td className="c-meta num mono">
         {usd(item.countedUsd)} / {usd(item.amountUsd)}
       </td>
-      <Act href="/costs">Open Costs →</Act>
+      <Act href="/costs">Open Costs</Act>
       <SeenCell item={item} />
     </tr>
   );
@@ -239,7 +244,7 @@ function PersonaRow({ item, now }: { item: PersonaItem; now: number }) {
       </td>
       <Main title={`${item.name} · ${item.agentId}`} detail={item.detail} newSince={item.newSinceSeen} now={now} />
       <td className="c-when num">{fmtClock(item.at, now)}</td>
-      <Act href={`/runs/${item.runId}`}>Open run →</Act>
+      <Act href={`/runs/${item.runId}`}>Open run</Act>
       <SeenCell item={item} />
     </tr>
   );
@@ -253,7 +258,7 @@ function BusyRow({ item, now }: { item: BusyItem; now: number }) {
       </td>
       <Main title={`${item.name} · ${item.agentId}`} detail={item.detail} newSince={item.newSinceSeen} now={now} />
       <td className="c-when num">{fmtClock(item.at, now)}</td>
-      <Act href={`/schedules#${item.scheduleId}`}>Open schedule →</Act>
+      <Act href={`/schedules#${item.scheduleId}`}>Open schedule</Act>
       <SeenCell item={item} />
     </tr>
   );
@@ -336,15 +341,15 @@ function seenRowParts(item: AttentionItem): { title: string; href: string | null
     case "files":
       return { title: `${item.agentId} · ${item.file}`, href: null, act: "" };
     case "personas":
-      return { title: `${item.name} · ${item.agentId}`, href: `/runs/${item.runId}`, act: "Open run →" };
+      return { title: `${item.name} · ${item.agentId}`, href: `/runs/${item.runId}`, act: "Open run" };
     case "failed":
     case "review":
-      return { title: `${item.agentId} · ${item.project}`, href: `/runs/${item.runId}`, act: "Open run →" };
+      return { title: `${item.agentId} · ${item.project}`, href: `/runs/${item.runId}`, act: "Open run" };
     case "schedules":
     case "busy":
-      return { title: `${item.name} · ${item.agentId}`, href: `/schedules#${item.scheduleId}`, act: "Open schedule →" };
+      return { title: `${item.name} · ${item.agentId}`, href: `/schedules#${item.scheduleId}`, act: "Open schedule" };
     case "budgets":
-      return { title: item.title, href: "/costs", act: "Open Costs →" };
+      return { title: item.title, href: "/costs", act: "Open Costs" };
   }
 }
 
@@ -427,8 +432,9 @@ export function AttentionEmpty({ now, total = 0 }: { now: number; total?: number
         No failed or review runs, no paused schedules, budgets under their warning, Claude logged in. Checked at{" "}
         {fmtClock(new Date(now).toISOString(), now)}, refreshed live.
       </p>
-      <Link href="/" className="att-link">
-        Recent runs →
+      <Link href="/" className="att-link go-link">
+        Recent runs
+        <LinkMark />
       </Link>
     </div>
   );

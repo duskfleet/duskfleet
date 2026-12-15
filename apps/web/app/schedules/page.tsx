@@ -11,6 +11,7 @@ import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
 import { EffortTag } from "@/components/EffortTag";
 import { HarnessTag } from "@/components/HarnessTag";
+import { LinkMark } from "@/components/LinkMark";
 import { ScheduleActions } from "@/components/ScheduleActions";
 import { SchedulesNote } from "@/components/SchedulesNote";
 import { cliCommand, installServiceCommand } from "@/lib/cli";
@@ -479,8 +480,13 @@ export default function SchedulesPage() {
                               </span>
                             )}
                           </span>
-                          <Link href={`/?schedule=${encodeURIComponent(s.id)}`} title="Runs started by this schedule">
-                            all runs →
+                          <Link
+                            href={`/?schedule=${encodeURIComponent(s.id)}`}
+                            title="Runs started by this schedule"
+                            className="go-link"
+                          >
+                            all runs
+                            <LinkMark />
                           </Link>
                         </div>
                       </div>

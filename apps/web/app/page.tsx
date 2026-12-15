@@ -1,6 +1,7 @@
 import { costLabels, REVIEW_REASON_LABELS, type ReviewReason, RUN_OUTCOMES, type RunOutcome } from "@duskfleet/core";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunTable } from "@/components/RunTable";
 import {
@@ -324,7 +325,10 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
           <Link href={trendHref} className="stat-hit stretched">
             <div className="stat-head">
               <div className="label">Clean runs</div>
-              <span className="tile-more">Trend →</span>
+              <span className="tile-more">
+                Trend
+                <LinkMark />
+              </span>
             </div>
             <div className="value">{fmtPct(o.clean, o.finished)}</div>
           </Link>
@@ -375,7 +379,10 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
         >
           <div className="stat-head">
             <div className="label">{spend.heading}</div>
-            <span className="tile-more">Costs →</span>
+            <span className="tile-more">
+              Costs
+              <LinkMark />
+            </span>
           </div>
           {spend.basis === "mixed" ? (
             <>
@@ -456,7 +463,10 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
             showing {fmtInt(recent.length + running.length)} of {fmtInt(total)} runs
           </span>
           {hasMore && limit < MAX_LIMIT && (
-            <Link href={qs({ limit: String(Math.min(limit * 2, MAX_LIMIT)) })}>load older runs →</Link>
+            <Link href={qs({ limit: String(Math.min(limit * 2, MAX_LIMIT)) })} className="go-link">
+              load older runs
+              <LinkMark />
+            </Link>
           )}
           {hasMore && limit >= MAX_LIMIT && (
             <span className="faint">
