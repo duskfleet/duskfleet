@@ -55,6 +55,28 @@ test("openDatabase sets a busy timeout, so a write waits for another process's t
   }
 });
 
+test("switching a rollback-mode file to WAL waits for another process's write lock (#625)", async () => {
+  // SQLite refuses the switch at once, busy timeout or not: it upgrades a read to a write.
+  const dataDir = mkdtempSync(path.join(tmpdir(), "duskfleet-walswitch-"));
+  const file = path.join(dataDir, "duskfleet.db");
+  try {
+    const seed = new DatabaseSync(file);
+    seed.exec("CREATE TABLE seed (x INTEGER)");
+    seed.close();
+    const holder = await holdWriteLock(file, 400);
+    const db = openDatabase(dataDir);
+    try {
+      assert.equal(db.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
+      assert.ok(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get().n > 0);
+    } finally {
+      db.close();
+    }
+    await new Promise((resolve) => holder.once("exit", resolve));
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 /** A process that opens the database in `dataDir` (running its pending migrations) and exits. */
 function openInChild(dataDir) {
   const core = import.meta.resolve("@duskfleet/core");
