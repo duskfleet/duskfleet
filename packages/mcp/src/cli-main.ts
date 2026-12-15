@@ -1235,16 +1235,17 @@ async function main(): Promise<void> {
           process.stderr.write(`schedule not found: ${target}\n`);
           return done(1);
         }
-        const lease = app.scheduler.status().lease;
+        const { lease, pause } = app.scheduler.status();
         const leaseLive = lease ? new Date(lease.expiresAt).getTime() > Date.now() : false;
         const ticker = leaseLive ? { holder: lease!.holder, tickSeconds: app.config.scheduler.tickSeconds } : null;
         // Human: the confirmation line is the output. --json: it stays on stderr, stdout is the row.
+        // A pause_scheduler in force holds run-now requests too: say so, never "within 30s" (#570).
         if (jsonOutput) {
           process.stderr.write(
-            `${scheduleRequestedLine(schedule, ticker, { color: false, width: Number.POSITIVE_INFINITY })}\n`,
+            `${scheduleRequestedLine(schedule, ticker, { color: false, width: Number.POSITIVE_INFINITY }, pause)}\n`,
           );
         }
-        print(schedule, (s, opts) => renderScheduleRequested(s, ticker, opts));
+        print(schedule, (s, opts) => renderScheduleRequested(s, ticker, opts, pause));
         return done();
       }
       if (sub) commandUsage("schedules", `unknown schedules subcommand: ${sub}`);
