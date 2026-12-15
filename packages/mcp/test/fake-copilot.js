@@ -166,6 +166,8 @@ function main() {
       JSON.stringify({
         argv,
         env: Object.keys(process.env).sort(),
+        // The login directory a named account (#481) points the run at.
+        copilotHome: process.env.COPILOT_HOME ?? null,
         prompt,
         persona: personaFile && existsSync(personaFile) ? readFileSync(personaFile, "utf8") : null,
       }),

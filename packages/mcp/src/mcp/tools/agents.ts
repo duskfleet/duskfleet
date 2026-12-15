@@ -2,6 +2,7 @@ import path from "node:path";
 import {
   AGENT_ID_PATTERN,
   type AgentDefinition,
+  accountNameSchema,
   agentBudget,
   agentKind,
   agentToSpec,
@@ -197,6 +198,8 @@ function presentAgent(a: AgentDefinition, config: DuskFleetConfig, harnesses: Ha
     codexNetwork: a.codexNetwork ?? false,
     /** The agent CLI that runs it (`harness:`); claude unless the file says otherwise. */
     harness: harnessOf(a),
+    /** The named account that pays for its runs (`account:`); null = the harness's default login. */
+    account: a.account ?? null,
     systemPrompt: a.systemPrompt,
     path: a.sourcePath,
   };
@@ -382,6 +385,11 @@ const agentFields = {
     .describe(
       "harness codex only, permission_mode acceptEdits only: true = the run's workspace-write sandbox gets the network, EVERY host (Codex has no host or tool allow-list), and its commands act with the credentials of the user who runs Duskfleet (gh login, SSH keys): it can push wherever that login can. Needed to push, open pull requests or install. Default false (network off)",
     ),
+  account: accountNameSchema
+    .optional()
+    .describe(
+      "Named account that pays for the runs: one of accounts: in duskfleet.yaml, bound to the agent's harness (a login directory or API key variable of that CLI). Omit for the harness's default login. An unknown account or one of another harness is refused",
+    ),
   system_prompt: z.string().optional().describe("Appended to Claude Code's system prompt for every run of this agent"),
 };
 
@@ -534,6 +542,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
               "sandbox_weaker_network_isolation",
               "codex_network",
               "harness",
+              "account",
             ]),
           )
           .optional()

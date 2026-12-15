@@ -186,6 +186,11 @@ export interface Run {
    */
   projectAgentHash?: string | null;
   /**
+   * The named account that paid for the run (migration 36, issue #481): the agent's `account:`, one
+   * of `accounts:` in duskfleet.yaml. Null for the harness's default login and for older rows.
+   */
+  account?: string | null;
+  /**
    * When the run last produced output (any stream-json event; migration 20), refreshed by
    * `RunManager` at most every `LAST_EVENT_WRITE_MS`. Null before the first event and for
    * older rows. Read through `runSilence`.
@@ -555,6 +560,8 @@ export function summarizeRun(run: Run) {
     effort: run.effort ?? null,
     /** The agent CLI that ran (`claude` unless the agent sets another `harness:`). */
     harness: run.harness ?? "claude",
+    /** The named account that paid (`account:` of the agent); null = the harness's default login, or an older run. */
+    account: run.account ?? null,
     /** Eval bundle: the agent definition and harness (Claude Code) version this run used; null when unknown. */
     agentHash: run.agentHash,
     claudeCodeVersion: run.claudeCodeVersion,

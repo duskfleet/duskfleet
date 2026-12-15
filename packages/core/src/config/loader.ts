@@ -4,11 +4,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { SHIPPED_HARNESSES } from "../execution/harness.js";
 import { DEFAULT_MAX_EVENT_BYTES, DEFAULT_MAX_LOG_BYTES } from "../execution/log-caps.js";
 import { DEFAULT_NOOP_PATTERN, parseNoopPattern } from "../scheduler/idle.js";
 import { logger } from "../util/log.js";
 import {
+  ACCOUNT_ENV_PATTERN,
+  ACCOUNT_ID_PATTERN,
   AGENT_ID_PATTERN,
+  accountNameSchema,
   BOTH_PROJECT_AGENT_FIELDS,
   envPassthroughSchema,
   harnessNameSchema,
@@ -19,8 +23,10 @@ import {
   skillsSchema,
   timeoutMinutesSchema,
 } from "./agent-files.js";
+import { lintSecrets } from "./agent-lint.js";
 import { dataDirFromEnv, type LocationContext, userConfigDir, userDataDir } from "./locations.js";
 import {
+  type AccountDefinition,
   type AgentDefinition,
   type AgentSource,
   type DataSource,
@@ -203,6 +209,21 @@ const globalSchema = z
       })
       .strict()
       .prefault({}),
+    // Named accounts (issue #481): where a harness's credentials are, never a value.
+    accounts: z
+      .record(
+        z.string().regex(ACCOUNT_ID_PATTERN, "account names are lowercase letters, digits, - or _"),
+        z
+          .object({
+            harness: harnessNameSchema,
+            home: z.string().min(1).optional(),
+            env: z
+              .array(z.string().regex(ACCOUNT_ENV_PATTERN, "accounts.<name>.env entries are exact variable names"))
+              .optional(),
+          })
+          .strict(),
+      )
+      .default({}),
   })
   // An unknown key, top level or nested, is refused, never dropped (#526): a misspelled
   // `claude.default_max_budget` would otherwise run every agent with the 5 USD default cap.
@@ -270,6 +291,9 @@ const agentFrontmatterObject = z
     // A name only; whether a harness of that name is registered is checked on create / update and at
     // run start, never on load (the loader does not know the executors).
     harness: harnessNameSchema.optional(),
+    // A name only, like harness: whether it is one of `accounts:` is checked on create / update and
+    // at run start, never on load (a removed account must not break every reload).
+    account: accountNameSchema.optional(),
   })
   // An unknown key is refused, never dropped (#503): a misspelled `max_budget` would otherwise run
   // with the default budget, timeout or allow-list the author believes they replaced.
@@ -409,8 +433,39 @@ export function loadConfig(configDir: string): DuskFleetConfig {
     },
     agents,
     projects,
+    accounts: loadAccounts(g.accounts, globalPath),
     skippedAgents,
   };
+}
+
+/**
+ * `accounts:` as definitions (issue #481), `home` expanded. A secret-looking value is refused like
+ * in an agent file (`lintSecrets`): an account says where the credentials are, never what they are.
+ */
+function loadAccounts(
+  raw: Record<string, { harness: string; home?: string | undefined; env?: string[] | undefined }>,
+  file: string,
+): Map<string, AccountDefinition> {
+  const accounts = new Map<string, AccountDefinition>();
+  const issues: string[] = [];
+  for (const [id, a] of Object.entries(raw)) {
+    // A typo would make every agent of the account refused at run start: refuse the file instead.
+    if (!SHIPPED_HARNESSES.includes(a.harness))
+      issues.push(`accounts.${id}.harness: unknown harness "${a.harness}" (one of ${SHIPPED_HARNESSES.join(", ")})`);
+    const texts: [string, string][] = [];
+    if (a.home !== undefined) texts.push([`accounts.${id}.home`, a.home]);
+    for (const [i, name] of (a.env ?? []).entries()) texts.push([`accounts.${id}.env[${i}]`, name]);
+    for (const [field, text] of texts)
+      for (const p of lintSecrets(field, text))
+        issues.push(`${field}: looks like a ${p.why} (${p.excerpt}); name where the credential is, never its value`);
+    const def: AccountDefinition = { id, harness: a.harness };
+    // Relative to the config directory, like data_dir.
+    if (a.home !== undefined) def.home = path.resolve(path.dirname(file), expandHome(a.home));
+    if (a.env !== undefined) def.env = a.env;
+    accounts.set(id, def);
+  }
+  if (issues.length) throw new ConfigFileError(file, issues);
+  return accounts;
 }
 
 /**
@@ -566,6 +621,7 @@ export function loadAgentDir(
       agent.sandboxWeakerNetworkIsolation = fm.sandbox_weaker_network_isolation;
     if (fm.codex_network !== undefined) agent.codexNetwork = fm.codex_network;
     if (fm.harness !== undefined) agent.harness = fm.harness;
+    if (fm.account !== undefined) agent.account = fm.account;
     agents.set(id, agent);
   }
   return { agents, skipped, duplicates };

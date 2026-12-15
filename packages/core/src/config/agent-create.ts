@@ -7,6 +7,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { assertAgentAccount } from "../execution/account-env.js";
 import {
   assertAgentFitsHarness,
   builtinHarnesses,
@@ -55,6 +56,8 @@ export function assertAgentWritable(
 ): void {
   // The harness first: an unknown one, or a field it cannot honour, is refused with the field named.
   assertAgentFitsHarness(spec, harnesses);
+  // The account (issue #481): one of `accounts:`, of the same harness, honoured by it.
+  if (spec.account !== undefined) assertAgentAccount(spec, config.accounts, harnesses);
   // A link is checked against its own harness's folder (#494), never another harness's.
   assertAgentKind(
     kind,
