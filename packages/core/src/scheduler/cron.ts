@@ -245,8 +245,14 @@ export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonD
   return null;
 }
 
-/** Human-ish description for dashboards, e.g. "weekdays 08–20 at :30". Falls back to the expression. */
-export function describeCron(spec: CronSpec): string {
+/**
+ * Human-ish description for dashboards, e.g. "weekdays 08–20 at :30", "every day, every 30 min
+ * (:00, :30)", "weekdays 08–20, every 20 min". An hour range names the hours it fires in
+ * (`8-20` = "08–20": the last fires are in the 20:00 hour). Null when the shape has no short
+ * description (a day of month, some months, scattered hours, many scattered minutes): callers
+ * then show the expression alone, never the expression twice.
+ */
+export function describeCron(spec: CronSpec): string | null {
   const list = (s: Set<number>) => [...s].sort((a, b) => a - b);
   const dows = list(spec.dayOfWeek);
   const hours = list(spec.hour);
@@ -254,18 +260,47 @@ export function describeCron(spec: CronSpec): string {
   let days: string;
   if (!spec.dowRestricted && !spec.domRestricted) days = "every day";
   else if (spec.dowRestricted && !spec.domRestricted) {
-    if (dows.join() === "1,2,3,4,5") days = "weekdays";
+    if (dows.length === 7) days = "every day";
+    else if (dows.join() === "1,2,3,4,5") days = "weekdays";
     else if (dows.join() === "0,6") days = "weekends";
     else days = dows.map((d) => DAYS[d]!).join(",");
-  } else return spec.expression;
-  if (!spec.month.size || spec.month.size !== 12) return spec.expression;
-  let when: string;
-  if (minutes.length === 1 && hours.length === 1) when = `at ${pad(hours[0]!)}:${pad(minutes[0]!)}`;
-  else if (minutes.length === 1 && isContiguous(hours))
-    when = `${pad(hours[0]!)}–${pad(hours[hours.length - 1]!)} at :${pad(minutes[0]!)}`;
-  else if (minutes.length === 1 && hours.length === 24) when = `hourly at :${pad(minutes[0]!)}`;
-  else return spec.expression;
-  return `${days} ${when}`;
+  } else return null;
+  if (spec.month.size !== 12) return null;
+
+  const allHours = hours.length === 24;
+  const step = evenStep(minutes);
+  // "every 20 min" (a step over the whole hour); two minutes read better listed: ":00, :30".
+  if (step !== null && minutes.length > 2) {
+    const every =
+      step === 1 ? "every minute" : `every ${step} min${minutes[0] === 0 ? "" : ` from :${pad(minutes[0]!)}`}`;
+    if (allHours) return `${days}, ${every}`;
+    if (isContiguous(hours)) return `${days} ${hourRange(hours)}, ${every}`;
+    return null;
+  }
+  if (minutes.length > 4) return null;
+  const mins = minutes.map((m) => `:${pad(m)}`);
+  if (allHours) {
+    if (step !== null) return `${days}, every ${step} min (${mins.join(", ")})`;
+    return `${days} hourly at ${joinAnd(mins)}`;
+  }
+  if (hours.length === 1) return `${days} at ${joinAnd(minutes.map((m) => `${pad(hours[0]!)}:${pad(m)}`))}`;
+  if (isContiguous(hours)) return `${days} ${hourRange(hours)} at ${joinAnd(mins)}`;
+  return null;
+}
+
+/** The step of minutes evenly spaced over the whole hour (`0,30` = 30, `* /20` = 20), else null. */
+function evenStep(minutes: number[]): number | null {
+  if (minutes.length < 2 || 60 % minutes.length !== 0) return null;
+  const step = 60 / minutes.length;
+  return minutes.every((m, i) => m === minutes[0]! + i * step) ? step : null;
+}
+
+function hourRange(hours: number[]): string {
+  return `${pad(hours[0]!)}–${pad(hours[hours.length - 1]!)}`;
+}
+
+function joinAnd(xs: string[]): string {
+  return xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 }
 
 function isContiguous(xs: number[]): boolean {
