@@ -98,6 +98,21 @@ test("RunTable: ended columns, Duration and Ended (wall clock)", () => {
   assert.doesNotMatch(html, / ago</);
 });
 
+test("RunTable: every header carries its cells' alignment class, the time column too (#640)", () => {
+  const html = renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" ended />);
+  const classes = [...html.matchAll(/<th scope="col"(?: class="([^"]*)")?>/g)].map((m) => m[1] ?? "");
+  assert.deepEqual(classes, [
+    "col-status",
+    "",
+    "col-model",
+    "num col-duration",
+    "num col-turns",
+    "num",
+    "when col-started",
+  ]);
+  assert.match(html, /<td class="when col-started"/);
+});
+
 test("RunTable: a clean row, badge, title link, agent and project, model, duration, turns, cost", () => {
   const html = renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" ended />);
   assert.match(html, /<tr class="clickable" tabindex="0">/);

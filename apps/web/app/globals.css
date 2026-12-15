@@ -878,8 +878,8 @@ a.stat.tile-link:active,
 /* separate borders so the rounded outline clips the header and rows */
 .runs {
   width: 100%;
-  /* the 752 px of fixed columns + 200 px for Run */
-  min-width: 952px;
+  /* the 848 px of fixed columns + 200 px for Run */
+  min-width: 1048px;
   /* DS-25: one column grid for every run table (RunColumns), so Running and Recent line up */
   table-layout: fixed;
   border-collapse: separate;
@@ -927,8 +927,13 @@ a.stat.tile-link:active,
 .runs tbody tr.clickable:hover .prompt {
   color: var(--accent);
 }
+/* One alignment rule (#640): text columns left, numeric columns and the last (time) column
+   right, header and cells alike, so the table ends on a clean right edge. Every cell keeps the
+   same 14 px side padding: the gutter between any two columns is the same 28 px. */
 .runs td.num,
-.runs th.num {
+.runs th.num,
+.runs td.when,
+.runs th.when {
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -945,12 +950,10 @@ a.stat.tile-link:active,
 .runs .c-model {
   width: 180px;
 }
-.runs .c-duration {
-  width: 116px;
-}
-.runs .c-turns {
-  width: 88px;
-}
+/* the numeric columns share one width, so their right edges are evenly spaced; 120 px keeps
+   "Cost / API value" on two lines without overflowing */
+.runs .c-duration,
+.runs .c-turns,
 .runs .c-cost {
   width: 120px;
 }
@@ -2418,9 +2421,9 @@ h2 .h2-id {
 }
 /* Recent runs on the agent page: a fixed 420 px side column leaves the table less room than the
    Runs page, so the table scrolls inside the panel (RunTable's wrapper) before Run drops under 200 px.
-   Model is hidden here: 632 px of fixed columns + 200 */
+   Model is hidden here: 668 px of fixed columns + 200 */
 .ad-runs .runs {
-  min-width: 832px;
+  min-width: 868px;
 }
 .ad-runs .col-model {
   display: none;
@@ -3583,10 +3586,10 @@ details.desc ul {
   .runs .col-turns {
     display: none;
   }
-  /* Status 152 + Elapsed 116 + Cost 120 + 200 for Run */
+  /* Status 152 + Elapsed 120 + Cost 120 + 200 for Run */
   .runs,
   .ad-runs .runs {
-    min-width: 588px;
+    min-width: 592px;
   }
   .toolbar .search {
     flex-basis: 100%;
