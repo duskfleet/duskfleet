@@ -142,6 +142,45 @@ test("run --first twice: the agent is kept by default and reused on the second p
   }
 });
 
+test("run --first --json (#571): stdout is the run record as JSON, the human lines and questions on stderr", () => {
+  const { root, configDir, project, agentFile } = makeRoot();
+  try {
+    const res = cli(configDir, ["run", "--first", "--project", project, "--json"], "n\n");
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    const run = JSON.parse(res.stdout);
+    assert.equal(run.status, "completed");
+    assert.equal(run.agentId, "first-run");
+    assert.equal(run.projectId, "my-app");
+    assert.match(res.stderr, /First run on Claude Code: It creates a read-only "first-run" agent/);
+    assert.match(res.stderr, /Run \S+: completed/);
+    assert.match(res.stderr, /Keep the first-run agent\? \[Y\/n\]/);
+    assert.match(res.stderr, /Deleted .+first-run\.md/);
+    assert.equal(existsSync(agentFile), false, "the answer on stdin still deletes the agent");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("run --first refuses a relative --project with a message that does not point at the CLI (#571)", () => {
+  const { root, configDir, agentFile } = makeRoot();
+  try {
+    for (const args of [
+      ["run", "--first", "--project", "playground/scratch"],
+      ["run", "--first", "--project", "playground/scratch", "--json"],
+    ]) {
+      const res = cli(configDir, args);
+      assert.equal(res.status, 1);
+      assert.match(res.stderr, /project path must be absolute, got "playground\/scratch"; give the full path/);
+      assert.doesNotMatch(res.stderr, /only the CLI resolves/);
+      if (args.includes("--json")) assert.equal(res.stdout, "", "no human line and no JSON on stdout");
+    }
+    assert.equal(existsSync(agentFile), false);
+    assert.equal(loadConfig(configDir).projects.size, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("run --first refuses an existing first-run agent that is not read-only and cheap, before registering anything", () => {
   const { root, configDir, project, agentFile } = makeRoot();
   try {

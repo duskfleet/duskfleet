@@ -265,7 +265,10 @@ skips that question), then:
 
 `run --first` exits 0 when the run completed, 1 when the path or the run was refused or the run did not
 complete. It takes no `--agent`, `--model` or prompt: those are fixed; only `--project` and
-`--harness`.
+`--harness`. A relative `--project` is refused: give the absolute path, as `pwd` prints it in the
+project folder. With `--json`, stdout holds only the ended run's record (the same JSON as `run
+--json`); the step's lines, the summary and the questions go to stderr. A refusal before the run
+prints no JSON.
 
 ## First run
 
