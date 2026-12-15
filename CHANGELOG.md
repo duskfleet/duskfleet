@@ -8,12 +8,25 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+No schema migration in this release. Four changes can stop or alter an existing setup after upgrading, so check them first: an unknown key in `duskfleet.yaml` now fails the load ([#526](https://github.com/duskfleet/duskfleet/issues/526)), `duskfleet run --no-wait` is gone ([#541](https://github.com/duskfleet/duskfleet/issues/541)), cron day fields follow Vixie cron, so some schedules fire on other days ([#538](https://github.com/duskfleet/duskfleet/issues/538)), and an agent file whose file name is not a valid agent id is skipped ([#535](https://github.com/duskfleet/duskfleet/issues/535)). Each entry below says what to look at.
+
+### Added
+
+- **Effort tag on the dashboard.** The reasoning effort is shown as a tag next to the model wherever the dashboard prints it: Agents list, agent page, Schedules, Runs and the run page, marked when a schedule or a run overrides the agent's own `effort:` ([#594](https://github.com/duskfleet/duskfleet/pull/594)).
+- `runs` and `run-info` print the recorded tokens of an unpriced run (Codex, Cursor, Copilot) instead of a bare `?`, and the `runs` footer explains the mark ([#567](https://github.com/duskfleet/duskfleet/pull/567)).
+- Codex and Cursor runs record the CLI version, and Codex runs the model they ran on ([#566](https://github.com/duskfleet/duskfleet/pull/566)).
+
 ### Changed
 
+- **Usage limits are per harness.** A run that hit a provider usage limit only makes the schedules of agents on the same harness `skipped_quota` until the reset: a Codex limit no longer skips Claude Code schedules ([#596](https://github.com/duskfleet/duskfleet/pull/596)). The Overview's next reset names the harness it belongs to ([#616](https://github.com/duskfleet/duskfleet/pull/616)).
 - **Cron day fields follow Vixie cron.** A day-of-month or day-of-week field that starts with `*`, a step such as `*/2` included, now counts as unrestricted, so both day fields must match: `0 9 */2 * 1-5` fires on odd days that are weekdays (it fired on every weekday and on odd weekend days), and `0 9 1 * */1` only on the 1st (it fired every day). Check the next fire of any schedule written that way after upgrading. Two restricted fields without a star still fire when either matches ([#538](https://github.com/duskfleet/duskfleet/issues/538)).
 - **An agent file with no `id:` whose file name is not a valid agent id** (`My Agent.md`, `rev.agent.md`) is now skipped and listed by `list_agents`, `agents` and `doctor`, like a declared invalid `id:`. It used to load under its file name, which `update_agent` and `delete_agent` refuse. An agent that loaded that way stops loading: add an `id:` or rename the file ([#535](https://github.com/duskfleet/duskfleet/issues/535)).
 - **An unknown key in `duskfleet.yaml` now fails the load** instead of being silently dropped, top level or nested (`claude`, `copilot`, `codex`, `cursor`, `scheduler`): a misspelled `claude.default_max_budget` used to leave every agent on the 5 USD default cap. A checkout or a user config that carries a stray key stops at its next start (CLI, MCP server, `serve`) with an error that names the file and the key, and suggests the key it most likely meant, for example `invalid config file <config>/duskfleet.yaml: unknown key "claude.default_max_budget" (did you mean claude.default_max_budget_usd?)`. Fix or remove the key. A process already running keeps its last good configuration and records the failed reload ([#526](https://github.com/duskfleet/duskfleet/issues/526)).
 - **`max_daily_cost_usd` counts runs of unknown cost at their cap.** A run of today that crashed, timed out or is still running, with no recorded cost, now counts as the cap it started with, like the monthly budgets' stand-in, instead of $0. An agent whose runs keep failing is now stopped earlier in the day, often after one such run ([#537](https://github.com/duskfleet/duskfleet/issues/537)).
+- The README presents Duskfleet as a runner of four agent CLIs (Claude Code, GitHub Copilot CLI, Codex CLI, Cursor Agent CLI): any one of them is enough ([#595](https://github.com/duskfleet/duskfleet/pull/595)). `duskfleet --help`, the first-run refusal and the `--harness` / `--mcp` usage lines list the harnesses from the registry, Cursor included ([#563](https://github.com/duskfleet/duskfleet/pull/563)).
+- Agents whose harness cannot stop a run at a dollar budget (Codex, Cursor, Copilot) show no budget instead of the global default nothing enforces ([#568](https://github.com/duskfleet/duskfleet/pull/568)), and a schedule's `gate.agent.budget_usd` and `resume_budget_usd` are refused on them at create and update ([#598](https://github.com/duskfleet/duskfleet/pull/598)).
 
 ### Removed
 
@@ -22,6 +35,37 @@ All notable changes to Duskfleet are listed here. The format follows
 ### Fixed
 
 - **A schema error in `config/projects.yaml`, `data/projects.yaml` or `user_projects_file` names the file.** Every command, `doctor` included, used to stop with a raw JSON array of issues that did not say which of the files to open. The error is now one line with the file and the key, for example `invalid config file <data>/projects.yaml: projects.demo.path: Invalid input: expected string, received number`, and the MCP server's failed-reload log line carries it too ([#527](https://github.com/duskfleet/duskfleet/issues/527)).
+- `run_agent` with an empty or blank `model` uses the agent's model, as if it were omitted: an agent pinned to `haiku` ran on the CLI default, and a blank value was passed as `--model "  "` ([#605](https://github.com/duskfleet/duskfleet/pull/605)).
+
+#### Per harness
+
+- Failure codes and fix hints follow the run's harness: a Codex, Copilot or Cursor run no longer gets a Claude Code login or model hint ([#561](https://github.com/duskfleet/duskfleet/pull/561)).
+- `get_run`, `run_agent`, `cancel_run` and the run page give the resume command of the run's own harness, not always `claude --resume` ([#560](https://github.com/duskfleet/duskfleet/pull/560)).
+- Cursor denials are named in Cursor rule syntax (`Shell(...)`, `Write(...)`, `Mcp(...)`), with a fix the harness accepts ([#562](https://github.com/duskfleet/duskfleet/pull/562)).
+- `duskfleet run` no longer prints a placeholder session id at the start of a Codex or Cursor run ([#565](https://github.com/duskfleet/duskfleet/pull/565)).
+- Only the first line of `copilot --version` is kept: Copilot CLI 1.0.116's update hint wrapped the `doctor` harnesses line and the `init` output ([#564](https://github.com/duskfleet/duskfleet/pull/564)).
+
+#### Runs and concurrency
+
+- A run started with a project path that goes through a symlink (`/tmp` on macOS) finds its registered project and its settings, and project budgets cover it ([#575](https://github.com/duskfleet/duskfleet/pull/575)).
+- `max_concurrent_runs` counts the live runs of other Duskfleet processes on the same database, not only this process's ([#582](https://github.com/duskfleet/duskfleet/pull/582)), and the busy guards count their `pending` runs too, so two processes can no longer start the same agent in the snapshot window ([#600](https://github.com/duskfleet/duskfleet/pull/600)).
+- A run whose detached descendant keeps stdout open now ends at its timeout or cancel instead of staying `running` ([#574](https://github.com/duskfleet/duskfleet/pull/574)).
+- A stderr chunk without a trailing newline no longer runs into the next stream-json line of the run log ([#602](https://github.com/duskfleet/duskfleet/pull/602)).
+
+#### Schedules
+
+- A fixed-time schedule fires once in the repeated hour when clocks go back, at the first occurrence ([#580](https://github.com/duskfleet/duskfleet/pull/580)).
+- A 29 February schedule gets its next leap day as next fire instead of none, and a cron that can never fire is refused ([#581](https://github.com/duskfleet/duskfleet/pull/581)).
+- A schedule paused by a spent hard-stop budget names that budget in `schedules` instead of "paused by hand" ([#607](https://github.com/duskfleet/duskfleet/pull/607)).
+- `update_schedule` refuses `model` with `clear_model`, `on_failure` with `clear_on_failure` and `resume_budget_usd` with `clear_on_failure`, instead of reporting `updated: true` and dropping the value ([#589](https://github.com/duskfleet/duskfleet/pull/589)).
+
+#### CLI and agents
+
+- `uninstall-service` refuses an option or argument it does not take, before removing anything: `--print` or a typo used to remove the service and exit 0 ([#606](https://github.com/duskfleet/duskfleet/pull/606)).
+- `runs --limit` accepts only a whole number from 1 and names the flag otherwise, instead of a raw datatype mismatch ([#584](https://github.com/duskfleet/duskfleet/pull/584)).
+- `agents create` keeps a tool rule with a comma inside parentheses or braces whole (`Edit(src/**/*.{ts,tsx})`) and refuses an unbalanced one ([#599](https://github.com/duskfleet/duskfleet/pull/599)), and its schema refusals name the flag instead of printing a raw JSON array ([#588](https://github.com/duskfleet/duskfleet/pull/588)).
+- `create_agent` and `update_agent` with a new `project_path` roll the project registry back when the agent is refused, so a retry is not blocked by an id the user never chose ([#586](https://github.com/duskfleet/duskfleet/pull/586)).
+- `run --first` and the first-run step of `init` refuse a hand-written `first-run` agent file that does not load, instead of overwriting it ([#576](https://github.com/duskfleet/duskfleet/pull/576)).
 
 ## [0.6.0] - 2026-11-26
 
@@ -319,7 +363,8 @@ localhost dashboard.
 - An allow-listed MCP server that a run did not use no longer counts as missing ([#165](https://github.com/duskfleet/duskfleet/pull/165)).
 - The published packages had `bin` paths with a `./` prefix, which npm 11 drops at publish time, so `npx duskfleet` would have had no executable; the pack gate now refuses such entries and `publish --dry-run` fails when npm auto-corrects the manifest ([#278](https://github.com/duskfleet/duskfleet/pull/278)); the publish job itself now runs that check before each `npm publish`, so a tag cut before the fix cannot ship without its executables ([#312](https://github.com/duskfleet/duskfleet/pull/312)).
 
-[Unreleased]: https://github.com/duskfleet/duskfleet/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/duskfleet/duskfleet/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/duskfleet/duskfleet/releases/tag/v0.7.0
 [0.6.0]: https://github.com/duskfleet/duskfleet/releases/tag/v0.6.0
 [0.5.0]: https://github.com/duskfleet/duskfleet/releases/tag/v0.5.0
 [0.4.0]: https://github.com/duskfleet/duskfleet/releases/tag/v0.4.0
