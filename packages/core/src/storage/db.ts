@@ -534,6 +534,28 @@ function migrationsLine(count: number, from: number, to: number): string {
 /** How long a write waits for another process's transaction before it fails with "database is locked". */
 export const BUSY_TIMEOUT_MS = 5000;
 
+/** SQLITE_BUSY, any extended code (BUSY_RECOVERY, BUSY_SNAPSHOT, ...). */
+function isBusy(err: unknown): boolean {
+  const e = err as { errcode?: unknown; message?: unknown };
+  if (typeof e?.errcode === "number" && (e.errcode & 0xff) === 5) return true;
+  return typeof e?.message === "string" && e.message.includes("database is locked");
+}
+
+/** Runs `fn`, retrying every 25 ms while it fails with SQLITE_BUSY, for at most the busy timeout. */
+function retryWhileBusy(fn: () => void): void {
+  const deadline = Date.now() + BUSY_TIMEOUT_MS;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    try {
+      fn();
+      return;
+    } catch (err) {
+      if (!isBusy(err) || Date.now() >= deadline) throw err;
+      Atomics.wait(pause, 0, 0, 25);
+    }
+  }
+}
+
 export function openDatabase(dataDir: string): DatabaseSync {
   mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, "duskfleet.db");
@@ -545,9 +567,23 @@ export function openDatabase(dataDir: string): DatabaseSync {
   // leaves half a state behind (a run spawned but never marked running, seen 2026-11-03). Wait instead.
   // First, before journal_mode = WAL: switching the mode needs a lock too.
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
-  db.exec("PRAGMA journal_mode = WAL;");
+  // SQLite skips the busy handler when waiting could deadlock: switching a fresh file to WAL
+  // while another process does the same, or an autocommit write whose read snapshot went stale
+  // (SQLITE_BUSY_SNAPSHOT). Several processes opening a new file together hit both (CI, #540),
+  // so these two statements retry on "database is locked" until the busy timeout runs out.
+  retryWhileBusy(() => db.exec("PRAGMA journal_mode = WAL;"));
   db.exec("PRAGMA foreign_keys = ON;");
-  db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);");
+  // IMMEDIATE: the write lock is taken up front (waiting through the busy handler), never upgraded.
+  retryWhileBusy(() => {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);");
+      db.exec("COMMIT");
+    } catch (err) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw err;
+    }
+  });
 
   const applied = new Set(
     (db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map((r) => r.version),
