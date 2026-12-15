@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AgentTable, type AgentTableRow } from "@/components/charts/AgentTable";
 import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { ChartLegend, StackedBars } from "@/components/charts/StackedBars";
+import { LinkMark } from "@/components/LinkMark";
 import { agentRecentReviewReasons, listAgents, listProjects, trends, trendsForAgents } from "@/lib/data";
 import { fmtInt, fmtPct } from "@/lib/format";
 import {
@@ -347,8 +348,8 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
                   <span className="reason-count">
                     {fmtInt(r.count)} · {scoped.totals.needsReview ? fmtPct(r.count, scoped.totals.needsReview) : "0"}
                   </span>
-                  <span className="reason-go" aria-hidden="true">
-                    →
+                  <span className="reason-go">
+                    <LinkMark />
                   </span>
                 </Link>
               </li>

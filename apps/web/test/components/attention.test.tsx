@@ -171,7 +171,7 @@ test("login section: tinted row, runs count, How to fix opens a fix row in place
   assert.match(html, />3 runs</);
   assert.match(
     html,
-    /<details class="att-fix"><summary aria-controls="fix-auth_required">How to fix →<\/summary><\/details>/,
+    /<details class="att-fix"><summary aria-controls="fix-auth_required" class="go-link">How to fix<svg class="link-mark"[^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/summary><\/details>/,
   );
   assert.match(html, /<tr class="att-fix-row" id="fix-auth_required"><td colspan="6">.*run claude and log in/i);
   assert.doesNotMatch(html, /href=/);
@@ -189,7 +189,9 @@ test("failed and review sections: the 1280 columns, the run link, model and dura
   assert.match(html, /<div class="att-title">dev · duskfleet<\/div>/);
   assert.match(html, />sonnet 4</);
   assert.match(html, />30 min</);
-  assert.match(html, /<a href="\/runs\/r9" class="att-link">Open run →<\/a>/);
+  assert.match(html, /<a href="\/runs\/r9" class="att-link go-link">Open run<svg class="link-mark"/);
+  // the typed arrow is gone: the chevron is drawn
+  assert.doesNotMatch(html, /→/);
   // fixed order kept as given
   assert.ok(html.indexOf("att-failed") < html.indexOf("att-review"));
 });
@@ -198,11 +200,11 @@ test("schedules, budgets and busy: anchors on /schedules, Costs, and the next-fi
   const html = renderToStaticMarkup(<AttentionSections sections={[schedules, budgets, busy]} now={NOW} />);
   assert.match(html, />Next fire if resumed<\/th>/);
   assert.match(html, /<span class="att-narrow"> Next fire if resumed: –<\/span>/);
-  assert.match(html, /<a href="\/schedules#s1" class="att-link">Open schedule →<\/a>/);
-  assert.match(html, /<a href="\/costs" class="att-link">Open Costs →<\/a>/);
+  assert.match(html, /<a href="\/schedules#s1" class="att-link go-link">Open schedule<svg class="link-mark"/);
+  assert.match(html, /<a href="\/costs" class="att-link go-link">Open Costs<svg class="link-mark"/);
   assert.match(html, />\$42\.50 \/ \$50\.00</);
   assert.match(html, /<span class="att-chip neutral">Skipped busy ×6<\/span>/);
-  assert.match(html, /<a href="\/schedules#s2" class="att-link">Open schedule →<\/a>/);
+  assert.match(html, /<a href="\/schedules#s2" class="att-link go-link">Open schedule<svg class="link-mark"/);
 });
 
 // Issue #465: skipped agent files and changed link personas.
@@ -272,7 +274,7 @@ test("personas section: schedule and agent, the file in the detail, run link and
   assert.match(html, /<span class="att-chip warn">Persona changed<\/span>/);
   assert.match(html, /<div class="att-title">builder · ui<\/div>/);
   assert.match(html, /\.claude\/agents\/builder\.md changed since the previous run \(r11\)/);
-  assert.match(html, /<a href="\/runs\/r12" class="att-link">Open run →<\/a>/);
+  assert.match(html, /<a href="\/runs\/r12" class="att-link go-link">Open run<svg class="link-mark"/);
   assert.match(html, /aria-pressed="false" aria-label="Mark seen: builder · persona changed"/);
   assert.doesNotMatch(html, /att-head-note/);
 });
@@ -289,7 +291,7 @@ test("AttentionSeen: a seen persona item opens its run", () => {
   const items = [{ ...personas.items[0], seenAt: new Date(NOW - 10_000).toISOString() }] as never;
   const html = renderToStaticMarkup(<AttentionSeen items={items} now={NOW} open={true} />);
   assert.match(html, /<div class="att-title">builder · ui<\/div>/);
-  assert.match(html, /<a href="\/runs\/r12" class="att-link">Open run →<\/a>/);
+  assert.match(html, /<a href="\/runs\/r12" class="att-link go-link">Open run<svg class="link-mark"/);
   assert.match(html, /aria-pressed="true" aria-label="Mark unseen: builder · persona changed"/);
 });
 
@@ -349,7 +351,7 @@ test("AttentionSeen: an open disclosure of muted rows, seen time, link and the p
   assert.match(html, /<tr class="att-row att-seen-row">/);
   assert.match(html, /<td class="c-when">seen \S+/);
   assert.match(html, /<td class="c-when">seen just now<\/td>/);
-  assert.match(html, /<a href="\/runs\/r9" class="att-link">Open run →<\/a>/);
+  assert.match(html, /<a href="\/runs\/r9" class="att-link go-link">Open run<svg class="link-mark"/);
   assert.match(html, /aria-pressed="true" aria-label="Mark unseen: dev · timed out"/);
   assert.doesNotMatch(html, /att-show/);
   assert.doesNotMatch(html, / hidden=""/);
@@ -401,5 +403,8 @@ test("AttentionEmpty with seen items: All n items are seen and what brings one b
 test("AttentionEmpty: Nothing needs you, ok dot, link to recent runs", () => {
   const html = renderToStaticMarkup(<AttentionEmpty now={NOW} />);
   assert.match(html, /<span class="att-ok-dot" aria-hidden="true"><\/span>Nothing needs you/);
-  assert.match(html, /<a href="\/" class="att-link">Recent runs →<\/a>/);
+  assert.match(
+    html,
+    /<a href="\/" class="att-link go-link">Recent runs<svg class="link-mark"[^>]*><path[^>]*><\/path><\/svg><\/a>/,
+  );
 });

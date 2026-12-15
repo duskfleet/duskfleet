@@ -17,6 +17,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { CopyButton } from "@/components/CopyButton";
 import { EffortTag } from "@/components/EffortTag";
 import { Expandable } from "@/components/Expandable";
+import { LinkMark } from "@/components/LinkMark";
 import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { RunsOn } from "@/components/RunsOn";
@@ -140,10 +141,14 @@ export default async function RunPage({
                 className="chip-link"
                 title={`Next run of ${run.agentId}: ${runLabel(next, 60)}`}
               >
-                newer →
+                newer
+                <LinkMark />
               </Link>
             ) : (
-              <span className="chip-link off">newer →</span>
+              <span className="chip-link off">
+                newer
+                <LinkMark />
+              </span>
             )}
           </span>
         </div>
