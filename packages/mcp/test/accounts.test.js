@@ -12,14 +12,20 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import "./helpers.js";
 import {
+  accountEnvFor,
   accountRefusal,
   agentDefinitionHash,
   builtinHarnesses,
+  CLAUDE_CAPABILITIES,
   ClaudeCodeExecutor,
+  CODEX_CAPABILITIES,
+  COPILOT_CAPABILITIES,
   CodexExecutor,
   ConfigFileError,
   CopilotExecutor,
+  childEnv,
   continueMismatch,
+  copilotEnv,
   createAgentFromFields,
   HarnessRegistry,
   loadConfig,
@@ -27,6 +33,7 @@ import {
   RunManager,
   RunRepository,
   summarizeRun,
+  withAccountEnv,
 } from "@duskfleet/core";
 import { accountsReport, renderDoctor, renderRunInfo } from "../dist/render/index.js";
 
@@ -254,6 +261,52 @@ test("codex and copilot accounts point the run at their login directory", async 
     t.cleanup();
   }
 });
+
+/**
+ * The child environment of a run on `account` when the service's environment holds every credential
+ * of the harness family, passed through globally (the reviewer's case: a token beats the login).
+ */
+function accountChildEnv(caps, account, family, build = childEnv) {
+  const source = { PATH: "/bin", HOME: "/home/me" };
+  for (const name of family) source[name] = "test-value-not-a-secret";
+  const env = build([...family, ...(account.env ?? [])], source, "linux");
+  return withAccountEnv(env, accountEnvFor(account, caps), "linux");
+}
+
+const FAMILIES = [
+  [
+    "claude",
+    CLAUDE_CAPABILITIES,
+    [
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "ANTHROPIC_BASE_URL",
+      "CLAUDE_CODE_USE_BEDROCK",
+      "CLAUDE_CODE_USE_VERTEX",
+    ],
+    childEnv,
+  ],
+  ["copilot", COPILOT_CAPABILITIES, ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"], copilotEnv],
+  ["codex", CODEX_CAPABILITIES, ["OPENAI_API_KEY", "CODEX_API_KEY"], childEnv],
+];
+
+for (const [harness, caps, family, build] of FAMILIES) {
+  test(`${harness}: an account run drops every credential and provider variable it does not name`, () => {
+    const home = accountChildEnv(caps, { id: "a", harness, home: "/tmp/login" }, family, build);
+    for (const name of family) assert.equal(home[name], undefined, `${name} must not beat the account's login`);
+    assert.equal(home[caps.accountHomeEnv], "/tmp/login");
+
+    const [named, ...others] = family;
+    const keyed = accountChildEnv(caps, { id: "a", harness, env: [named] }, family, build);
+    assert.equal(keyed[named], "test-value-not-a-secret", "a variable the account names reaches the run");
+    for (const name of others) assert.equal(keyed[name], undefined, name);
+
+    // Without an account nothing is dropped: today's environment.
+    const none = withAccountEnv(build(family, Object.fromEntries(family.map((n) => [n, "v"])), "linux"), undefined);
+    for (const name of family) assert.equal(none[name], "v", name);
+  });
+}
 
 test("an account of another harness or an unknown one is refused at run start, nothing recorded", async () => {
   const t = setup();

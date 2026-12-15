@@ -188,7 +188,7 @@ The capability set, as the shipped adapters declare it:
 | `effort` | `effort` | yes | yes (`-c model_reasoning_effort`) | yes (`--reasoning-effort`) | no |
 | `accountHomeEnv` | an account's `home` (issue #481) | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `COPILOT_HOME` | none: refused |
 | `accountEnv` | an account's `env` names reach the run | yes | yes | yes | no: refused |
-| `credentialOverrideEnv` | removed from a run with an account unless its `env` lists it | `ANTHROPIC_API_KEY` | none | `COPILOT_GITHUB_TOKEN` | none |
+| `credentialOverrideEnv` | removed from a run with an account unless its `env` lists it | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` | `OPENAI_API_KEY`, `CODEX_API_KEY` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` | none |
 
 What was verified for named accounts (2026-12-15, no model call): Claude Code 2.1.347 reads its
 login from `CLAUDE_CONFIG_DIR` (`claude auth status --json` under an empty directory reports

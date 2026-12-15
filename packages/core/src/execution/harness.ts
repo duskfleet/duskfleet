@@ -96,8 +96,9 @@ export interface HarnessCapabilities {
   /** An account's `env` names may be passed to the run. Absent = an account with `env` is refused. */
   accountEnv?: boolean;
   /**
-   * Variables that put a run on another credential than the login (Claude Code: ANTHROPIC_API_KEY
-   * switches to API billing). A run with an account gets them only when the account's `env` names them.
+   * Variables that put a run on another credential or provider than the login (Claude Code:
+   * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, a base URL, Bedrock / Vertex).
+   * A run with an account gets them only when the account's `env` names them.
    */
   credentialOverrideEnv?: readonly string[];
 }
@@ -140,7 +141,15 @@ export const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze({
   // Verified on Claude Code 2.1.347 with `claude auth status --json` (docs/development.md).
   accountHomeEnv: "CLAUDE_CONFIG_DIR",
   accountEnv: true,
-  credentialOverrideEnv: ["ANTHROPIC_API_KEY"],
+  // Every variable that would authenticate or route the run elsewhere than the account's login.
+  credentialOverrideEnv: [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+  ],
 });
 
 /** Name of the GitHub Copilot CLI harness (issue #446). */
@@ -171,10 +180,11 @@ export const COPILOT_CAPABILITIES: HarnessCapabilities = Object.freeze({
   sandbox: false,
   toolRule: copilotRuleRefusal,
   // `copilot help environment` (1.0.126): COPILOT_HOME moves config and signed-in accounts;
-  // COPILOT_GITHUB_TOKEN takes precedence over stored credentials (docs/harnesses.md).
+  // COPILOT_GITHUB_TOKEN, GH_TOKEN and GITHUB_TOKEN take precedence over stored credentials
+  // (docs/harnesses.md): an account run gets one only when the account's env names it.
   accountHomeEnv: "COPILOT_HOME",
   accountEnv: true,
-  credentialOverrideEnv: ["COPILOT_GITHUB_TOKEN"],
+  credentialOverrideEnv: ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"],
 });
 
 /** Name of the Codex CLI harness (issue #50). */
@@ -207,6 +217,8 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze({
   // A separate CODEX_HOME is verified (fixtures README, `codex-home-patch`).
   accountHomeEnv: "CODEX_HOME",
   accountEnv: true,
+  // An API key passed through globally would beat the login stored under CODEX_HOME.
+  credentialOverrideEnv: ["OPENAI_API_KEY", "CODEX_API_KEY"],
 });
 
 /** Name of the Cursor Agent CLI harness (issue #467). */

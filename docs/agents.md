@@ -213,9 +213,9 @@ CLI's default login, as before: same command, same agent hash.
 
 | Harness | `home` sets | `env` | What a run with an account does not inherit |
 |---|---|---|---|
-| `claude` | `CLAUDE_CONFIG_DIR` | yes, e.g. `ANTHROPIC_API_KEY` for API billing | `ANTHROPIC_API_KEY` unless the account lists it; `CLAUDE_CONFIG_DIR` unless the account sets `home` |
-| `copilot` | `COPILOT_HOME` | yes, e.g. `COPILOT_GITHUB_TOKEN` | `COPILOT_GITHUB_TOKEN` unless the account lists it; `COPILOT_HOME` unless the account sets `home` |
-| `codex` | `CODEX_HOME` | yes | `CODEX_HOME` unless the account sets `home` |
+| `claude` | `CLAUDE_CONFIG_DIR` | yes, e.g. `ANTHROPIC_API_KEY` for API billing | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` unless the account lists them; `CLAUDE_CONFIG_DIR` unless the account sets `home` |
+| `copilot` | `COPILOT_HOME` | yes, e.g. `COPILOT_GITHUB_TOKEN` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` unless the account lists them (an agent that runs `gh` under an account needs `GH_TOKEN` in the account's `env`); `COPILOT_HOME` unless the account sets `home` |
+| `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
 | `cursor` | refused | refused | the default login only |
 
 An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
