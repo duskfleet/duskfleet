@@ -87,6 +87,19 @@ export interface HarnessCapabilities {
    * agent field depends on it, so not in `HARNESS_CAPABILITY_KEYS`.
    */
   cliPicksSessionId?: boolean;
+  /**
+   * Named accounts (issue #481): the variable that points the CLI at a login directory, set from an
+   * account's `home` (Claude Code `CLAUDE_CONFIG_DIR`, Copilot `COPILOT_HOME`, Codex `CODEX_HOME`).
+   * Absent = an account with `home` is refused on this harness.
+   */
+  accountHomeEnv?: string;
+  /** An account's `env` names may be passed to the run. Absent = an account with `env` is refused. */
+  accountEnv?: boolean;
+  /**
+   * Variables that put a run on another credential than the login (Claude Code: ANTHROPIC_API_KEY
+   * switches to API billing). A run with an account gets them only when the account's `env` names them.
+   */
+  credentialOverrideEnv?: readonly string[];
 }
 
 /** Capability names, in the order `doctor` and the docs list them. */
@@ -124,6 +137,10 @@ export const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze({
   skills: true,
   effort: true,
   sandbox: true,
+  // Verified on Claude Code 2.1.347 with `claude auth status --json` (docs/development.md).
+  accountHomeEnv: "CLAUDE_CONFIG_DIR",
+  accountEnv: true,
+  credentialOverrideEnv: ["ANTHROPIC_API_KEY"],
 });
 
 /** Name of the GitHub Copilot CLI harness (issue #446). */
@@ -153,6 +170,11 @@ export const COPILOT_CAPABILITIES: HarnessCapabilities = Object.freeze({
   effort: true,
   sandbox: false,
   toolRule: copilotRuleRefusal,
+  // `copilot help environment` (1.0.126): COPILOT_HOME moves config and signed-in accounts;
+  // COPILOT_GITHUB_TOKEN takes precedence over stored credentials (docs/harnesses.md).
+  accountHomeEnv: "COPILOT_HOME",
+  accountEnv: true,
+  credentialOverrideEnv: ["COPILOT_GITHUB_TOKEN"],
 });
 
 /** Name of the Codex CLI harness (issue #50). */
@@ -182,6 +204,9 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = Object.freeze({
   sandbox: false,
   networkModes: ["acceptEdits"] as const,
   cliPicksSessionId: true,
+  // A separate CODEX_HOME is verified (fixtures README, `codex-home-patch`).
+  accountHomeEnv: "CODEX_HOME",
+  accountEnv: true,
 });
 
 /** Name of the Cursor Agent CLI harness (issue #467). */

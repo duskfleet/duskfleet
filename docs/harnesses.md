@@ -186,6 +186,19 @@ The capability set, as the shipped adapters declare it:
 | `addDirs` | `add_dirs` | yes | no (later issue: Codex's `--add-dir` makes a directory writable) | no: Copilot's `--add-dir` also trusts that directory's skills and agents | yes (`--add-dir`) |
 | `skills`, `sandbox` | the fields of the same name | yes | no (Codex runs in its own sandbox, always) | no (later issues) | no |
 | `effort` | `effort` | yes | yes (`-c model_reasoning_effort`) | yes (`--reasoning-effort`) | no |
+| `accountHomeEnv` | an account's `home` (issue #481) | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `COPILOT_HOME` | none: refused |
+| `accountEnv` | an account's `env` names reach the run | yes | yes | yes | no: refused |
+| `credentialOverrideEnv` | removed from a run with an account unless its `env` lists it | `ANTHROPIC_API_KEY` | none | `COPILOT_GITHUB_TOKEN` | none |
+
+What was verified for named accounts (2026-12-15, no model call): Claude Code 2.1.347 reads its
+login from `CLAUDE_CONFIG_DIR` (`claude auth status --json` under an empty directory reports
+`loggedIn: false` and that directory; the default one was unchanged). Logging a second real account
+into a second directory was not verified. Copilot CLI 1.0.126 documents `COPILOT_HOME` (config and
+signed-in accounts, default `~/.copilot`) and `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` as
+tokens that take precedence over stored credentials (`copilot help environment`); a run under an
+empty `COPILOT_HOME` used that directory, but a prompt under a second login was not tried (it spends
+a premium request). Codex's `CODEX_HOME` is verified by the `codex-home-patch` fixture. Cursor's
+accounts are the default login only: no mechanism was looked at.
 
 A harness without `hardBudgetUsd` gets no `--max-budget-usd`-style cap and no wrap-up reserve,
 and refuses a budget set for one run as well as the agent's own: a gate's `budget_usd`, a resume

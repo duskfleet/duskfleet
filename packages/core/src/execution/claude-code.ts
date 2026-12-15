@@ -18,6 +18,7 @@ import { DEFAULT_HARNESS } from "../config/types.js";
 import { classifyFailure } from "../observability/failure.js";
 import type { BillingType, RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
+import { withAccountEnv } from "./account-env.js";
 import { childEnv } from "./child-env.js";
 import { CLAUDE_CAPABILITIES } from "./harness.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
@@ -210,7 +211,8 @@ export class ClaudeCodeExecutor implements Executor {
     }
 
     // An allow-list of ours (auth, PATH, HOME...) plus what the config passes through (child-env.ts).
-    const env = childEnv(req.envPassthrough);
+    // A named account (issue #481) sets or removes CLAUDE_CONFIG_DIR and ANTHROPIC_API_KEY: it decides the billing.
+    const env = withAccountEnv(childEnv(req.envPassthrough), req.accountEnv);
     const billingType = billingTypeOf(env);
     const required = req.resumeSessionId ? [] : (req.requiredMcpServers ?? []);
     const resultGraceMs = this.options.resultGraceMs ?? RESULT_GRACE_MS;

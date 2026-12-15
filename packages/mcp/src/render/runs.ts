@@ -83,7 +83,8 @@ export function renderRuns(runs: readonly RunListItem[], opts: RenderOpts, filte
   const rows = runs.map((r): Cell[] => [
     { text: r.id.slice(0, SHORT_ID), role: "accent" },
     statusCell(r.status, r.needsReview),
-    r.agentId,
+    // The named account that paid (#481) after `@`; a run on the default login reads as before.
+    r.account ? `${r.agentId}@${r.account}` : r.agentId,
     r.projectId ?? path.basename(r.projectPath),
     shortModel(r.model),
     fmtAge(r.createdAt, opts.now),
