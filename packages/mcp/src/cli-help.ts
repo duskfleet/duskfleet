@@ -4,6 +4,12 @@
  * invocation names what is wrong and prints the same block on stderr with exit 2.
  */
 
+import { SHIPPED_HARNESSES } from "@duskfleet/core";
+import { orList } from "./agent-clis.js";
+import { MCP_TARGETS } from "./mcp-register.js";
+
+const harnesses = SHIPPED_HARNESSES.join("|");
+const mcpTargets = MCP_TARGETS.join("|");
 const DOCS = "https://github.com/duskfleet/duskfleet/blob/main/docs";
 
 interface CommandHelp {
@@ -16,10 +22,10 @@ interface CommandHelp {
 
 export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
   init: {
-    usage: ["duskfleet init [--yes] [--mcp claude-code|claude-desktop] [--harness claude|copilot|codex]"],
+    usage: [`duskfleet init [--yes] [--mcp ${mcpTargets}] [--harness ${harnesses}]`],
     options: [
       "-y, --yes          ask nothing (scripts, CI)",
-      "--mcp <target>     register the MCP server in claude-code or claude-desktop",
+      `--mcp <target>     register the MCP server in ${orList(MCP_TARGETS)}`,
       "--harness <name>   the agent CLI of the guided first run (default: claude when usable, else the first found)",
     ],
     example: "duskfleet init",
@@ -28,16 +34,16 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
   agents: {
     usage: [
       "duskfleet agents [--json]",
-      "duskfleet agents create <id> [--harness claude|copilot|codex] [--model <m>] [--effort <level>] [--budget <usd>]",
+      `duskfleet agents create <id> [--harness ${harnesses}] [--model <m>] [--effort <level>] [--budget <usd>]`,
       "                       [--permission-mode <mode>] [--allowed-tools <a,b>] [--disallowed-tools <a,b>]",
       '                       [--timeout <minutes>] [--description <text>] [--force] [--json] (-- "<system prompt>" | --prompt-file <file>)',
     ],
     options: [
       "--json                      the agents (or { created, overrode, agent }) as JSON on stdout",
-      "--harness <name>            the agent CLI: claude (default), copilot or codex; the defaults follow it",
+      `--harness <name>            the agent CLI: ${orList(SHIPPED_HARNESSES)} (default: claude)`,
       "-m, --model <m>             model of the agent (none: the CLI's default)",
       "--effort <level>            low, medium, high, xhigh or max (none: the CLI's default)",
-      "--budget <usd>              max_budget_usd per run (claude: default 0.5; refused by copilot and codex)",
+      "--budget <usd>              max_budget_usd per run (claude: default 0.5; refused by harnesses without a dollar cap)",
       "--permission-mode <mode>    default dontAsk (codex: acceptEdits, the workspace-write sandbox)",
       "--allowed-tools <a,b>       default: file tools and the common test runners, in the harness's own rules",
       "                            (codex: none, it takes no tool rules)",
@@ -59,7 +65,7 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
   run: {
     usage: [
       'duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--title <text>] [--json [--full]] -- "<prompt>"',
-      "duskfleet run --first [--project <absolute path>] [--harness claude|copilot|codex]",
+      `duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
     ],
     options: [
       "-p, --project <id or path>   registered project id or absolute path",
