@@ -552,6 +552,11 @@ export function openDatabase(dataDir: string): DatabaseSync {
   const applied = new Set(
     (db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map((r) => r.version),
   );
+  // Another process may be migrating the same file right now (the MCP servers, `serve` and the
+  // dashboard start together after a login or an upgrade, #540). Each migration takes the write
+  // lock up front (IMMEDIATE, waiting up to the busy timeout) and re-checks its version under it:
+  // a version the other process committed meanwhile is skipped, never applied twice.
+  const isApplied = db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?");
   // One line for the whole batch (a fresh install applies them all), logged even when a later one fails.
   const from = Math.max(0, ...applied);
   let count = 0;
@@ -559,8 +564,12 @@ export function openDatabase(dataDir: string): DatabaseSync {
   try {
     for (const m of MIGRATIONS) {
       if (applied.has(m.version)) continue;
-      db.exec("BEGIN");
+      db.exec("BEGIN IMMEDIATE");
       try {
+        if (isApplied.get(m.version)) {
+          db.exec("COMMIT");
+          continue;
+        }
         db.exec(m.sql);
         m.backfill?.(db);
         db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
