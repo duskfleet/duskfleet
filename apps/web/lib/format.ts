@@ -34,7 +34,8 @@ export function fmtCost(usd: number | null | undefined): string {
   if (usd === 0) return "$0";
   if (usd < 0.01) return `$${usd.toFixed(4)}`;
   if (usd < 1) return `$${usd.toFixed(3)}`;
-  return `$${usd.toFixed(2)}`;
+  // Thousands separators: "$12,480.55" (DS-39, issue #635).
+  return `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** A cost sum in the wording of its basis (costLabels): mixed keeps billed and API value apart. */
@@ -46,7 +47,7 @@ export function fmtSplit(split: CostSplit, basis: CostBasis): string {
 /** Tooltip for a run's cost by billing type; null when it says nothing (api is billed, unknown is unknown). */
 export function billingNote(billingType: "api" | "subscription" | null | undefined): string | null {
   return billingType === "subscription"
-    ? "Subscription run: usage at API value, included in your Claude subscription, not billed"
+    ? "Subscription run: usage at API value, included in your Claude plan, not billed"
     : billingType === "api"
       ? "API key run: billed per token"
       : null;

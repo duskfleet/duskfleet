@@ -686,6 +686,47 @@ a.stat.tile-link:active,
   text-decoration-color: currentColor;
   font-weight: 500;
 }
+/* DS-39 Usage tile (issue #635): run count + period, money line, plan line. The period wraps
+   under the count as one piece when the row is too narrow (the five-digit case at 301 px). */
+.stat .usage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  margin-top: 4px;
+}
+.stat .usage-head .value {
+  margin-top: 0;
+}
+.stat .usage-period {
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stat .usage-change {
+  margin-left: 6px;
+}
+.stat .usage-money {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+.stat .usage-amount {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.stat .usage-note {
+  margin-top: 0;
+}
 
 /* ---- badges & pills ------------------------------------------------------ */
 /* status badge: dot + label on a tint of the status colour */
