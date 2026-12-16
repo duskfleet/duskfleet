@@ -499,7 +499,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
                       <Link href={`/schedules#${x.id}`} className="ad-sched-name">
                         {x.name}
                       </Link>
-                      <code className="ad-cron" title={x.cronHuman}>
+                      <code className="ad-cron" title={x.cronHuman ?? undefined}>
                         {x.cron} · {x.timeZone}
                       </code>
                     </div>

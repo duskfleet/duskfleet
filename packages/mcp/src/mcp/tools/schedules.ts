@@ -20,14 +20,15 @@ import { errorResult, jsonResult, type ToolContext } from "../server.js";
 /**
  * A schedule as the tools return it. The run state (lastRun: how the run it last started *ended*,
  * effectiveOnFailure, willResumeRunId, idle7d) comes from Scheduler.withLastRun / listWithLastRun; this
- * only adds the cron in words.
+ * only adds the cron in words: `cronHuman` is null when the expression has no short description
+ * (`cron` is always there, never repeated in `cronHuman`).
  */
 function present(s: Schedule & ScheduleRunState & { idle7d: IdleStats }) {
-  let human = s.cron;
+  let human: string | null = null;
   try {
     human = describeCron(parseCron(s.cron));
   } catch {
-    // keep the raw expression
+    // no description
   }
   return { ...s, cronHuman: human };
 }
