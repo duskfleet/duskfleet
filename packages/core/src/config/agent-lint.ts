@@ -95,6 +95,16 @@ export function lintText(field: string, text: string, home: string = homedir()):
   if (home.length > 5 && text.includes(home) && !problems.length) {
     problems.push({ field, why: "home directory path", excerpt: home });
   }
+  problems.push(...lintSecrets(field, text));
+  return problems;
+}
+
+/**
+ * Secret-looking values in one text, masked (`accounts:` in duskfleet.yaml, issue #481: a home path
+ * is legitimate there, a credential never is).
+ */
+export function lintSecrets(field: string, text: string): AgentLintProblem[] {
+  const problems: AgentLintProblem[] = [];
   for (const { re, why } of SECRET_PATTERNS) {
     for (const m of text.matchAll(re)) problems.push({ field, why, excerpt: mask(m[0]) });
   }

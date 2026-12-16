@@ -468,6 +468,14 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; backfill?: (db: 
       ALTER TABLE schedules ADD COLUMN effort TEXT;
     `,
   },
+  {
+    // The named account that paid for the run (issue #481, `account:` in agent frontmatter, one of
+    // `accounts:` in duskfleet.yaml). NULL for the harness's default login and for older rows.
+    version: 36,
+    sql: `
+      ALTER TABLE runs ADD COLUMN account TEXT;
+    `,
+  },
 ];
 
 /**

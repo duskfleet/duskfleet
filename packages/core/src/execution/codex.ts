@@ -32,6 +32,7 @@ import { createInterface } from "node:readline";
 import { classifyFailure } from "../observability/failure.js";
 import type { RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
+import { withAccountEnv } from "./account-env.js";
 import { childEnv } from "./child-env.js";
 import { probeCliVersion } from "./cli-version.js";
 import { type CodexStreamState, createCodexState, ingestCodexLine, isCodexSessionNotFound } from "./codex-jsonl.js";
@@ -231,7 +232,8 @@ export class CodexExecutor implements Executor {
       const plan = spawnPlan(this.binary, argv);
       child = spawn(plan.file, plan.args, {
         cwd: req.cwd,
-        env: childEnv(req.envPassthrough),
+        // A named account's `home` is the run's CODEX_HOME (issue #481).
+        env: withAccountEnv(childEnv(req.envPassthrough), req.accountEnv),
         stdio: ["pipe", "pipe", "pipe"], // stdin carries the prompt, never argv
         shell: false,
         windowsVerbatimArguments: plan.windowsVerbatimArguments,

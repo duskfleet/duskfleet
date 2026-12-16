@@ -1,16 +1,20 @@
 /**
  * `duskfleet doctor` for a human (DS-33): a `doctor · n warnings · n errors` header, then one check
  * per line (glyph, a 16-column name, the value) in a fixed order: node, claude, PATH, config, data,
- * agents, scheduler, schedules, unpriced runs, orphans, sandbox, harnesses, link tools (only with link
+ * agents, scheduler, schedules, unpriced runs, orphans, sandbox, harnesses, accounts (only when some are
+ * defined or named), link tools (only with link
  * agents), probe. Advice lines are indented under their
  * check. A missing binary is the only error. Pure: the exit code stays the CLI's business.
  */
 import {
   type AgentDefinition,
+  accountRefusal,
   type BudgetState,
   type ConfigSource,
   type DataSource,
+  type DuskFleetConfig,
   effectiveAgentFields,
+  type HarnessLookup,
   linkFolder,
   linkProjectPath,
   type SandboxSupport,
@@ -71,6 +75,8 @@ export interface DoctorReport {
   sandbox?: SandboxReport;
   /** One entry per registered harness (issue #445); absent in reports built before it existed. */
   harnesses?: HarnessReport;
+  /** Named accounts (issue #481); absent in reports built before it existed. */
+  accounts?: AccountsReport;
   /** Link agents whose allowed_tools name tools the project agent does not declare (issue #458). */
   linkTools?: LinkToolsReport;
   /** MCP hosts with a duskfleet entry, and one warning per host on another database (issue #477). */
@@ -214,6 +220,78 @@ function harnessCheck(h: HarnessReport): Check {
       ]
     : [];
   return advice.length ? warn("harnesses", value, [...advice, ...grant]) : ok("harnesses", value, grant);
+}
+
+/** `accounts:` of duskfleet.yaml (issue #481): where each one's credentials come from, never a value. */
+export interface AccountsReport {
+  accounts: {
+    id: string;
+    harness: string;
+    /** `default login`, `home <dir> (<VAR>)`, `env <NAMES>`, joined with ` · `. */
+    credentials: string;
+    /** The login directory (absolute), null for the CLI's default one. */
+    home: string | null;
+    /** Whether `home` exists; null without a home. */
+    homeExists: boolean | null;
+    /** The `env` names and whether this process has each (the value is never read out). */
+    env: { name: string; set: boolean }[];
+    agents: string[];
+  }[];
+  /** Agents whose `account:` is refused (`accountRefusal`): every run of them is refused. */
+  refused: { agentId: string; reason: string }[];
+}
+
+/** The doctor's accounts entry. `exists` and `env` are injected so the report stays testable. */
+export function accountsReport(
+  config: Pick<DuskFleetConfig, "accounts" | "agents">,
+  harnesses: HarnessLookup,
+  exists: (p: string) => boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): AccountsReport {
+  const agents = [...config.agents.values()];
+  const accounts = [...(config.accounts?.values() ?? [])].map((a) => {
+    const homeEnv = harnesses(a.harness)?.accountHomeEnv;
+    const parts = [
+      a.home ? `home ${a.home}${homeEnv ? ` (${homeEnv})` : ""}` : null,
+      a.env?.length ? `env ${a.env.join(", ")}` : null,
+    ].filter((p): p is string => p !== null);
+    return {
+      id: a.id,
+      harness: a.harness,
+      credentials: parts.length ? parts.join(" · ") : "default login",
+      home: a.home ?? null,
+      homeExists: a.home ? exists(a.home) : null,
+      env: (a.env ?? []).map((name) => ({ name, set: env[name] !== undefined && env[name] !== "" })),
+      agents: agents.filter((g) => g.account === a.id).map((g) => g.id),
+    };
+  });
+  const refused = agents.flatMap((g) => {
+    const reason = accountRefusal(g, config.accounts, harnesses);
+    return reason ? [{ agentId: g.id, reason }] : [];
+  });
+  return { accounts, refused };
+}
+
+function accountsCheck(r: AccountsReport): Check | null {
+  if (!r.accounts.length && !r.refused.length) return null;
+  const value = r.accounts.length
+    ? r.accounts
+        .map((a) => `${a.id} (${a.harness}, ${a.agents.length} agent${a.agents.length === 1 ? "" : "s"})`)
+        .join(" · ")
+    : "none defined";
+  const lines = r.accounts.map(
+    (a) => `${a.id}: ${a.credentials}${a.agents.length ? ` · agents ${a.agents.join(", ")}` : ""}`,
+  );
+  const advice = [
+    ...r.accounts
+      .filter((a) => a.homeExists === false)
+      .map((a) => `account ${a.id}: ${a.home} does not exist: log in once with that directory as the CLI's home`),
+    ...r.accounts.flatMap((a) =>
+      a.env.filter((e) => !e.set).map((e) => `account ${a.id}: ${e.name} is not set in this environment`),
+    ),
+    ...r.refused.map((x) => `agent ${x.agentId}: ${x.reason}: its runs are refused`),
+  ];
+  return advice.length ? warn("accounts", value, [...lines, ...advice]) : ok("accounts", value, lines);
 }
 
 function sandboxCheck(s: SandboxReport): Check {
@@ -366,6 +444,8 @@ function checks(r: DoctorReport, opts: RenderOpts): Check[] {
   ];
   if (r.sandbox) list.push(sandboxCheck(r.sandbox));
   if (r.harnesses) list.push(harnessCheck(r.harnesses));
+  const accounts = r.accounts ? accountsCheck(r.accounts) : null;
+  if (accounts) list.push(accounts);
   const links = r.linkTools ? linkToolsCheck(r.linkTools) : null;
   if (links) list.push(links);
   if (r.mcpHosts) list.push(mcpHostsCheck(r.mcpHosts));
