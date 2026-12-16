@@ -1068,14 +1068,16 @@ export function listSchedules() {
   const host = hostHarnesses(cfg);
   const now = new Date();
   return schedules.list().map((s) => {
-    let cronHuman = s.cron;
+    // The cron in words; null = no short description (or an unparsable cron): the page shows the
+    // expression alone, never twice.
+    let cronHuman: string | null = null;
     let theoreticalNextAt: string | null = null;
     try {
       const spec = parseCron(s.cron);
       cronHuman = describeCron(spec);
       theoreticalNextAt = nextFire(spec, now, s.timeZone)?.toISOString() ?? null;
     } catch {
-      // keep raw
+      // no description
     }
     // How the run it last started ended (the tick outcome alone hides a failed run) and what the
     // next fire does: the same core composition as list_schedules and the CLI.
