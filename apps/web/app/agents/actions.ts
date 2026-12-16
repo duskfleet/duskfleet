@@ -3,8 +3,10 @@
 import path from "node:path";
 import {
   agentToSpec,
+  ColourRepository,
   deleteAgentFileAt,
   deleteSkippedUserAgentFiles,
+  forgetAgentColour,
   loadAgentDir,
   skippedAgentError,
   skippedUserAgentFiles,
@@ -13,11 +15,12 @@ import {
 /**
  * The dashboard's writes on agents: edits to *user* agent files (data/agents).
  * Builtins stay versioned and are never edited here; runs are never touched
- * (schedules and settings have their own actions). Same rules as the MCP tools, re-implemented on the core API so the
+ * (schedules and settings have their own actions). A delete drops the agent's colour row
+ * (`mark_colours`) like delete_agent; unlink keeps the id and project, so the colour stays. Same rules as the MCP tools, re-implemented on the core API so the
  * dashboard keeps depending on core only.
  */
 import { revalidatePath } from "next/cache";
-import { config } from "@/lib/data";
+import { config, services } from "@/lib/data";
 
 export interface ActionResult {
   ok: boolean;
@@ -43,6 +46,9 @@ export async function deleteAgentAction(id: string): Promise<ActionResult> {
   if (broken.length) deleteSkippedUserAgentFiles(cfg, id);
   // The file the agent was loaded from, whatever its name (#508).
   else if (agent) deleteAgentFileAt(cfg.userAgentsDir, agent.sourcePath);
+  // Same as delete_agent: a builtin of that id keeps the colour, an id nobody holds drops its row
+  // (a later agent with that id must not inherit it).
+  forgetAgentColour(new ColourRepository(services().db), config(), id, cfg);
   revalidatePath("/agents");
   revalidatePath("/");
   return {
