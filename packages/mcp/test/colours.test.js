@@ -120,6 +120,26 @@ test("agents create --colour: a palette name is stored, any other value is refus
     const helper = JSON.parse(other.stdout).agent;
     assert.ok(AGENT_COLOURS.includes(helper.colour));
     assert.notEqual(helper.colour, "lime", "fixer has lime among the agents with no project");
+
+    // --force on an existing agent keeps its colour, --colour still wins.
+    for (let i = 0; i < 4; i++) {
+      const forced = cli(configDir, ["agents", "create", "fixer", "--force", "--json", "--", "Fix it again."]);
+      assert.equal(forced.status, 0, forced.stderr);
+      assert.equal(JSON.parse(forced.stdout).agent.colour, "lime", `--force ${i}`);
+    }
+    const recoloured = cli(configDir, [
+      "agents",
+      "create",
+      "fixer",
+      "--force",
+      "--colour",
+      "aqua",
+      "--json",
+      "--",
+      "Fix.",
+    ]);
+    assert.equal(recoloured.status, 0, recoloured.stderr);
+    assert.equal(storedRows(dataDir).agents.get("fixer"), "aqua");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -169,6 +189,22 @@ test("create_agent / update_agent / delete_agent / list_agents / list_projects c
     assert.equal(badUpdate.isError, true, "a ground name is not a figure colour");
     const recoloured = ok(await client.callTool({ name: "update_agent", arguments: { id: "a2", colour: "blush" } }));
     assert.equal(recoloured.agent.colour, "blush");
+
+    // overwrite: true keeps the stored colour (never re-rolled); a colour passed still wins.
+    for (let i = 0; i < 4; i++) {
+      const again = ok(
+        await client.callTool({ name: "create_agent", arguments: { id: "a2", ...base, overwrite: true } }),
+      );
+      assert.equal(again.agent.colour, "blush", `overwrite ${i}`);
+    }
+    assert.equal(storedRows(dataDir).agents.get("a2"), "blush");
+    const chosen = ok(
+      await client.callTool({
+        name: "create_agent",
+        arguments: { id: "a2", ...base, overwrite: true, colour: "chalk" },
+      }),
+    );
+    assert.equal(chosen.agent.colour, "chalk");
 
     ok(await client.callTool({ name: "delete_agent", arguments: { id: "a2" } }));
     assert.equal(storedRows(dataDir).agents.has("a2"), false, "the colour of a deleted agent goes with it");

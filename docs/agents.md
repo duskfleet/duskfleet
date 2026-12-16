@@ -721,8 +721,14 @@ too, and the files are never rewritten. Default colours:
   gets a new default.
 - **An agent or project with no stored colour**, for example from a checkout older than this
   feature, gets a fixed default when it is read. The default comes from its id and avoids the
-  colours of the other agents in its group where it can. Nothing is written until you choose a
-  colour.
+  colours of the other agents in its group where it can. Reading writes nothing. Because the
+  default depends on the other agents of the group, the first write in a group (a create, a
+  move, a chosen colour, a delete) first stores the colour each unstored agent there is shown
+  with, so no displayed colour changes behind your back. The same holds for projects when a
+  project colour is written. Only an agent file added or removed by hand can still shift the
+  default of a group where nothing was ever stored.
+- **Overwriting an agent** (`create_agent` with `overwrite: true`, `agents create --force`) keeps
+  the colour it had, unless you pass one. It is not re-rolled.
 
 Choose a colour with `colour` in `create_agent` / `update_agent`, or with `--colour` in
 `agents create`. A name outside the palette is refused, and the error lists the allowed names.

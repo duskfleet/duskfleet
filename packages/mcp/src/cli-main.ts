@@ -880,6 +880,8 @@ async function main(): Promise<void> {
         const app = await open();
         const config = app.config;
         const existing = assertAgentIdFree(config, id, force, "--force", null);
+        // --force keeps the colour the agent was shown with (unless --colour is given): never re-rolled.
+        const previous = existing ? markColours(app.runs.colours, config).agents.get(id) : undefined;
         const agent = createAgentFromFields(
           "own",
           fields,
@@ -888,7 +890,7 @@ async function main(): Promise<void> {
           app.harnesses.lookup,
           agentCreateFlag,
         );
-        const mark = colourNewAgent(app.runs.colours, app.runs.reloadConfig(), id, { colour });
+        const mark = colourNewAgent(app.runs.colours, app.runs.reloadConfig(), id, { colour, previous });
         const { systemPrompt: _p, ...rest } = agent;
         const shown = { ...rest, colour: mark.colour, projectColour: mark.ground };
         // Human: the acknowledgement on stdout says it. --json: on stderr, stdout stays the object.

@@ -506,6 +506,8 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         const { overwrite: _o, kind, project_path, colour, ...fields } = args;
         // Refused before anything is written, with the allowed names.
         if (colour !== undefined) assertAgentColour(colour);
+        // An overwrite keeps the colour the agent was shown with (unless one is passed): never re-rolled.
+        const previousMark = existing ? marksOf(ctx, config)?.agents.get(args.id) : undefined;
         let registeredProject: string | null = null;
         let rollback: (() => void) | null = null;
         if (project_path) {
@@ -523,7 +525,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           createAgentFromFields(kind, fields, cfg, () => ctx.config, ctx.runs.harnesses.lookup),
         );
         const after = ctx.config;
-        colourNewAgent(ctx.runs.colours, after, fresh.id, { colour });
+        colourNewAgent(ctx.runs.colours, after, fresh.id, { colour, previous: previousMark });
         return jsonResult({
           created: true,
           kind,
@@ -705,7 +707,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         const cfgAfter = ctx.config;
         const after = cfgAfter.agents.get(args.id);
         // A builtin of the same id keeps the colour; an id nobody holds any more drops it.
-        forgetAgentColour(ctx.runs.colours, cfgAfter, args.id);
+        forgetAgentColour(ctx.runs.colours, cfgAfter, args.id, config);
         return jsonResult({
           deleted: true,
           files: removedFiles,

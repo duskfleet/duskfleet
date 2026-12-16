@@ -69,9 +69,30 @@ function withoutAgent(config: MarkSubjects, agentId: string): MarkSubjects {
   return { projects: config.projects, agents };
 }
 
+/** The config with one agent bound to `project` (null = none): what was shown before it moved. */
+function withAgentAt(config: MarkSubjects, agentId: string, project: string | null): MarkSubjects {
+  const agents = new Map(config.agents);
+  agents.set(agentId, project ? { project } : {});
+  return { projects: config.projects, agents };
+}
+
 /** The colours of the other agents of `project` (null = the agents with no project). */
 function siblingColours(marks: Marks, project: string | null): string[] {
   return [...marks.agents.values()].filter((m) => m.project === project).map((m) => m.colour);
+}
+
+/**
+ * Stores the shown (read default) colour of every unstored agent of `project`'s group in `marks`.
+ * A read default depends on the colours its siblings take, so a row written for one agent of the
+ * group would shift the others' displayed colour: they are pinned first, as they were shown.
+ */
+function pinAgents(repo: ColourRepository, marks: Marks, project: string | null): void {
+  for (const m of marks.agents.values()) if (m.project === project && !m.stored) repo.set("agent", m.id, m.colour);
+}
+
+/** Same as `pinAgents` for the projects: run before a project row is written. */
+function pinProjects(repo: ColourRepository, marks: Marks): void {
+  for (const m of marks.projects.values()) if (!m.stored) repo.set("project", m.id, m.colour);
 }
 
 /** Sets a project's colour (a name of PROJECT_COLOURS, else refused with the list). */
@@ -84,7 +105,9 @@ export function setProjectColour(
   if (!config.projects.has(projectId)) {
     throw new Error(`unknown project "${projectId}". Known: ${[...config.projects.keys()].join(", ") || "(none)"}`);
   }
-  repo.set("project", projectId, assertProjectColour(colour));
+  const value = assertProjectColour(colour);
+  pinProjects(repo, markColours(repo, config));
+  repo.set("project", projectId, value);
   return markColours(repo, config).projects.get(projectId) as ProjectMark;
 }
 
@@ -98,7 +121,9 @@ export function setAgentColour(
   if (!config.agents.has(agentId)) {
     throw new Error(`unknown agent "${agentId}". Known: ${[...config.agents.keys()].join(", ") || "(none)"}`);
   }
-  repo.set("agent", agentId, assertAgentColour(colour));
+  const value = assertAgentColour(colour);
+  pinAgents(repo, markColours(repo, config), config.agents.get(agentId)?.project ?? null);
+  repo.set("agent", agentId, value);
   return markColours(repo, config).agents.get(agentId) as AgentMark;
 }
 
@@ -108,26 +133,41 @@ export function setAgentColour(
  * other agent of its project uses, else that project's least-used one. When it is the first agent
  * of its project and the project has no stored colour, the project gets a random one no other
  * project uses (indigo, teal, berry first), else the least used. Never refuses.
+ *
+ * `previous` is the mark shown before the write when the id already existed (an overwrite, or
+ * `agents create --force`): then the agent is not new, and its colour follows `colourUpdatedAgent`
+ * (kept unless `colour` is given or it moved onto a sibling's colour), never re-rolled.
+ * Unstored siblings (and projects, when a project row is written) are pinned first (`pinAgents`).
  */
 export function colourNewAgent(
   repo: ColourRepository,
   config: MarkSubjects,
   agentId: string,
-  options: { colour?: string | undefined; rng?: Rng } = {},
+  options: {
+    colour?: string | undefined;
+    rng?: Rng;
+    previous?: Pick<AgentMark, "colour" | "project" | "stored"> | undefined;
+  } = {},
 ): AgentMark {
+  if (options.previous) return colourUpdatedAgent(repo, config, agentId, options.previous, options);
   const rng = options.rng ?? Math.random;
   // Refused before anything is stored, the project's colour included.
   const asked = options.colour !== undefined ? assertAgentColour(options.colour) : undefined;
   const project = config.agents.get(agentId)?.project ?? null;
+  // What was shown before this agent existed: the pins keep it.
   const others = markColours(repo, withoutAgent(config, agentId));
   if (project) {
     const firstAgent = siblingColours(others, project).length === 0;
     if (firstAgent && !repo.stored().projects.has(project)) {
       const used = [...others.projects.values()].filter((p) => p.id !== project).map((p) => p.colour);
-      repo.set("project", project, pickProjectColour(used, rng));
+      const picked = pickProjectColour(used, rng);
+      pinProjects(repo, others);
+      repo.set("project", project, picked);
     }
   }
-  repo.set("agent", agentId, asked ?? pickAgentColour(siblingColours(others, project), rng));
+  const picked = asked ?? pickAgentColour(siblingColours(others, project), rng);
+  pinAgents(repo, others, project);
+  repo.set("agent", agentId, picked);
   return markColours(repo, config).agents.get(agentId) as AgentMark;
 }
 
@@ -135,29 +175,53 @@ export function colourNewAgent(
  * After an agent file was updated (`config` already holds the new file). `previous` is the mark
  * read before the write. An explicit `colour` is stored. Otherwise, when the agent moved to
  * another project (or to none), it keeps its colour if no other agent there uses it, else it gets
- * the default of a new agent there. Nothing is written when neither applies.
+ * the default of a new agent there. When it stayed and had no row, the colour it was shown with is
+ * stored. Unstored siblings of both groups are pinned first, as they were shown.
  */
 export function colourUpdatedAgent(
   repo: ColourRepository,
   config: MarkSubjects,
   agentId: string,
-  previous: Pick<AgentMark, "colour" | "project"> | undefined,
+  previous: (Pick<AgentMark, "colour" | "project"> & { stored?: boolean | undefined }) | undefined,
   options: { colour?: string | undefined; rng?: Rng } = {},
 ): AgentMark {
   const project = config.agents.get(agentId)?.project ?? null;
-  if (options.colour !== undefined) {
-    repo.set("agent", agentId, assertAgentColour(options.colour));
-  } else if (previous && previous.project !== project) {
-    const taken = siblingColours(markColours(repo, withoutAgent(config, agentId)), project);
-    const colour = taken.includes(previous.colour)
-      ? pickAgentColour(taken, options.rng ?? Math.random)
-      : previous.colour;
-    repo.set("agent", agentId, colour);
+  const asked = options.colour !== undefined ? assertAgentColour(options.colour) : undefined;
+  const moved = previous !== undefined && previous.project !== project;
+  if (asked === undefined && !moved && (!previous || previous.stored !== false)) {
+    return markColours(repo, config).agents.get(agentId) as AgentMark;
   }
+  const others = markColours(repo, withoutAgent(config, agentId));
+  let colour: string;
+  if (asked !== undefined) colour = asked;
+  else if (moved) {
+    const taken = siblingColours(others, project);
+    colour = taken.includes(previous.colour) ? pickAgentColour(taken, options.rng ?? Math.random) : previous.colour;
+  } else colour = (previous as { colour: string }).colour;
+  // The group it left loses a member: its unstored agents keep what they were shown with it.
+  if (moved && previous)
+    pinAgents(repo, markColours(repo, withAgentAt(config, agentId, previous.project)), previous.project);
+  pinAgents(repo, others, project);
+  repo.set("agent", agentId, colour);
   return markColours(repo, config).agents.get(agentId) as AgentMark;
 }
 
-/** Drops the stored colour of an agent id no agent holds any more (deleted, no builtin behind it). */
-export function forgetAgentColour(repo: ColourRepository, config: MarkSubjects, agentId: string): boolean {
-  return config.agents.has(agentId) ? false : repo.delete("agent", agentId);
+/**
+ * Drops the stored colour of an agent id no agent holds any more (deleted, no builtin behind it).
+ * `before` is the config read before the delete: the unstored agents of the group it left are
+ * pinned to the colour they were shown with, since a missing member shifts their read default.
+ */
+export function forgetAgentColour(
+  repo: ColourRepository,
+  config: MarkSubjects,
+  agentId: string,
+  before?: MarkSubjects,
+): boolean {
+  if (config.agents.has(agentId)) return false;
+  if (before?.agents.has(agentId)) {
+    const shown = markColours(repo, before);
+    shown.agents.delete(agentId);
+    pinAgents(repo, shown, before.agents.get(agentId)?.project ?? null);
+  }
+  return repo.delete("agent", agentId);
 }

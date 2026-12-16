@@ -241,3 +241,61 @@ test("a deleted agent's colour goes, unless an agent of that id remains", () => 
     assert.equal(repo.stored().agents.has("a"), false);
   });
 });
+
+test("an overwrite (previous given) keeps the agent's colour, a colour passed still wins", () => {
+  withRepo((repo) => {
+    const config = subjects(["p1"], { a: "p1", b: "p1" });
+    setAgentColour(repo, config, "a", "lime");
+    const previous = markColours(repo, config).agents.get("a");
+    for (const seed of [1, 2, 3, 4, 5]) {
+      assert.equal(colourNewAgent(repo, config, "a", { rng: rngFrom(seed), previous }).colour, "lime", `draw ${seed}`);
+    }
+    assert.equal(colourNewAgent(repo, config, "a", { colour: "aqua", previous }).colour, "aqua");
+    // An overwrite of an agent shown with a read default stores that default, never a new draw.
+    const fresh = subjects(["p1"], { x: "p1", y: "p1" });
+    withRepo((repo2) => {
+      const shown = markColours(repo2, fresh).agents.get("x");
+      assert.equal(shown.stored, false);
+      const kept = colourNewAgent(repo2, fresh, "x", { rng: () => 0.999, previous: shown });
+      assert.equal(kept.colour, shown.colour);
+      assert.equal(kept.stored, true);
+    });
+  });
+});
+
+test("a write in a group pins the read defaults of its unstored siblings, as they were shown", () => {
+  withRepo((repo) => {
+    // Legacy checkout: nothing stored, three agents of p1, two projects.
+    const before = subjects(["p1", "p2"], { a: "p1", b: "p1", c: "p1" });
+    const shown = markColours(repo, before);
+    // A new agent of p1 is stored: a, b, c keep what they were shown.
+    const after = subjects(["p1", "p2"], { a: "p1", b: "p1", c: "p1", d: "p1" });
+    const d = colourNewAgent(repo, after, "d", { rng: rngFrom(11) });
+    const now = markColours(repo, after);
+    for (const id of ["a", "b", "c"]) {
+      assert.equal(now.agents.get(id).colour, shown.agents.get(id).colour, id);
+      assert.equal(now.agents.get(id).stored, true, `${id} pinned`);
+    }
+    assert.ok(!["a", "b", "c"].map((id) => shown.agents.get(id).colour).includes(d.colour), "d avoids them");
+    // A chosen project colour pins the other projects' grounds.
+    const p2 = now.projects.get("p2").colour;
+    setProjectColour(repo, after, "p1", p2 === "moss" ? "plum" : "moss");
+    assert.equal(markColours(repo, after).projects.get("p2").colour, p2);
+    assert.equal(markColours(repo, after).projects.get("p2").stored, true);
+  });
+  withRepo((repo) => {
+    // A move pins both groups; a delete pins the group it left.
+    const before = subjects(["p1", "p2"], { a: "p1", b: "p1", c: "p2", e: "p2" });
+    const shown = markColours(repo, before);
+    const moved = subjects(["p1", "p2"], { a: "p2", b: "p1", c: "p2", e: "p2" });
+    colourUpdatedAgent(repo, moved, "a", shown.agents.get("a"), { rng: rngFrom(5) });
+    for (const id of ["b", "c", "e"])
+      assert.equal(markColours(repo, moved).agents.get(id).colour, shown.agents.get(id).colour);
+    const gone = subjects(["p1", "p2"], { a: "p2", b: "p1", e: "p2" });
+    repo.delete("agent", "e");
+    const shownGone = markColours(repo, moved);
+    assert.equal(forgetAgentColour(repo, gone, "c", moved), true);
+    assert.equal(markColours(repo, gone).agents.get("e").colour, shownGone.agents.get("e").colour);
+    assert.equal(repo.stored().agents.has("c"), false);
+  });
+});
