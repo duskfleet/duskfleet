@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
  */
 import { parseArgs, styleText } from "node:util";
 import {
+  AGENT_COLOURS,
   AGENT_ID_PATTERN,
   assertAgentIdFree,
   type BudgetInput,
@@ -40,6 +41,7 @@ import {
   COPILOT_HARNESS,
   ConfigNotFoundError,
   CURSOR_HARNESS,
+  colourNewAgent,
   costTotals,
   costTotalsLine,
   createAgentFromFields,
@@ -52,11 +54,13 @@ import {
   findRepoRoot,
   harnessGrantWarnings,
   harnessOf,
+  isAgentColour,
   type LogLevel,
   linkFolder,
   linkProjectPath,
   linkToolCheck,
   loadConfig,
+  markColours,
   mcpServerConfig,
   PERMISSION_MODES,
   parseHolder,
@@ -187,7 +191,7 @@ function usage(asked = false): never {
       "  duskfleet agents",
       `  duskfleet agents create <id> [--harness ${harnesses}] [--model <m>] [--effort <level>] [--budget <usd>] [--permission-mode <mode>]`,
       "                          [--allowed-tools <a,b>] [--disallowed-tools <a,b>] [--timeout <minutes>]",
-      '                          [--description <text>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
+      '                          [--description <text>] [--colour <name>] [--force] (-- "<system prompt>" | --prompt-file <file>)',
       "  duskfleet projects",
       '  duskfleet run --project <id or path> [--agent <id>] [--model <m>] [--effort <level>] [--json [--full]] -- "<prompt>"',
       `  duskfleet run --first [--project <absolute path>] [--harness ${harnesses}]`,
@@ -361,7 +365,12 @@ function agentCreateFlag(field: string): string {
 }
 
 /** `agents create <id> [flags] -- "<system prompt>"` to the raw fields of a kind `own` agent. */
-function parseAgentCreate(args: string[]): { id: string; fields: Record<string, unknown>; force: boolean } {
+function parseAgentCreate(args: string[]): {
+  id: string;
+  fields: Record<string, unknown>;
+  force: boolean;
+  colour: string | undefined;
+} {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -376,6 +385,7 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
       description: { type: "string" },
       "prompt-file": { type: "string" },
       harness: { type: "string" },
+      colour: { type: "string" },
       force: { type: "boolean", default: false },
     },
   });
@@ -438,7 +448,12 @@ function parseAgentCreate(args: string[]): { id: string; fields: Record<string, 
   if (values.effort !== undefined) fields["effort"] = values.effort;
   if (values["disallowed-tools"] !== undefined)
     fields["disallowed_tools"] = toolRules("disallowed-tools", values["disallowed-tools"]);
-  return { id, fields, force: values.force };
+  // Not a file field: stored next to the file (mark_colours), refused here with the allowed names.
+  const colour = values.colour;
+  if (colour !== undefined && !isAgentColour(colour)) {
+    commandUsage("agents", `--colour must be one of ${AGENT_COLOURS.join(", ")}, got "${colour}"`);
+  }
+  return { id, fields, force: values.force, colour };
 }
 
 /**
@@ -860,7 +875,7 @@ async function main(): Promise<void> {
     case "agents": {
       const [sub, ...args] = rest;
       if (sub === "create") {
-        const { id, fields, force } = parseAgentCreate(args);
+        const { id, fields, force, colour } = parseAgentCreate(args);
         const app = await open();
         const config = app.config;
         const existing = assertAgentIdFree(config, id, force, "--force", null);
@@ -872,7 +887,9 @@ async function main(): Promise<void> {
           app.harnesses.lookup,
           agentCreateFlag,
         );
-        const { systemPrompt: _p, ...shown } = agent;
+        const mark = colourNewAgent(app.runs.colours, app.runs.reloadConfig(), id, { colour });
+        const { systemPrompt: _p, ...rest } = agent;
+        const shown = { ...rest, colour: mark.colour, projectColour: mark.ground };
         // Human: the acknowledgement on stdout says it. --json: on stderr, stdout stays the object.
         if (jsonOutput) {
           process.stderr.write(
@@ -886,8 +903,11 @@ async function main(): Promise<void> {
       }
       if (sub) commandUsage("agents", `unknown agents subcommand: ${sub}`);
       const app = await open();
+      // Each agent's colour and its project's (issue #638): stored, or the default on read.
+      const marks = markColours(app.runs.colours, app.config);
       // A link that leaves description / model out lists the project agent's (issue #459).
       const agents = [...app.config.agents.values()].map(({ systemPrompt: _p, ...a }) => {
+        const mark = marks.agents.get(a.id);
         const effective = effectiveAgentFields(
           a,
           linkProjectPath(a, app.config.projects),
@@ -900,6 +920,8 @@ async function main(): Promise<void> {
           ...(effective.model !== null ? { model: effective.model } : {}),
           modelSource: effective.modelSource,
           harness: harnessOf(a),
+          colour: mark?.colour ?? null,
+          projectColour: mark?.ground ?? null,
         };
       });
       // Human: the empty state is on stdout. --json: the hint on stderr, stdout stays `[]`.

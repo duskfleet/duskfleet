@@ -17,6 +17,7 @@ import type {
   RunSummary,
 } from "../observability/run.js";
 import { BudgetRepository } from "./budgets.js";
+import { ColourRepository } from "./colours.js";
 
 /** Row shape as SQLite returns it. */
 interface RunRow {
@@ -341,9 +342,12 @@ function rowToSummary(r: SummaryRow): RunSummary {
 export class RunRepository {
   /** Budgets live in the same database; RunManager.startRun checks them before every spawn. */
   readonly budgets: BudgetRepository;
+  /** The agent mark's stored colours (migration 36): the tools and the CLI reach them through RunManager. */
+  readonly colours: ColourRepository;
 
   constructor(private readonly db: DatabaseSync) {
     this.budgets = new BudgetRepository(db);
+    this.colours = new ColourRepository(db);
   }
 
   insert(run: Run): void {

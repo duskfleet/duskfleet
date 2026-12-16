@@ -45,6 +45,7 @@ const SHIPPED = [
   { version: 33, sha256: "32fe0f3939d8c2ead7660b5e8980b539d6ea94156c9530dcf820b24c054b7e92" },
   { version: 34, sha256: "405fb921605085639047d4819faaef1040549bbd908c9d4764538e160b7d96a0" },
   { version: 35, sha256: "c7572350d866563701923e01eb964a6263fa36585445300d2965be4df098e587" },
+  { version: 36, sha256: "e34ecf45691442dd45640c9ea2be3c224237cb0fd80c95485c65b1efe534c1a0" },
 ];
 
 test("shipped migrations are never edited, only appended to", () => {

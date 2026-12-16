@@ -468,6 +468,21 @@ const MIGRATIONS: ReadonlyArray<{ version: number; sql: string; backfill?: (db: 
       ALTER TABLE schedules ADD COLUMN effort TEXT;
     `,
   },
+  {
+    // The agent mark's colours (DS-37, issue #638): a project's ground and an agent's figure, each a
+    // palette name (config/colours.ts). Rows, not files: builtin agents (config/agents) and the
+    // committed projects.yaml are never written by code. No row = a deterministic default on read.
+    version: 36,
+    sql: `
+      CREATE TABLE IF NOT EXISTS mark_colours (
+        kind       TEXT NOT NULL CHECK (kind IN ('project', 'agent')),
+        subject_id TEXT NOT NULL,
+        colour     TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (kind, subject_id)
+      );
+    `,
+  },
 ];
 
 /**

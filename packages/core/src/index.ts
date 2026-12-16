@@ -60,6 +60,28 @@ export {
   lintText,
 } from "./config/agent-lint.js";
 export {
+  AGENT_COLOURS,
+  type AgentColour,
+  type AgentMark,
+  assertAgentColour,
+  assertProjectColour,
+  isAgentColour,
+  isProjectColour,
+  type MarkSubjects,
+  type Marks,
+  PREFERRED_PROJECT_COLOURS,
+  PROJECT_COLOURS,
+  type ProjectColour,
+  type ProjectMark,
+  pickAgentColour,
+  pickColour,
+  pickProjectColour,
+  type Rng,
+  resolveMarks,
+  type StoredColours,
+  seededRng,
+} from "./config/colours.js";
+export {
   EDITABLE_GLOBAL_KEYS,
   type EditableGlobalKey,
   type GlobalFileInfo,
@@ -403,6 +425,16 @@ export { type FireResult, Scheduler, type SchedulerOptions, type SchedulerStatus
 export * from "./scheduler/types.js";
 export { type AttentionAck, AttentionAckRepository } from "./storage/attention-acks.js";
 export { BudgetRepository } from "./storage/budgets.js";
+export {
+  ColourRepository,
+  colourNewAgent,
+  colourUpdatedAgent,
+  forgetAgentColour,
+  type MarkKind,
+  markColours,
+  setAgentColour,
+  setProjectColour,
+} from "./storage/colours.js";
 export {
   COST_SPLITS,
   type CostSeries,
