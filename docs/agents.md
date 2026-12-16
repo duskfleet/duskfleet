@@ -161,6 +161,7 @@ max_budget_usd: 5
 # resume_budget_usd: 3         # budget of that resumed run (default max_budget_usd)
 # harness: claude              # the agent CLI that runs it: claude (default), copilot, codex or cursor (see "Harness")
 # codex_network: true          # harness codex + acceptEdits only: network on, every host, your credentials (see "Codex agents")
+# account: claude-api          # which login or key pays: one of accounts: in duskfleet.yaml (see "Who pays for a run")
 ---
 You are running unattended. Finish the task end to end and summarise what you changed.
 ```
@@ -202,6 +203,26 @@ unless the run overrides it: `run_agent { effort }`, `run --effort`, a schedule'
 gate's `gate.agent.effort` (one of the same five levels; refused on a harness without `effort`,
 never dropped). `agents create --effort <level>` writes the field. A resume (`on_failure:
 resume_once`) keeps the effort of the run it resumes.
+
+### Who pays for a run: harness, account, model
+
+Three fields decide it. `harness:` picks the agent CLI. `account:` picks which login or key of that
+CLI pays: one of the [named accounts](configuration.md#named-accounts-accounts) in
+`duskfleet.yaml`. `model:` picks a model that login offers. Without `account:` the run uses the
+CLI's default login, as before: same command, same agent hash.
+
+| Harness | `home` sets | `env` | What a run with an account does not inherit |
+|---|---|---|---|
+| `claude` | `CLAUDE_CONFIG_DIR` | yes, e.g. `ANTHROPIC_API_KEY` for API billing | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` unless the account lists them; `CLAUDE_CONFIG_DIR` unless the account sets `home` |
+| `copilot` | `COPILOT_HOME` | yes, e.g. `COPILOT_GITHUB_TOKEN` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` unless the account lists them (an agent that runs `gh` under an account needs `GH_TOKEN` in the account's `env`); `COPILOT_HOME` unless the account sets `home` |
+| `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
+| `cursor` | refused | refused | the default login only |
+
+An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
+refused at create / update and when a run starts, with the field named. The run records its account
+(`account` in `get_run`, `list_runs`, `run-info`; `agent@account` in `duskfleet runs`). A session
+lives in its account's login directory, so a continued run under another account starts a fresh
+session (with a note), and `on_failure: resume_once` across accounts starts fresh too.
 
 ### Copilot agents
 
@@ -674,6 +695,48 @@ targets that project when none is given, and a run on any other project is refus
 without `project` are general-purpose and run wherever they are pointed. A `project` that is
 not in `projects.yaml` is a config error, caught before the file is written when it comes
 through `create_agent`.
+
+## Colours
+
+Every agent has a mark: a figure in the agent's colour on a ground in its project's colour.
+Both colours are names from fixed palettes. Free hex values are not accepted.
+
+- Project colours: `indigo`, `plum`, `teal`, `navy`, `berry`, `moss`.
+- Agent colours: `chalk`, `lemon`, `lime`, `aqua`, `periwinkle`, `lilac`, `orchid`, `blush`.
+  Every agent colour can be used on every project colour.
+
+An agent with no project stands on the night tile, which is not in the project palette.
+
+The colours are not stored in the agent files or in `projects.yaml`. They are stored in the
+database (`mark_colours`), so builtin agents and a committed `projects.yaml` can have colours
+too, and the files are never rewritten. Default colours:
+
+- **A project** gets a random colour when its first agent is created. The colour is one that no
+  other project uses: `indigo`, `teal` and `berry` come first. When all six are used, the
+  project gets the least-used colour.
+- **An agent** gets a random colour that no other agent of its project uses. Agents with no
+  project are compared with each other. When all eight are used, the agent gets the least-used
+  colour. Colours never stop an agent from being created.
+- **An agent moved to another project** keeps its colour if no agent there uses it. Otherwise it
+  gets a new default.
+- **An agent or project with no stored colour**, for example from a checkout older than this
+  feature, gets a fixed default when it is read. The default comes from its id and avoids the
+  colours of the other agents in its group where it can. Reading writes nothing. Because the
+  default depends on the other agents of the group, the first write in a group (a create, a
+  move, a chosen colour, a delete) first stores the colour each unstored agent there is shown
+  with, so no displayed colour changes behind your back. The same holds for projects when a
+  project colour is written. Only an agent file added or removed by hand can still shift the
+  default of a group where nothing was ever stored.
+- **Overwriting an agent** (`create_agent` with `overwrite: true`, `agents create --force`) keeps
+  the colour it had, unless you pass one. It is not re-rolled.
+
+Choose a colour with `colour` in `create_agent` / `update_agent`, or with `--colour` in
+`agents create`. A name outside the palette is refused, and the error lists the allowed names.
+`list_agents` and `duskfleet agents` show each agent's colour and its project's colour.
+`list_agents` also gives `colourSharedWith`: the other agents of the same project that use the
+same colour. In core, `setProjectColour` / `setAgentColour` (storage/colours.ts) are the writes
+the dashboard uses, and `markColours` returns every colour, including which colours are shared.
+A deleted agent's colour is removed with it, unless a builtin with the same id takes its place.
 
 ## Reusing agents a project already defines
 

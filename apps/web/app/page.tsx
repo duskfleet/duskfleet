@@ -4,6 +4,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunTable } from "@/components/RunTable";
+import { UsageTile } from "@/components/UsageTile";
 import {
   activeRuns,
   budgetAlerts,
@@ -13,10 +14,12 @@ import {
   listSchedules,
   overview,
   type RunsFilter,
+  usageWindow,
 } from "@/lib/data";
 import { fmtClock, fmtCost, fmtDayClock, fmtInt, fmtPct, fmtSplit, shortModel } from "@/lib/format";
 import { quotaResetText } from "@/lib/quota";
 import { isActiveRun } from "@/lib/running";
+import { usageView } from "@/lib/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -40,9 +43,6 @@ const OUTCOME_LABELS: Record<RunOutcome, string> = {
   completed_review: "completed to review",
   failed: "failed",
 };
-
-const SUBSCRIPTION_TITLE =
-  "Claude Code reports what each run would cost at API prices. On a subscription that is usage, not money: it is included in your plan, and runs share its usage limits with interactive use.";
 
 const isOutcome = (v: string | undefined): v is RunOutcome => (RUN_OUTCOMES as readonly string[]).includes(v ?? "");
 const isReason = (v: string | undefined): v is ReviewReason => Boolean(v && Object.hasOwn(REVIEW_REASON_LABELS, v));
@@ -142,7 +142,9 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
   const recent = listRuns({ ...filter, limit }).filter((r) => !isActiveRun(r));
   // KPIs stay on the agent / project scope: the outcome tiles show the whole picture they filter.
   const o = overview({ agentIds: filter.agentIds, projectPaths: filter.projectPaths });
-  const spend = costLabels(o.cost);
+  // The Usage tile counts on the same agent / project scope; only that scope makes it "in this filter".
+  const usage = usageWindow({ agentIds: filter.agentIds, projectPaths: filter.projectPaths });
+  const scoped = Boolean(agentIds.length || projectIds.length);
   const budgets = budgetAlerts();
   const agentNames = agentIds.map((id) => agents.find((a) => a.id === id)?.name ?? id).join(", ");
   const scheduleName = schedule ? (listSchedules().find((s) => s.id === schedule)?.name ?? schedule) : null;
@@ -251,6 +253,18 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
           </div>
         );
       })}
+
+      {/* Out of the Usage tile, which keeps three lines (#635): the week's usage-limit hits stay on this page. */}
+      {o.quotaHitsWeek > 0 && (
+        <div className="callout warn" style={{ margin: "0 0 16px" }}>
+          <span className="icon">!</span>
+          <div title="Runs that ended on the provider's usage limit (provider_quota)">
+            {fmtInt(o.quotaHitsWeek)} {o.quotaHitsWeek === 1 ? "run" : "runs"} hit the usage limit this week
+            {scoped ? " in this filter" : ""}
+            {quotaResetText(o.quotaResets, (iso) => fmtClock(iso))}.
+          </div>
+        </div>
+      )}
 
       <div className="toolbar">
         <div className="toolbar-row runs-filters">
@@ -372,57 +386,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
             <div className="sub">failed, timed out, out of budget or context, orphaned, or denied a tool</div>
           )}
         </Link>
-        <Link
-          href={costsHref}
-          className="stat tile-link"
-          title={spend.basis === "api" ? "Spend over time, by agent, project or model" : SUBSCRIPTION_TITLE}
-        >
-          <div className="stat-head">
-            <div className="label">{spend.heading}</div>
-            <span className="tile-more">
-              Costs
-              <LinkMark />
-            </span>
-          </div>
-          {spend.basis === "mixed" ? (
-            <>
-              <div className="value">
-                {fmtCost(o.cost.apiUsd)} <span className="today">billed</span>
-              </div>
-              <div className="value">
-                {fmtCost(o.cost.subscriptionUsd)} <span className="today">API value</span>
-              </div>
-            </>
-          ) : (
-            <div className="value">{fmtCost(o.costUsd)}</div>
-          )}
-          <div className="sub">
-            {spend.basis === "subscription" && (
-              <>
-                {spend.note}
-                <br />
-              </>
-            )}
-            {fmtSplit(o.cost24h, spend.basis)} in the last 24 h{filtered ? " · in this filter" : ""}
-            {o.quotaHitsWeek > 0 && (
-              <>
-                <br />
-                <span className="warn-text" title="Runs that ended on the provider's usage limit (provider_quota)">
-                  {fmtInt(o.quotaHitsWeek)} {o.quotaHitsWeek === 1 ? "run" : "runs"} hit the usage limit this week
-                  {quotaResetText(o.quotaResets, (iso) => fmtClock(iso))}
-                </span>
-              </>
-            )}
-            {o.costGatesUsd > 0 && (
-              <>
-                <br />
-                <span title="Schedule gate agents decide whether a tick has work; their runs are not in the counts, only here">
-                  {fmtCost(o.costUsd - o.costGatesUsd)} on runs · {fmtCost(o.costGatesUsd)} on gates
-                </span>
-              </>
-            )}
-          </div>
-        </Link>
+        <UsageTile view={usageView(usage, scoped)} href={costsHref} />
       </section>
 
       {running.length > 0 ? (

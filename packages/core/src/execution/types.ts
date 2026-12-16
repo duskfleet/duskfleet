@@ -5,6 +5,7 @@
 import type { EffortLevel, PermissionMode } from "../config/types.js";
 import type { FailureClassification } from "../observability/failure.js";
 import type { BillingType, RecordedCommand } from "../observability/run.js";
+import type { AccountEnv } from "./account-env.js";
 import type { HarnessCapabilities } from "./harness.js";
 
 export interface ExecutionRequest {
@@ -54,6 +55,11 @@ export interface ExecutionRequest {
    * (`DEFAULT_ENV_ALLOW` in child-env.ts). Everything else in our environment is dropped.
    */
   envPassthrough?: string[];
+  /**
+   * The named account's environment (issue #481, `accountEnv`): applied over the filtered child
+   * environment, `set` wins, `drop` names variables removed. Absent = no account, today's env.
+   */
+  accountEnv?: AccountEnv;
   /**
    * Run Bash inside Claude Code's native sandbox (`--settings` with `sandbox.enabled`, see
    * sandbox.ts), reaching only `allowedDomains`. `weakerNetworkIsolation` adds

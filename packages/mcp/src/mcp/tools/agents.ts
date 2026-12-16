@@ -1,15 +1,20 @@
 import path from "node:path";
 import {
+  AGENT_COLOURS,
   AGENT_ID_PATTERN,
   type AgentDefinition,
+  accountNameSchema,
   agentBudget,
   agentKind,
   agentToSpec,
+  assertAgentColour,
   assertAgentIdFree,
   assertAgentSpecClean,
   assertAgentWritable,
   builtinHarnesses,
   CLAUDE_PROJECT_AGENTS,
+  colourNewAgent,
+  colourUpdatedAgent,
   createAgentFromFields,
   type DuskFleetConfig,
   deleteAgentFileAt,
@@ -17,6 +22,7 @@ import {
   EFFORT_LEVELS,
   effectiveAgentFields,
   envPassthroughSchema,
+  forgetAgentColour,
   type HarnessLookup,
   harnessGrantWarnings,
   harnessNameSchema,
@@ -28,6 +34,8 @@ import {
   listProjectAgents,
   loadAgentDir,
   MAX_TIMEOUT_MINUTES,
+  type Marks,
+  markColours,
   ON_FAILURE_POLICIES,
   PERMISSION_MODES,
   parseAgentSpec,
@@ -141,13 +149,41 @@ function agentWarnings(a: AgentDefinition, config: DuskFleetConfig): string[] {
   ];
 }
 
-function presentAgent(a: AgentDefinition, config: DuskFleetConfig, harnesses: HarnessLookup = builtinHarnesses) {
+/** The colours of every agent and project (issue #638); null in the tool catalogue's empty context. */
+function marksOf(ctx: ToolContext, config: DuskFleetConfig): Marks | null {
+  return ctx.runs ? markColours(ctx.runs.colours, config) : null;
+}
+
+/** The `colour` parameter of create_agent / update_agent. */
+const colourField = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    `The agent's figure colour in its mark, one of ${AGENT_COLOURS.join(", ")}. Every value fits every project colour. ` +
+      "Omit on create for a random one no other agent of its project uses (the least used when all are taken); on update, omit to keep it " +
+      "(an agent moved to another project keeps it unless an agent there already has it)",
+  );
+
+function presentAgent(
+  a: AgentDefinition,
+  config: DuskFleetConfig,
+  harnesses: HarnessLookup = builtinHarnesses,
+  marks: Marks | null = null,
+) {
   // A link that leaves description / model out lists the project agent's (issue #459).
   const folder = linkFolder(a);
   const effective = effectiveAgentFields(a, linkProjectPath(a, config.projects), folder);
+  const mark = marks?.agents.get(a.id);
   return {
     id: a.id,
     name: a.name,
+    /** The figure colour of the agent's mark (AGENT_COLOURS). */
+    colour: mark?.colour ?? null,
+    /** Its project's ground colour (PROJECT_COLOURS); null for an agent with no project (the night tile). */
+    projectColour: mark?.ground ?? null,
+    /** Other agents of the same project (or of no project) with the same colour. */
+    colourSharedWith: mark?.sharedWith ?? [],
     description: effective.description,
     /** "agent" = this file, "project agent" = a link's project agent file (projectAgentFile), null = none. */
     descriptionSource: effective.descriptionSource,
@@ -197,6 +233,8 @@ function presentAgent(a: AgentDefinition, config: DuskFleetConfig, harnesses: Ha
     codexNetwork: a.codexNetwork ?? false,
     /** The agent CLI that runs it (`harness:`); claude unless the file says otherwise. */
     harness: harnessOf(a),
+    /** The named account that pays for its runs (`account:`); null = the harness's default login. */
+    account: a.account ?? null,
     systemPrompt: a.systemPrompt,
     path: a.sourcePath,
   };
@@ -382,6 +420,11 @@ const agentFields = {
     .describe(
       "harness codex only, permission_mode acceptEdits only: true = the run's workspace-write sandbox gets the network, EVERY host (Codex has no host or tool allow-list), and its commands act with the credentials of the user who runs Duskfleet (gh login, SSH keys): it can push wherever that login can. Needed to push, open pull requests or install. Default false (network off)",
     ),
+  account: accountNameSchema
+    .optional()
+    .describe(
+      "Named account that pays for the runs: one of accounts: in duskfleet.yaml, bound to the agent's harness (a login directory or API key variable of that CLI). Omit for the harness's default login. An unknown account or one of another harness is refused",
+    ),
   system_prompt: z.string().optional().describe("Appended to Claude Code's system prompt for every run of this agent"),
 };
 
@@ -406,7 +449,8 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
     },
     async () => {
       const config = ctx.config;
-      const agents = [...config.agents.values()].map((a) => presentAgent(a, config, ctx.runs?.harnesses.lookup));
+      const marks = marksOf(ctx, config);
+      const agents = [...config.agents.values()].map((a) => presentAgent(a, config, ctx.runs?.harnesses.lookup, marks));
       const byProject: Record<string, string[]> = {};
       for (const a of agents) (byProject[a.project ?? "(any project)"] ??= []).push(a.id);
       return jsonResult({
@@ -448,6 +492,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         ...agentFields,
         ...link,
         harness,
+        colour: colourField,
         overwrite: z
           .boolean()
           .optional()
@@ -458,7 +503,11 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
       try {
         const config = ctx.config;
         const existing = assertAgentIdFree(config, args.id, args.overwrite ?? false, "overwrite: true", "update_agent");
-        const { overwrite: _o, kind, project_path, ...fields } = args;
+        const { overwrite: _o, kind, project_path, colour, ...fields } = args;
+        // Refused before anything is written, with the allowed names.
+        if (colour !== undefined) assertAgentColour(colour);
+        // An overwrite keeps the colour the agent was shown with (unless one is passed): never re-rolled.
+        const previousMark = existing ? marksOf(ctx, config)?.agents.get(args.id) : undefined;
         let registeredProject: string | null = null;
         let rollback: (() => void) | null = null;
         if (project_path) {
@@ -476,12 +525,13 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           createAgentFromFields(kind, fields, cfg, () => ctx.config, ctx.runs.harnesses.lookup),
         );
         const after = ctx.config;
+        colourNewAgent(ctx.runs.colours, after, fresh.id, { colour, previous: previousMark });
         return jsonResult({
           created: true,
           kind,
           overrode: existing?.source ?? null,
           ...(registeredProject ? { project: cfg.projects.get(registeredProject) } : {}),
-          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup, marksOf(ctx, after)),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -508,6 +558,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         ...agentFields,
         ...link,
         harness,
+        colour: colourField,
         clear: z
           .array(
             z.enum([
@@ -534,6 +585,7 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
               "sandbox_weaker_network_isolation",
               "codex_network",
               "harness",
+              "account",
             ]),
           )
           .optional()
@@ -561,7 +613,10 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
             ),
           );
         }
-        const { id: _id, clear, kind: requestedKind, project_path, ...changes } = args;
+        const { id: _id, clear, kind: requestedKind, project_path, colour, ...changes } = args;
+        if (colour !== undefined) assertAgentColour(colour);
+        // The colour as shown before the write: a move to another project keeps it when it is free there.
+        const previousMark = marksOf(ctx, config)?.agents.get(args.id);
         let rollback: (() => void) | null = null;
         if (project_path) {
           const registered = projectFromFolder(ctx, config, project_path, changes.project, {
@@ -593,10 +648,11 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           return { fresh: writeAgentAndVerify(cfgNow, spec, () => ctx.config), kind };
         });
         const after = ctx.config;
+        colourUpdatedAgent(ctx.runs.colours, after, fresh.id, previousMark, { colour });
         return jsonResult({
           updated: true,
           kind,
-          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup),
+          agent: presentAgent(fresh, after, ctx.runs?.harnesses.lookup, marksOf(ctx, after)),
           warnings: agentWarnings(fresh, after),
         });
       } catch (err) {
@@ -648,11 +704,16 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
           removedFiles =
             existing && deleteAgentFileAt(config.userAgentsDir, existing.sourcePath) ? [existing.sourcePath] : [];
         }
-        const after = ctx.config.agents.get(args.id);
+        const cfgAfter = ctx.config;
+        const after = cfgAfter.agents.get(args.id);
+        // A builtin of the same id keeps the colour; an id nobody holds any more drops it.
+        forgetAgentColour(ctx.runs.colours, cfgAfter, args.id, config);
         return jsonResult({
           deleted: true,
           files: removedFiles,
-          nowResolvesTo: after ? presentAgent(after, ctx.config, ctx.runs?.harnesses.lookup) : null,
+          nowResolvesTo: after
+            ? presentAgent(after, cfgAfter, ctx.runs?.harnesses.lookup, marksOf(ctx, cfgAfter))
+            : null,
         });
       } catch (err) {
         return errorResult(err);
@@ -731,11 +792,18 @@ export function registerAgentTools(server: McpServer, ctx: ToolContext): void {
         "run_agent accepts either a project_id from this list or any validated absolute project_path.",
       inputSchema: {},
     },
-    async () =>
-      jsonResult({
-        allowedProjectRoots: ctx.config.allowedProjectRoots,
-        projects: [...ctx.config.projects.values()],
+    async () => {
+      const config = ctx.config;
+      const marks = marksOf(ctx, config);
+      return jsonResult({
+        allowedProjectRoots: config.allowedProjectRoots,
+        // colour: the project's ground colour in the agent mark (PROJECT_COLOURS).
+        projects: [...config.projects.values()].map((p) => ({
+          ...p,
+          colour: marks?.projects.get(p.id)?.colour ?? null,
+        })),
         executor: ctx.executorInfo,
-      }),
+      });
+    },
   );
 }

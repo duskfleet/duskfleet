@@ -19,6 +19,7 @@ export {
   type AgentFieldSource,
   type AgentKind,
   type AgentSpec,
+  accountNameSchema,
   agentDefinitionHash,
   agentFilePath,
   agentKind,
@@ -59,6 +60,28 @@ export {
   lintAgentSpec,
   lintText,
 } from "./config/agent-lint.js";
+export {
+  AGENT_COLOURS,
+  type AgentColour,
+  type AgentMark,
+  assertAgentColour,
+  assertProjectColour,
+  isAgentColour,
+  isProjectColour,
+  type MarkSubjects,
+  type Marks,
+  PREFERRED_PROJECT_COLOURS,
+  PROJECT_COLOURS,
+  type ProjectColour,
+  type ProjectMark,
+  pickAgentColour,
+  pickColour,
+  pickProjectColour,
+  type Rng,
+  resolveMarks,
+  type StoredColours,
+  seededRng,
+} from "./config/colours.js";
 export {
   EDITABLE_GLOBAL_KEYS,
   type EditableGlobalKey,
@@ -146,6 +169,13 @@ export * from "./config/types.js";
 export * from "./evals/llm-judge.js";
 export * from "./evals/score.js";
 export * from "./evals/types.js";
+export {
+  type AccountEnv,
+  accountEnvFor,
+  accountRefusal,
+  assertAgentAccount,
+  withAccountEnv,
+} from "./execution/account-env.js";
 export {
   childEnv,
   DEFAULT_ENV_ALLOW,
@@ -403,6 +433,16 @@ export { type FireResult, Scheduler, type SchedulerOptions, type SchedulerStatus
 export * from "./scheduler/types.js";
 export { type AttentionAck, AttentionAckRepository } from "./storage/attention-acks.js";
 export { BudgetRepository } from "./storage/budgets.js";
+export {
+  ColourRepository,
+  colourNewAgent,
+  colourUpdatedAgent,
+  forgetAgentColour,
+  type MarkKind,
+  markColours,
+  setAgentColour,
+  setProjectColour,
+} from "./storage/colours.js";
 export {
   COST_SPLITS,
   type CostSeries,

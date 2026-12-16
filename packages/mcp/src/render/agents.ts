@@ -17,8 +17,17 @@ import {
 } from "./primitives.js";
 import { GLYPH, paint } from "./theme.js";
 
-/** An agent as the CLI prints it: the definition without its system prompt. */
-export type AgentView = Omit<AgentDefinition, "systemPrompt">;
+/**
+ * An agent as the CLI prints it: the definition without its system prompt, with the colours of its
+ * mark (issue #638): its own, and its project's (null = no project, the night tile).
+ */
+export type AgentView = Omit<AgentDefinition, "systemPrompt"> & {
+  colour?: string | null;
+  projectColour?: string | null;
+};
+
+/** `lemon on indigo`; `lemon on night` for an agent with no project; `-` when unknown. */
+const colourText = (a: AgentView): string => (a.colour ? `${a.colour} on ${a.projectColour ?? "night"}` : "-");
 
 /** `own` (persona written here) or `link` (runs a project's `.claude/agents/<name>.md`). */
 export const agentKind = (a: Pick<AgentView, "claudeAgent">): "own" | "link" => (a.claudeAgent ? "link" : "own");
@@ -48,6 +57,10 @@ const COLUMNS: readonly Column[] = [
   { header: "TIMEOUT", width: 7, align: "right", priority: 0 },
   { header: "DESCRIPTION", width: 24, fill: true },
 ];
+
+/** The mark's colours before the description; the first to go on a narrow terminal (--json carries them too). */
+const COLOUR_COLUMN: Column = { header: "COLOUR", width: 17, priority: -1 };
+const COLUMNS_WITH_COLOUR: readonly Column[] = [...COLUMNS.slice(0, -1), COLOUR_COLUMN, ...COLUMNS.slice(-1)];
 
 const timeoutText = (minutes: number | undefined): string => (minutes === undefined ? "-" : `${minutes}m`);
 
@@ -79,18 +92,22 @@ export function renderAgents(
   const create = agentCreateCommand(harnesses);
   const after = skipped.length ? ["", ...renderSkippedAgents(skipped, opts)] : [];
   if (agents.length === 0) return [...emptyState("no agents yet", create, opts), ...after];
+  const coloured = agents.some((a) => a.colour);
   const rows = agents.map((a): Cell[] => [
     { text: a.id, role: "accent" },
     // The harness only when it is not the default one: a Claude agent's row reads as before.
-    a.harness && a.harness !== DEFAULT_HARNESS ? `${agentKind(a)}/${a.harness}` : agentKind(a),
+    // The named account after `@` (#481): no suffix on the default login.
+    `${a.harness && a.harness !== DEFAULT_HARNESS ? `${agentKind(a)}/${a.harness}` : agentKind(a)}${a.account ? `@${a.account}` : ""}`,
     a.source,
     modelText(a),
     a.project ?? "none",
     a.maxBudgetUsd === undefined ? "-" : fmtCents(a.maxBudgetUsd),
     timeoutText(a.timeoutMinutes),
+    ...(coloured ? [colourText(a)] : []),
     oneLine(a.description ?? "") || "-",
   ]);
-  return [...table(COLUMNS, rows, opts), ...after, "", jsonLine(opts, `new agent: ${create}`)];
+  const columns = coloured ? COLUMNS_WITH_COLOUR : COLUMNS;
+  return [...table(columns, rows, opts), ...after, "", jsonLine(opts, `new agent: ${create}`)];
 }
 
 export interface AgentCreated {

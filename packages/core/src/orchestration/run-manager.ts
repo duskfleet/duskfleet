@@ -19,6 +19,7 @@ import {
   type EffortLevel,
   type ProjectDefinition,
 } from "../config/types.js";
+import { accountEnvFor, assertAgentAccount } from "../execution/account-env.js";
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
@@ -74,6 +75,7 @@ import {
 } from "../observability/run.js";
 import { parseHolder, processIdentity, scheduleProjectId } from "../scheduler/crud.js";
 import { DEFAULT_GATE_BUDGET_USD } from "../scheduler/types.js";
+import type { ColourRepository } from "../storage/colours.js";
 import type { ListRunsFilter, RunPatch, RunRepository } from "../storage/runs.js";
 import { logger } from "../util/log.js";
 import {
@@ -560,6 +562,9 @@ export class RunManager {
     // honour, is refused here (no row, no spawn), as it was at create time.
     const harness = harnessOf(agent);
     assertAgentFitsHarness(agent, this.harnesses.lookup, project);
+    // The named account (issue #481): unknown, of another harness, or one the harness cannot honour = refused.
+    assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup);
+    const account = agent.account ?? null;
     // An effort for this run only is refused like the agent's own effort: never dropped.
     const effortError = effortRefusal(
       input.effort,
@@ -577,6 +582,11 @@ export class RunManager {
     if (resumeHarness && resumeHarness !== harness)
       throw new Error(
         `run ${input.resume?.fromRun.id} cannot be resumed: it ran on harness ${resumeHarness}, agent "${agent.id}" now uses harness ${harness}; start a new run instead`,
+      );
+    // A session lives in its account's login directory: never resumed under another account.
+    if (input.resume && (input.resume.fromRun.account ?? null) !== account)
+      throw new Error(
+        `run ${input.resume.fromRun.id} cannot be resumed: it ran on ${accountLabel(input.resume.fromRun.account ?? null)}, agent "${agent.id}" now uses ${accountLabel(account)}; start a new run instead`,
       );
     // A budget given for this run only (a gate's budget_usd, a resume budget) is refused like the
     // agent's own max_budget_usd when the harness cannot stop itself at it: never dropped silently.
@@ -620,7 +630,7 @@ export class RunManager {
     const continueFrom = input.continueFrom ?? null;
     const notContinued = continueFrom
       ? caps.resumeSession
-        ? (continueRefusal(continueFrom) ?? continueMismatch(continueFrom, agent.id, projectPath, agentHash))
+        ? (continueRefusal(continueFrom) ?? continueMismatch(continueFrom, agent.id, projectPath, agentHash, account))
         : `harness ${harness} cannot continue a session`
       : null;
     const continued = continueFrom && !notContinued ? continueFrom : null;
@@ -679,8 +689,16 @@ export class RunManager {
     }
     if (bundle) addDirs.push(bundle.dir);
     if (addDirs.length) request.addDirs = addDirs;
-    const envPassthrough = mergeEnvPassthrough(this.config.claude.envPassthrough, agent.envPassthrough);
+    // An account's `env` names reach this run only, through the same allow-list path (issue #481).
+    const accountDef = account ? this.config.accounts?.get(account) : undefined;
+    const accountEnv = accountDef ? accountEnvFor(accountDef, caps) : undefined;
+    const envPassthrough = mergeEnvPassthrough(
+      this.config.claude.envPassthrough,
+      agent.envPassthrough,
+      accountEnv?.passthrough,
+    );
     if (envPassthrough.length) request.envPassthrough = envPassthrough;
+    if (accountEnv) request.accountEnv = accountEnv;
     if (agent.sandbox) {
       request.sandbox = { allowedDomains: agent.sandboxAllowedDomains ?? [] };
       if (agent.sandboxWeakerNetworkIsolation) request.sandbox.weakerNetworkIsolation = true;
@@ -761,6 +779,7 @@ export class RunManager {
       continuedFromRunId: continued?.id ?? null,
       skillsBundle: bundle?.id ?? null,
       harness,
+      account,
     };
 
     // Insert first so that events emitted by the executor always find the row. For a resume the
@@ -1126,6 +1145,11 @@ export class RunManager {
     if (!at) return null;
     const t = Date.parse(at);
     return Number.isFinite(t) && t > now.getTime() ? at : null;
+  }
+
+  /** The agent mark's stored colours (issue #638): what storage/colours.ts reads and writes. */
+  get colours(): ColourRepository {
+    return this.runs.colours;
   }
 
   /** Every budget with this month's spend and its state (ok / warn / over). A pure read. */
@@ -1791,17 +1815,26 @@ export class RunManager {
  * agent definition (hash) than the original run. Null when all three match.
  */
 export function continueMismatch(
-  from: Pick<Run, "agentId" | "projectPath" | "agentHash">,
+  from: Pick<Run, "agentId" | "projectPath" | "agentHash" | "account">,
   agentId: string,
   projectPath: string,
   agentHash: string | null,
+  account: string | null = null,
 ): string | null {
   const diffs: string[] = [];
   if (from.agentId !== agentId) diffs.push(`agent ${from.agentId}, now ${agentId}`);
   if (from.projectPath !== projectPath) diffs.push(`project path ${from.projectPath}, now ${projectPath}`);
+  // The session lives in the account's login directory (issue #481): another account cannot see it.
+  if ((from.account ?? null) !== account)
+    diffs.push(`${accountLabel(from.account ?? null)}, now ${accountLabel(account)}`);
   if (from.agentHash === null) diffs.push("the original run recorded no agent hash");
   else if (from.agentHash !== agentHash) diffs.push("the agent definition changed since");
   return diffs.length ? diffs.join("; ") : null;
+}
+
+/** How messages name a run's account: `account x`, or the default login. */
+function accountLabel(account: string | null): string {
+  return account ? `account ${account}` : "the default login";
 }
 
 function phaseOf(phase: RunPhase["phase"], r: ExecutionResult, budgetUsd: number | null): RunPhase {

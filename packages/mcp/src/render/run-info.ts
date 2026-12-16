@@ -88,6 +88,8 @@ function runBlock(info: RunInfo, opts: RenderOpts): string[] {
         ["persona", personaCell(info)],
         // Only a harness other than Claude Code gets its own line: a Claude run reads as before.
         ["harness", harness === DEFAULT_HARNESS ? null : harness],
+        // The named account that paid (#481); no line for the default login.
+        ["account", run.account ?? null],
         [
           "model",
           model

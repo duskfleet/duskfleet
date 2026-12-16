@@ -113,6 +113,30 @@ The dashboard's [Settings page](dashboard.md) edits most of these keys in this s
 (comments kept; a value the loader refuses is rolled back), so a hand edit and a dashboard edit
 are the same thing. There are no overrides stored elsewhere.
 
+### Named accounts (`accounts:`)
+
+Which login or key of a harness pays for an agent's runs. Each account is bound to one harness and
+says only *where* its credentials are, never a value:
+
+```yaml
+accounts:
+  claude-personal: { harness: claude }                          # the CLI's default login
+  claude-second:   { harness: claude, home: ~/.claude-second }  # a directory logged in once with CLAUDE_CONFIG_DIR=<dir> claude auth login
+  claude-api:      { harness: claude, env: [ANTHROPIC_API_KEY] } # API billing: the key stays in the service's environment
+  openai-personal: { harness: codex, home: ~/.codex }
+```
+
+- `harness`: `claude`, `copilot`, `codex` or `cursor`. Another name refuses the file.
+- `home`: a login directory of that CLI (`~` expanded, relative paths from `config/`). Passed to the
+  run as the harness's variable (`CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `CODEX_HOME`). Not on `cursor`.
+- `env`: names of variables passed to this account's runs only, from the environment of the process
+  that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor`.
+- An account with neither is the CLI's default login. A value that looks like a secret refuses the file.
+
+An agent picks one with `account:` ([Who pays for a run](agents.md#who-pays-for-a-run-harness-account-model)).
+`duskfleet doctor` lists every account with its harness, where its credentials come from, whether
+that directory exists or the variable is set (never its value), and the agents on it.
+
 ## Projects: `config/projects.yaml` (optional)
 
 ```yaml

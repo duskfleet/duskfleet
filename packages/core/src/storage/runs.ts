@@ -17,6 +17,7 @@ import type {
   RunSummary,
 } from "../observability/run.js";
 import { BudgetRepository } from "./budgets.js";
+import { ColourRepository } from "./colours.js";
 
 /** Row shape as SQLite returns it. */
 interface RunRow {
@@ -80,6 +81,7 @@ interface RunRow {
   harness?: string | null;
   project_agent_hash?: string | null;
   effort?: string | null;
+  account?: string | null;
 }
 
 function rowToRun(r: RunRow): Run {
@@ -144,6 +146,7 @@ function rowToRun(r: RunRow): Run {
     skillsBundle: r.skills_bundle ?? null,
     harness: r.harness ?? DEFAULT_HARNESS,
     projectAgentHash: r.project_agent_hash ?? null,
+    account: r.account ?? null,
   };
 }
 
@@ -341,9 +344,12 @@ function rowToSummary(r: SummaryRow): RunSummary {
 export class RunRepository {
   /** Budgets live in the same database; RunManager.startRun checks them before every spawn. */
   readonly budgets: BudgetRepository;
+  /** The agent mark's stored colours (migration 37): the tools and the CLI reach them through RunManager. */
+  readonly colours: ColourRepository;
 
   constructor(private readonly db: DatabaseSync) {
     this.budgets = new BudgetRepository(db);
+    this.colours = new ColourRepository(db);
   }
 
   insert(run: Run): void {
@@ -355,8 +361,9 @@ export class RunRepository {
            cache_read_tokens, cache_creation_tokens, cost_usd, permission_denials, denied_tools_json, mcp_json, human_intervention,
            context_exhausted, retries, log_path, raw_result_json, schedule_id, owner, phases_json, review_reasons_json, resumed_from_run_id, kind,
            usage_by_model_json, billing_type, error_code, error_family, error_detail_json, agent_hash, claude_code_version,
-           last_event_at, continued_from_run_id, title, cost_status, max_budget_usd, skills_bundle, harness, project_agent_hash, effort)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           last_event_at, continued_from_run_id, title, cost_status, max_budget_usd, skills_bundle, harness, project_agent_hash, effort,
+           account)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         run.id,
@@ -415,6 +422,7 @@ export class RunRepository {
         run.harness ?? DEFAULT_HARNESS,
         run.projectAgentHash ?? null,
         run.effort ?? null,
+        run.account ?? null,
       );
   }
 

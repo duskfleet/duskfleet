@@ -64,6 +64,20 @@ test("renderAgents: the description fills the rest of the line and is cut; a mul
   assert.match(lines[1], / {2}Fixes the failing test/);
 });
 
+test("renderAgents (#638): COLOUR reads figure on ground, night for no project, and is the first column to go", () => {
+  const coloured = [
+    { ...FIXER, colour: "lemon", projectColour: null },
+    { ...REVIEWER, colour: "aqua", projectColour: "teal" },
+  ];
+  const wide = renderAgents(coloured, plain(120));
+  assert.match(wide[0], /TIMEOUT {2}COLOUR {13}DESCRIPTION/);
+  assert.match(wide[1], / {2}lemon on night {5}Fixes the failing test/);
+  assert.match(wide[2], / {2}aqua on teal /);
+  const narrow = renderAgents(coloured, plain(90));
+  assert.doesNotMatch(narrow[0], /COLOUR/);
+  assert.match(narrow[0], /TIMEOUT/);
+});
+
 test("renderAgents: the empty state names the command that writes a first agent", () => {
   assert.deepEqual(renderAgents([], plain()), ["no agents yet", `  ${AGENT_CREATE}`]);
 });
