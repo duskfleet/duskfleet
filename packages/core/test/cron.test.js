@@ -169,7 +169,8 @@ test("29 February fires on the next leap day, across a non-leap century year (#5
   const first = nextFire(spec, new Date("2028-01-01T00:00:00Z"), LONDON);
   assert.equal(first.toISOString(), "2028-02-29T09:00:00.000Z");
   assert.equal(nextFire(spec, first, LONDON).toISOString(), "2032-02-29T09:00:00.000Z", "four years later");
-  // 2100 is not a leap year: 2096 to 2104 is the longest gap, eight years.
+  // 2100 is not a leap year: 2096 to 2104 is the longest gap between two 29 Februaries,
+  // eight years. With a weekday as well the gap reaches 40 years (#647, test below).
   const after2096 = nextFire(spec, new Date("2096-02-29T09:00:00Z"), LONDON);
   assert.equal(after2096.toISOString(), "2104-02-29T09:00:00.000Z");
   assert.doesNotThrow(() => assertCronFires(spec));
