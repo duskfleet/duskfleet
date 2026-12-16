@@ -88,7 +88,7 @@ export function RunTable({
             <th scope="col" className="num">
               {costColumn}
             </th>
-            <th scope="col" className="col-started">
+            <th scope="col" className="when col-started">
               {ended ? "Ended" : "Started"}
             </th>
           </tr>

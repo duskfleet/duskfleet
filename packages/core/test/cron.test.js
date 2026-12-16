@@ -9,10 +9,45 @@ test("parses the Factory expressions and describes them", () => {
   assert.equal(describeCron(parseCron("0 8-20 * * 1-5")), "weekdays 08–20 at :00");
   assert.equal(describeCron(parseCron("30 8-20 * * 1-5")), "weekdays 08–20 at :30");
   assert.equal(describeCron(parseCron("45 7 * * 1-5")), "weekdays at 07:45");
-  assert.equal(describeCron(parseCron("*/15 * * * *")), "*/15 * * * *");
+  assert.equal(describeCron(parseCron("*/15 * * * *")), "every day, every 15 min");
   assert.deepEqual([...parseCron("0 9 * * mon-fri").dayOfWeek], [1, 2, 3, 4, 5]);
   assert.deepEqual([...parseCron("0 0 1 jan,jul * ").month], [1, 7]);
   assert.deepEqual([...parseCron("0 0 * * 7").dayOfWeek], [0], "7 means Sunday");
+});
+
+test("describeCron: the common shapes of real schedules (#634)", () => {
+  const d = (expr) => describeCron(parseCron(expr));
+  // several minutes evenly spaced over every hour
+  assert.equal(d("0,30 * * * *"), "every day, every 30 min (:00, :30)");
+  assert.equal(d("10,40 * * * *"), "every day, every 30 min (:10, :40)");
+  assert.equal(d("20,50 * * * *"), "every day, every 30 min (:20, :50)");
+  // several minutes with a range of hours
+  assert.equal(d("25,55 8-20 * * 1-5"), "weekdays 08–20 at :25 and :55");
+  assert.equal(d("17,47 7-21 * * *"), "every day 07–21 at :17 and :47");
+  // a step
+  assert.equal(d("*/20 8-20 * * 1-5"), "weekdays 08–20, every 20 min");
+  assert.equal(d("5-59/20 * * * *"), "every day, every 20 min from :05");
+  assert.equal(d("* * * * *"), "every day, every minute");
+  // a step within a single hour names that hour, never "09–09"
+  assert.equal(d("*/20 9 * * *"), "every day 09:00–09:59, every 20 min");
+  assert.equal(d("* 9 * * *"), "every day 09:00–09:59, every minute");
+  assert.equal(d("*/15 7 * * 1-5"), "weekdays 07:00–07:59, every 15 min");
+  assert.equal(d("5-59/20 9 * * *"), "every day 09:00–09:59, every 20 min from :05");
+  // minutes not evenly spaced are listed
+  assert.equal(d("10,20,45 * * * *"), "every day hourly at :10, :20 and :45");
+  assert.equal(d("0,30 9 * * 1-5"), "weekdays at 09:00 and 09:30");
+});
+
+test("describeCron: every hour reads hourly, not 00–23 (the branch was unreachable)", () => {
+  assert.equal(describeCron(parseCron("5 * * * *")), "every day hourly at :05");
+  assert.equal(describeCron(parseCron("0 0-23 * * 1-5")), "weekdays hourly at :00");
+});
+
+test("describeCron: null when there is no short description, never the expression", () => {
+  assert.equal(describeCron(parseCron("0 9 1 * *")), null, "a day of month");
+  assert.equal(describeCron(parseCron("0 9 * 1,7 *")), null, "some months");
+  assert.equal(describeCron(parseCron("0 9,13,17 * * *")), null, "scattered hours");
+  assert.equal(describeCron(parseCron("1,2,3,5,8 * * * *")), null, "many scattered minutes");
 });
 
 test("rejects malformed expressions and unknown zones", () => {

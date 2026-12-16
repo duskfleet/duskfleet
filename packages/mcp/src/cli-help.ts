@@ -4,7 +4,7 @@
  * invocation names what is wrong and prints the same block on stderr with exit 2.
  */
 
-import { SHIPPED_HARNESSES } from "@duskfleet/core";
+import { AGENT_COLOURS, SHIPPED_HARNESSES } from "@duskfleet/core";
 import { orList } from "./agent-clis.js";
 import { MCP_TARGETS } from "./mcp-register.js";
 
@@ -36,7 +36,7 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
       "duskfleet agents [--json]",
       `duskfleet agents create <id> [--harness ${harnesses}] [--model <m>] [--effort <level>] [--budget <usd>]`,
       "                       [--permission-mode <mode>] [--allowed-tools <a,b>] [--disallowed-tools <a,b>]",
-      '                       [--timeout <minutes>] [--description <text>] [--force] [--json] (-- "<system prompt>" | --prompt-file <file>)',
+      '                       [--timeout <minutes>] [--description <text>] [--colour <name>] [--force] [--json] (-- "<system prompt>" | --prompt-file <file>)',
     ],
     options: [
       "--json                      the agents (or { created, overrode, agent }) as JSON on stdout",
@@ -51,6 +51,8 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
       "--timeout <minutes>         default 10",
       "--description <text>",
       "--prompt-file <file>        the system prompt from a file, instead of the text after --",
+      `--colour <name>             the agent's colour: ${AGENT_COLOURS.join(", ")}`,
+      "                            (default: one no other agent of its project uses)",
       "--force                     overwrite an agent with the same id",
     ],
     example: 'duskfleet agents create fixer --model haiku -- "You fix the failing test in this project."',

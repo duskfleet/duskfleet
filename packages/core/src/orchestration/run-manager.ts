@@ -75,6 +75,7 @@ import {
 } from "../observability/run.js";
 import { parseHolder, processIdentity, scheduleProjectId } from "../scheduler/crud.js";
 import { DEFAULT_GATE_BUDGET_USD } from "../scheduler/types.js";
+import type { ColourRepository } from "../storage/colours.js";
 import type { ListRunsFilter, RunPatch, RunRepository } from "../storage/runs.js";
 import { logger } from "../util/log.js";
 import {
@@ -1144,6 +1145,11 @@ export class RunManager {
     if (!at) return null;
     const t = Date.parse(at);
     return Number.isFinite(t) && t > now.getTime() ? at : null;
+  }
+
+  /** The agent mark's stored colours (issue #638): what storage/colours.ts reads and writes. */
+  get colours(): ColourRepository {
+    return this.runs.colours;
   }
 
   /** Every budget with this month's spend and its state (ok / warn / over). A pure read. */

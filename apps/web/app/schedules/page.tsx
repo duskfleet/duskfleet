@@ -9,6 +9,7 @@ import {
 } from "@duskfleet/core";
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
+import { CronSummary } from "@/components/CronSummary";
 import { EffortTag } from "@/components/EffortTag";
 import { LinkMark } from "@/components/LinkMark";
 import { RunsOn } from "@/components/RunsOn";
@@ -342,10 +343,7 @@ export default function SchedulesPage() {
 
                       <div className="main">
                         <div className="meta">
-                          <span className="cron-chip" title={`cron "${s.cron}" evaluated in ${s.timeZone}`}>
-                            {s.cron}
-                          </span>
-                          <span title={s.timeZone}>{s.cronHuman}</span>
+                          <CronSummary cron={s.cron} cronHuman={s.cronHuman} timeZone={s.timeZone} />
                           <span className="sep">·</span>
                           <span title={`Schedule ${s.id}`}>“{s.name}”</span>
                           {s.effectiveProjectId && (
