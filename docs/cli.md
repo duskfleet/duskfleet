@@ -350,6 +350,7 @@ harness codex`), as for `create_agent`; see [Harnesses](harnesses.md).
 | `--timeout <minutes>` | `timeout_minutes` | `10` |
 | `--description <text>` | `description` | empty |
 | `--prompt-file <file>` | body (system prompt) | instead of the text after `--` |
+| `--colour <name>` | none: stored in the database | a colour no other agent of its project uses ([colours](agents.md#colours)); a name outside the palette is refused |
 | `--force` | | overwrite an agent with the same id (a builtin id becomes a user override) |
 
 Both tool flags split on commas outside parentheses and braces, so `Bash(git log --format=%h,%s:*)`

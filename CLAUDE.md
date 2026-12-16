@@ -54,7 +54,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   The dashboard bundles core into its Next build (core is not a `serverExternalPackages` entry).
 - `apps/web` (`@duskfleet/web`): Next.js 15 dashboard. Reads the DB the server writes (WAL
   mode). Never mutates runs or builtins; its only writes are server actions on user agent
-  files (`app/agents/actions.ts`: delete, unlink) and on schedule rows
+  files (`app/agents/actions.ts`: delete, unlink; a delete also drops the agent's `mark_colours` row
+  through core's `forgetAgentColour`) and on schedule rows
   (`app/schedules/actions.ts`: pause/resume, cron + time zone, delete, run now, through core's
   `updateSchedule` / `requestRun`; run now only stamps `run_requested_at`, the lease holder
   fires it on its next tick) and on the editable keys of `config/duskfleet.yaml`
@@ -205,6 +206,13 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   /some-command" when that command invokes the same agent (it would invoke itself as a
   subagent, verified 2026-10-13). And the project agent's `tools:` must use the
   `mcp__claude_ai_*` names, or it is denied the MCP tools it needs.
+- **Mark colours are rows, not frontmatter** (#638, `mark_colours`, migration 37): a project's ground
+  and an agent's figure, palette names only (`config/colours.ts`). Never a file key: builtins and
+  the committed `projects.yaml` are never written. No row = a deterministic default on read
+  (`resolveMarks`), never written back by a read. Writes go through `storage/colours.ts`
+  (`colourNewAgent` after a create, with `previous` on an overwrite so the colour is kept,
+  `colourUpdatedAgent` after an update, `setAgentColour` / `setProjectColour`, `forgetAgentColour`
+  after a delete, MCP and dashboard alike); each first pins the unstored siblings it would shift.
 - **Concurrency guards live in `RunManager.startRun`**: one run per project directory and
   one per agent by default (`max_concurrent_per_project`, `max_concurrent_per_agent`).
   Per agent, `max_concurrent: n` overrides the agent limit and `isolated: true` (a promise

@@ -696,6 +696,48 @@ without `project` are general-purpose and run wherever they are pointed. A `proj
 not in `projects.yaml` is a config error, caught before the file is written when it comes
 through `create_agent`.
 
+## Colours
+
+Every agent has a mark: a figure in the agent's colour on a ground in its project's colour.
+Both colours are names from fixed palettes. Free hex values are not accepted.
+
+- Project colours: `indigo`, `plum`, `teal`, `navy`, `berry`, `moss`.
+- Agent colours: `chalk`, `lemon`, `lime`, `aqua`, `periwinkle`, `lilac`, `orchid`, `blush`.
+  Every agent colour can be used on every project colour.
+
+An agent with no project stands on the night tile, which is not in the project palette.
+
+The colours are not stored in the agent files or in `projects.yaml`. They are stored in the
+database (`mark_colours`), so builtin agents and a committed `projects.yaml` can have colours
+too, and the files are never rewritten. Default colours:
+
+- **A project** gets a random colour when its first agent is created. The colour is one that no
+  other project uses: `indigo`, `teal` and `berry` come first. When all six are used, the
+  project gets the least-used colour.
+- **An agent** gets a random colour that no other agent of its project uses. Agents with no
+  project are compared with each other. When all eight are used, the agent gets the least-used
+  colour. Colours never stop an agent from being created.
+- **An agent moved to another project** keeps its colour if no agent there uses it. Otherwise it
+  gets a new default.
+- **An agent or project with no stored colour**, for example from a checkout older than this
+  feature, gets a fixed default when it is read. The default comes from its id and avoids the
+  colours of the other agents in its group where it can. Reading writes nothing. Because the
+  default depends on the other agents of the group, the first write in a group (a create, a
+  move, a chosen colour, a delete) first stores the colour each unstored agent there is shown
+  with, so no displayed colour changes behind your back. The same holds for projects when a
+  project colour is written. Only an agent file added or removed by hand can still shift the
+  default of a group where nothing was ever stored.
+- **Overwriting an agent** (`create_agent` with `overwrite: true`, `agents create --force`) keeps
+  the colour it had, unless you pass one. It is not re-rolled.
+
+Choose a colour with `colour` in `create_agent` / `update_agent`, or with `--colour` in
+`agents create`. A name outside the palette is refused, and the error lists the allowed names.
+`list_agents` and `duskfleet agents` show each agent's colour and its project's colour.
+`list_agents` also gives `colourSharedWith`: the other agents of the same project that use the
+same colour. In core, `setProjectColour` / `setAgentColour` (storage/colours.ts) are the writes
+the dashboard uses, and `markColours` returns every colour, including which colours are shared.
+A deleted agent's colour is removed with it, unless a builtin with the same id takes its place.
+
 ## Reusing agents a project already defines
 
 Projects often ship their own Claude Code agents in `.claude/agents/*.md` (persona, tools,
