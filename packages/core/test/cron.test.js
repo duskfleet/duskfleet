@@ -160,3 +160,24 @@ test("hourly jobs in a zone far from UTC", () => {
   const next = nextFire(spec, new Date("2026-10-09T23:30:00Z"), "Asia/Tokyo"); // Sat 08:30 JST
   assert.equal(next.toISOString(), "2026-10-12T00:00:00.000Z", "Monday 09:00 JST");
 });
+
+test("reaches multi-decade gaps for leap day + weekday and 1st-of-month + weekday (#647)", () => {
+  const feb29Sun = parseCron("0 9 29 2 */7");
+  assert.equal(
+    nextFire(feb29Sun, new Date("2032-02-29T09:00:00Z"), LONDON)?.toISOString(),
+    "2060-02-29T09:00:00.000Z",
+    "28-year gap between 2032 and 2060",
+  );
+  assert.equal(
+    nextFire(feb29Sun, new Date("2088-02-29T09:00:00Z"), LONDON)?.toISOString(),
+    "2128-02-29T09:00:00.000Z",
+    "40-year gap across non-leap century year 2100",
+  );
+
+  const feb1Mon = parseCron("0 9 */31 2 1");
+  assert.equal(
+    nextFire(feb1Mon, new Date("2027-02-01T09:00:00Z"), LONDON)?.toISOString(),
+    "2038-02-01T09:00:00.000Z",
+    "11-year gap for Feb 1 on Monday",
+  );
+});
