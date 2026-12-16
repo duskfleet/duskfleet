@@ -9,10 +9,20 @@ IANA time zone (default `Europe/London`), optional project (not needed when the 
 to one) and model and effort overrides.
 
 ```
-0 8-20 * * 1-5     weekdays 08–20 on the hour
-30 8-20 * * 1-5    weekdays 08–20 at :30
-45 7 * * 1-5       weekdays at 07:45
+0 8-20 * * 1-5      weekdays 08–20 at :00
+30 8-20 * * 1-5     weekdays 08–20 at :30
+45 7 * * 1-5        weekdays at 07:45
+5 * * * *           every day hourly at :05
+0,30 * * * *        every day, every 30 min (:00, :30)
+25,55 8-20 * * 1-5  weekdays 08–20 at :25 and :55
+*/20 8-20 * * 1-5   weekdays 08–20, every 20 min
+*/15 7 * * 1-5      weekdays 07:00–07:59, every 15 min
 ```
+
+The right column is the description the dashboard shows next to the cron and `list_schedules`
+returns as `cronHuman`. An hour range names the hours a schedule fires in: `8-20` fires last
+in the 20:00 hour. A shape with no short description (a day of month, some months only,
+scattered hours) has none: `cronHuman` is null and the dashboard shows the cron alone.
 
 A yearly date fires on that date every year; `0 9 29 2 *` fires on each 29 February, the
 next leap day (up to eight years away, as from 2096 to 2104). A cron with no real calendar
