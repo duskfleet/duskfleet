@@ -777,23 +777,26 @@ if (resumeIdx >= 0) {
       ? `CLAUDE_BIN ${process.env.CLAUDE_BIN === undefined ? "unset" : "set"}`
       : prompt === "env-secret"
         ? `DF_TEST_SECRET ${process.env.DF_TEST_SECRET ?? "unset"}; PATH ${process.env.PATH ? "set" : "unset"}; HOME ${process.env.HOME ? "set" : "unset"}`
-        : prompt === "noop"
-          ? "Nothing to do: no tickets in Ready."
-          : prompt === "gate-nowork"
-            ? "Checked the board: nothing in Ready.\n\n**no_work**"
-            : prompt === "gate-work"
-              ? "Ready ticket found: SL-9."
-              : prompt === "gate-mention"
-                ? "Found SL-9 in Ready, so this is not NO_WORK"
-                : prompt === "prose-exit"
-                  ? "The 503 retry test now passes; the not logged in banner is fixed."
-                  : prompt === "add-dirs"
-                    ? `add-dirs ${JSON.stringify(addDirsSeen)}`
-                    : prompt === "sandbox"
-                      ? `settings ${settingsSeen ?? "none"}`
-                      : prompt === "git-pr" || prompt === "git-pr-failed"
-                        ? "Opened https://github.com/example/demo/pull/8 from issue/7-fix-login."
-                        : "Done: created hello.txt";
+        : prompt === "env-account"
+          ? // Named accounts (#481): the login directory and whether an API key reached the run, never its value.
+            `CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}`
+          : prompt === "noop"
+            ? "Nothing to do: no tickets in Ready."
+            : prompt === "gate-nowork"
+              ? "Checked the board: nothing in Ready.\n\n**no_work**"
+              : prompt === "gate-work"
+                ? "Ready ticket found: SL-9."
+                : prompt === "gate-mention"
+                  ? "Found SL-9 in Ready, so this is not NO_WORK"
+                  : prompt === "prose-exit"
+                    ? "The 503 retry test now passes; the not logged in banner is fixed."
+                    : prompt === "add-dirs"
+                      ? `add-dirs ${JSON.stringify(addDirsSeen)}`
+                      : prompt === "sandbox"
+                        ? `settings ${settingsSeen ?? "none"}`
+                        : prompt === "git-pr" || prompt === "git-pr-failed"
+                          ? "Opened https://github.com/example/demo/pull/8 from issue/7-fix-login."
+                          : "Done: created hello.txt";
   out({
     type: "result",
     subtype: isError ? "error_during_execution" : "success",

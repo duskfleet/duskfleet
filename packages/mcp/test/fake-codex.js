@@ -117,7 +117,12 @@ function main() {
   const named = /^fixture:([\w-]+)/.exec(prompt.trim())?.[1];
   const name = named ?? (resumeId ? "resume" : "edit");
   const record = process.env.FAKE_CODEX_RECORD;
-  if (record) writeFileSync(record, JSON.stringify({ argv, env: Object.keys(process.env).sort(), prompt }));
+  // codexHome: the login directory a named account (#481) points the run at.
+  if (record)
+    writeFileSync(
+      record,
+      JSON.stringify({ argv, env: Object.keys(process.env).sort(), codexHome: process.env.CODEX_HOME ?? null, prompt }),
+    );
 
   if (resumeId && (process.env.FAKE_CODEX_FORGET === "1" || !knownThreads().has(resumeId))) {
     const err = readFileSync(path.join(fixtures, "resume-unknown.stderr"), "utf8");

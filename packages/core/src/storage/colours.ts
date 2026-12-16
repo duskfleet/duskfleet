@@ -1,5 +1,5 @@
 /**
- * The stored colours of the agent mark (`mark_colours`, migration 36, issue #638) and the writes
+ * The stored colours of the agent mark (`mark_colours`, migration 37, issue #638) and the writes
  * on them: a project's ground, an agent's figure, the defaults a create stores and the rule for an
  * agent moved to another project. Every caller (MCP tools, CLI, dashboard) goes through these.
  * What is not stored gets a deterministic default on read (`resolveMarks`).

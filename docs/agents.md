@@ -161,6 +161,7 @@ max_budget_usd: 5
 # resume_budget_usd: 3         # budget of that resumed run (default max_budget_usd)
 # harness: claude              # the agent CLI that runs it: claude (default), copilot, codex or cursor (see "Harness")
 # codex_network: true          # harness codex + acceptEdits only: network on, every host, your credentials (see "Codex agents")
+# account: claude-api          # which login or key pays: one of accounts: in duskfleet.yaml (see "Who pays for a run")
 ---
 You are running unattended. Finish the task end to end and summarise what you changed.
 ```
@@ -202,6 +203,26 @@ unless the run overrides it: `run_agent { effort }`, `run --effort`, a schedule'
 gate's `gate.agent.effort` (one of the same five levels; refused on a harness without `effort`,
 never dropped). `agents create --effort <level>` writes the field. A resume (`on_failure:
 resume_once`) keeps the effort of the run it resumes.
+
+### Who pays for a run: harness, account, model
+
+Three fields decide it. `harness:` picks the agent CLI. `account:` picks which login or key of that
+CLI pays: one of the [named accounts](configuration.md#named-accounts-accounts) in
+`duskfleet.yaml`. `model:` picks a model that login offers. Without `account:` the run uses the
+CLI's default login, as before: same command, same agent hash.
+
+| Harness | `home` sets | `env` | What a run with an account does not inherit |
+|---|---|---|---|
+| `claude` | `CLAUDE_CONFIG_DIR` | yes, e.g. `ANTHROPIC_API_KEY` for API billing | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` unless the account lists them; `CLAUDE_CONFIG_DIR` unless the account sets `home` |
+| `copilot` | `COPILOT_HOME` | yes, e.g. `COPILOT_GITHUB_TOKEN` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` unless the account lists them (an agent that runs `gh` under an account needs `GH_TOKEN` in the account's `env`); `COPILOT_HOME` unless the account sets `home` |
+| `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
+| `cursor` | refused | refused | the default login only |
+
+An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
+refused at create / update and when a run starts, with the field named. The run records its account
+(`account` in `get_run`, `list_runs`, `run-info`; `agent@account` in `duskfleet runs`). A session
+lives in its account's login directory, so a continued run under another account starts a fresh
+session (with a note), and `on_failure: resume_once` across accounts starts fresh too.
 
 ### Copilot agents
 

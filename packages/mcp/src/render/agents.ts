@@ -96,7 +96,8 @@ export function renderAgents(
   const rows = agents.map((a): Cell[] => [
     { text: a.id, role: "accent" },
     // The harness only when it is not the default one: a Claude agent's row reads as before.
-    a.harness && a.harness !== DEFAULT_HARNESS ? `${agentKind(a)}/${a.harness}` : agentKind(a),
+    // The named account after `@` (#481): no suffix on the default login.
+    `${a.harness && a.harness !== DEFAULT_HARNESS ? `${agentKind(a)}/${a.harness}` : agentKind(a)}${a.account ? `@${a.account}` : ""}`,
     a.source,
     modelText(a),
     a.project ?? "none",

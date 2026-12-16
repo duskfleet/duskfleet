@@ -19,6 +19,7 @@ export {
   type AgentFieldSource,
   type AgentKind,
   type AgentSpec,
+  accountNameSchema,
   agentDefinitionHash,
   agentFilePath,
   agentKind,
@@ -168,6 +169,13 @@ export * from "./config/types.js";
 export * from "./evals/llm-judge.js";
 export * from "./evals/score.js";
 export * from "./evals/types.js";
+export {
+  type AccountEnv,
+  accountEnvFor,
+  accountRefusal,
+  assertAgentAccount,
+  withAccountEnv,
+} from "./execution/account-env.js";
 export {
   childEnv,
   DEFAULT_ENV_ALLOW,

@@ -205,7 +205,7 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   /some-command" when that command invokes the same agent (it would invoke itself as a
   subagent, verified 2026-10-13). And the project agent's `tools:` must use the
   `mcp__claude_ai_*` names, or it is denied the MCP tools it needs.
-- **Mark colours are rows, not frontmatter** (#638, `mark_colours`, migration 36): a project's ground
+- **Mark colours are rows, not frontmatter** (#638, `mark_colours`, migration 37): a project's ground
   and an agent's figure, palette names only (`config/colours.ts`). Never a file key: builtins and
   the committed `projects.yaml` are never written. No row = a deterministic default on read
   (`resolveMarks`), never written back. Writes go through `storage/colours.ts` (`colourNewAgent`
@@ -266,6 +266,11 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   the task in marked blocks (`cursorPrompt`: no system prompt channel). An unknown `--resume` id is
   not a CLI error, so the adapter checks `chats/*/<id>/` first and returns `sessionNotFound` without
   spawning. `request.agentId` carries the agent. `CURSOR_BIN` → `fake-cursor.js`, `childEnv` drops it.
+- **Named accounts** (`accounts:` in duskfleet.yaml, `account:` in frontmatter, #481,
+  `execution/account-env.ts`, `runs.account` migration 36): names and paths only, never a value. The
+  adapter's `accountHomeEnv` / `accountEnv` / `credentialOverrideEnv` decide; `accountRefusal` refuses
+  at create / update and `startRun`. With an account the account decides the env (login dir set or
+  removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's, byte for byte.
 - **Opt-in sandbox** (`sandbox: true`, `execution/sandbox.ts`, issue #447): the only `--settings`
   Duskfleet passes; agents without it keep today's argv. A host without the sandbox refuses the run
   in `startRun` (never unsandboxed). Only network blocks are detectable (`remedy.kind:

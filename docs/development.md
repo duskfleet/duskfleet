@@ -376,6 +376,15 @@ local run-data handling, and recommended configuration.
   Not specific to links, seen in `link-tools-declared`: Copilot ran a read-only shell command
   (`ls -la marker.txt ...`) with no allow rule, which `dontAsk` = "the rules only" does not
   describe; left to its own issue.
+- **Named accounts** (issue #481, `core/src/execution/account-env.ts`): environment variables, no
+  flag. Claude Code 2.1.347: `CLAUDE_CONFIG_DIR` selects the login directory (`claude auth status
+  --json` under an empty directory: `loggedIn: false`, `configDirectory` = that directory; it also
+  moves sessions, settings and plugins). A second real login in a second directory was not
+  verified. `claude auth status --json` prints the account's email and organisation: never print or
+  store them. Copilot CLI 1.0.126: `COPILOT_HOME` and `COPILOT_GITHUB_TOKEN` from `copilot help
+  environment` / `copilot help config`; an empty `COPILOT_HOME` was used (its `logs/` written there),
+  a prompt under a second login was not tried. Codex: `CODEX_HOME` (fixture `codex-home-patch`).
+  Cursor: default login only, nothing verified.
 - **Cursor Agent CLI flags** (`harness: cursor`, `core/src/execution/cursor.ts`): verified by hand
   against `cursor-agent --help` and real runs of 2026.11.19-f005e9d and 2026.11.22-e9042b2
   (fixtures in `packages/mcp/test/fixtures/cursor/`, their README lists the command of each).

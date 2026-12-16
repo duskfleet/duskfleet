@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 /**
@@ -106,6 +106,7 @@ import {
 } from "./mcp-register.js";
 import { PROBE_COST_NOTE, type ProbeReport, probeNotRun, runProbe } from "./probe.js";
 import {
+  accountsReport,
   agentCreateCommand,
   agentKind,
   type DoctorReport,
@@ -1061,6 +1062,8 @@ async function main(): Promise<void> {
         // One line per registered harness (binary, version or why it is missing) and the agents on
         // a harness nobody registered. The claude version above is reused, not asked twice.
         harnesses: await harnessReport(app, { version, error }),
+        // Named accounts (#481): harness, where the credentials come from, whether that place exists.
+        accounts: accountsReport(app.config, app.harnesses.lookup, existsSync),
         // Link agents: allowed_tools entries the project agent's tools: does not declare (advice only).
         linkTools: linkToolsReport(
           [...app.config.agents.values()]

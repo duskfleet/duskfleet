@@ -12,6 +12,8 @@ export {
 } from "./agents.js";
 export { renderBudgetSet, renderBudgets } from "./budgets.js";
 export {
+  type AccountsReport,
+  accountsReport,
   type DoctorReport,
   type HarnessReport,
   type LinkModelOverride,
