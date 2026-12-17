@@ -225,9 +225,9 @@ function isRepeatedWallTime(t: number, p: LocalParts, timeZone: string): boolean
 /**
  * First instant strictly after `after` that matches the spec in `timeZone`.
  * Returns null when nothing matches within `horizonDays`. The default covers the longest gap
- * between two 29 Februaries (eight years, across a century year such as 2100).
+ * between two matching 29 Februaries on the same weekday (40 years across a non-leap century year such as 2100).
  */
-export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 8 * 366 + 1): Date | null {
+export function nextFire(spec: CronSpec, after: Date, timeZone: string, horizonDays = 40 * 366 + 1): Date | null {
   let t = Math.floor(after.getTime() / MINUTE) * MINUTE + MINUTE; // next whole minute
   const limit = after.getTime() + horizonDays * 24 * HOUR;
   while (t <= limit) {
