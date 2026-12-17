@@ -243,7 +243,11 @@ test("RunTable: orphaned and plain error runs, red, the error text in the title"
 test("RunTable: scheduled, gate and retry links", () => {
   const r = run({ scheduleId: "s1", kind: "gate", resumedFromRunId: "r0", resumedByRunId: "r2" });
   const html = renderToStaticMarkup(<RunTable runs={[r]} emptyText="" />);
-  assert.deepEqual(flags(html), ["scheduled", "gate", "resumes ↗", "retried ↗"]);
+  assert.deepEqual(flags(html), ["scheduled", "gate", "resumes", "retried"]);
+  // #653: the retry links end with the drawn chevron, never a typed arrow
+  assert.match(html, /resumes<svg class="link-mark"[^>]*aria-hidden="true"/);
+  assert.match(html, /retried<svg class="link-mark"[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(html, /↗/);
   assert.match(html, /<a href="\/schedules#s1" class="flag quiet badge-link" title="s1">scheduled<\/a>/);
   assert.match(
     html,

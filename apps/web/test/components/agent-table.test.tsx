@@ -87,8 +87,9 @@ test("AgentTable: more than 8 rows, the rest marked extra, a scroll hint and Sho
   assert.equal((html.match(/<li class="extra">/g) ?? []).length, 2);
   assert.equal(
     foot(html),
-    '<span>↓ 2 more · scroll · ticks stay in ?agent=</span><a href="/trends?all=1" class="at-all">Show all 10 agents</a>',
+    '<span><svg class="link-mark down lead sm" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>2 more · scroll · ticks stay in ?agent=</span><a href="/trends?all=1" class="at-all">Show all 10 agents</a>',
   );
+  assert.doesNotMatch(html, /↓/);
   const expanded = render(rows, { expanded: true });
   assert.match(expanded, /^<div class="agent-table expanded">/);
   assert.doesNotMatch(expanded, /Show all/);

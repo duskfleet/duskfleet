@@ -100,7 +100,8 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
       <div className="page-head">
         <h1>Clean-run trend</h1>
         <Link href={runsHref()} className="back-link">
-          ← back to Runs
+          <LinkMark direction="left" />
+          back to Runs
         </Link>
       </div>
       <div className="trend-toolbar">

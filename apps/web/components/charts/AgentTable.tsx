@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { LinkMark } from "../LinkMark";
 
 export type AgentTableRow = {
   agentId: string;
@@ -205,7 +206,12 @@ export function AgentTable({
           <span>{limitHint}</span>
         ) : (
           <span>
-            {more > 0 && `↓ ${more} more · scroll · `}
+            {more > 0 && (
+              <>
+                <LinkMark direction="down" lead small />
+                {`${more} more · scroll · `}
+              </>
+            )}
             {selectable ? "ticks stay in ?agent=" : "every agent is drawn"}
           </span>
         )}
