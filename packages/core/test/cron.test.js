@@ -169,7 +169,8 @@ test("29 February fires on the next leap day, across a non-leap century year (#5
   const first = nextFire(spec, new Date("2028-01-01T00:00:00Z"), LONDON);
   assert.equal(first.toISOString(), "2028-02-29T09:00:00.000Z");
   assert.equal(nextFire(spec, first, LONDON).toISOString(), "2032-02-29T09:00:00.000Z", "four years later");
-  // 2100 is not a leap year: 2096 to 2104 is the longest gap, eight years.
+  // 2100 is not a leap year: 2096 to 2104 is the longest gap between two 29 Februaries,
+  // eight years. With a weekday as well the gap reaches 40 years (#647, test below).
   const after2096 = nextFire(spec, new Date("2096-02-29T09:00:00Z"), LONDON);
   assert.equal(after2096.toISOString(), "2104-02-29T09:00:00.000Z");
   assert.doesNotThrow(() => assertCronFires(spec));
@@ -194,4 +195,25 @@ test("hourly jobs in a zone far from UTC", () => {
   const spec = parseCron("0 9-17 * * 1-5");
   const next = nextFire(spec, new Date("2026-10-09T23:30:00Z"), "Asia/Tokyo"); // Sat 08:30 JST
   assert.equal(next.toISOString(), "2026-10-12T00:00:00.000Z", "Monday 09:00 JST");
+});
+
+test("reaches multi-decade gaps for leap day + weekday and 1st-of-month + weekday (#647)", () => {
+  const feb29Sun = parseCron("0 9 29 2 */7");
+  assert.equal(
+    nextFire(feb29Sun, new Date("2032-02-29T09:00:00Z"), LONDON)?.toISOString(),
+    "2060-02-29T09:00:00.000Z",
+    "28-year gap between 2032 and 2060",
+  );
+  assert.equal(
+    nextFire(feb29Sun, new Date("2088-02-29T09:00:00Z"), LONDON)?.toISOString(),
+    "2128-02-29T09:00:00.000Z",
+    "40-year gap across non-leap century year 2100",
+  );
+
+  const feb1Mon = parseCron("0 9 */31 2 1");
+  assert.equal(
+    nextFire(feb1Mon, new Date("2027-02-01T09:00:00Z"), LONDON)?.toISOString(),
+    "2038-02-01T09:00:00.000Z",
+    "11-year gap for Feb 1 on Monday",
+  );
 });

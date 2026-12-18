@@ -25,7 +25,9 @@ in the 20:00 hour. A shape with no short description (a day of month, some month
 scattered hours) has none: `cronHuman` is null and the dashboard shows the cron alone.
 
 A yearly date fires on that date every year; `0 9 29 2 *` fires on each 29 February, the
-next leap day (up to eight years away, as from 2096 to 2104). A cron with no real calendar
+next leap day (up to eight years away, as from 2096 to 2104). A yearly date combined with a
+weekday can be up to 40 years away: 29 February on a given weekday falls in 2088, then not
+again until 2128. Such a cron is found, not refused. A cron with no real calendar
 day, such as `0 9 31 2 *`, `0 9 31 4 *` or `0 9 31 2 */1` (see the day-field rule below), is refused at create and update ("never fires")
 instead of being stored as an enabled schedule with no next run.
 
