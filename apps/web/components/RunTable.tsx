@@ -16,6 +16,7 @@ import {
 } from "@/lib/format";
 import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
 import { EffortTag } from "./EffortTag";
+import { LinkMark } from "./LinkMark";
 import { RunRow } from "./RunRow";
 import { RunsOn } from "./RunsOn";
 import { StatusBadge } from "./StatusBadge";
@@ -209,7 +210,8 @@ export function RunTable({
                           className="flag warn badge-link"
                           title={`Retry: this run resumed the session of run ${r.resumedFromRunId} (on_failure: resume_once)`}
                         >
-                          resumes ↗
+                          resumes
+                          <LinkMark />
                         </Link>
                       </span>
                     )}
@@ -220,7 +222,8 @@ export function RunTable({
                           className="flag warn badge-link"
                           title={`This run's session was resumed by run ${r.resumedByRunId} (on_failure: resume_once)`}
                         >
-                          retried ↗
+                          retried
+                          <LinkMark />
                         </Link>
                       </span>
                     )}

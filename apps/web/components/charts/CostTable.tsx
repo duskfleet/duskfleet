@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { LinkMark } from "../LinkMark";
 
 export type CostTableRow = {
   /** The row's key in the URL and on the chart's `data-row`. */
@@ -214,7 +215,8 @@ export function CostTable({
       {more > 0 && !needle && (
         <div className="ct-more">
           <span>
-            ↓ {more} more · scroll · ticks stay in ?{param}=
+            <LinkMark direction="down" lead small />
+            {more} more · scroll · ticks stay in ?{param}=
           </span>
         </div>
       )}

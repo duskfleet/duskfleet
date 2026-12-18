@@ -135,10 +135,39 @@ a:hover {
   height: 10px;
   margin-left: 3px;
 }
+/* #653: a leading chevron (left, or a hint's down) sits before its label: its gap is on the right */
+.link-mark.lead {
+  margin-left: 0;
+  margin-right: 4px;
+}
+.link-mark.lead.sm {
+  margin-left: 0;
+  margin-right: 3px;
+}
 a:hover .link-mark,
 summary:hover .link-mark,
 .tile-link:hover .link-mark {
   transform: translateX(2px);
+}
+/* the hover nudge goes the way the chevron points */
+a:hover .link-mark.left,
+summary:hover .link-mark.left {
+  transform: translateX(-2px);
+}
+a:hover .link-mark.down,
+summary:hover .link-mark.down {
+  transform: translateY(2px);
+}
+a:hover .link-mark.up,
+summary:hover .link-mark.up {
+  transform: translateY(-2px);
+}
+/* a sort chevron states the order, it does not go anywhere: no nudge */
+.sort-menu summary:hover .link-mark.down,
+.sort-menu summary:hover .link-mark.up,
+.sort-menu a:hover .link-mark.down,
+.sort-menu a:hover .link-mark.up {
+  transform: none;
 }
 /* a go-to link: underlined label on hover, the accent ring of .theme-trigger on focus, 24 px target */
 .go-link {
@@ -162,7 +191,13 @@ summary:hover .link-mark,
   }
   a:hover .link-mark,
   summary:hover .link-mark,
-  .tile-link:hover .link-mark {
+  .tile-link:hover .link-mark,
+  a:hover .link-mark.left,
+  summary:hover .link-mark.left,
+  a:hover .link-mark.down,
+  summary:hover .link-mark.down,
+  a:hover .link-mark.up,
+  summary:hover .link-mark.up {
     transform: none;
   }
 }

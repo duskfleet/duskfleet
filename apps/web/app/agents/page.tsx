@@ -229,7 +229,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             <summary>
               <span className="ms-label">sorted by</span>
               <span className="ms-values">
-                {SORTS[sort]} {sort === "id" ? "↑" : "↓"}
+                {SORTS[sort]}
+                <LinkMark direction={sort === "id" ? "up" : "down"} />
               </span>
             </summary>
             <div className="ms-pop">
@@ -240,7 +241,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                   className={`ms-option ${k === sort ? "checked" : ""}`}
                   aria-current={k === sort ? "true" : undefined}
                 >
-                  {SORTS[k]} {k === "id" ? "↑" : "↓"}
+                  {SORTS[k]}
+                  <LinkMark direction={k === "id" ? "up" : "down"} />
                 </Link>
               ))}
             </div>

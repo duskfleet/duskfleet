@@ -2,6 +2,7 @@ import { budgetLabel, COST_SPLITS, type CostSplitBy, costLabels, TREND_RANGES, t
 import Link from "next/link";
 import { type CostSplitOption, CostTable, type CostTableRow } from "@/components/charts/CostTable";
 import { type BarEnd, type BarRule, StackedBars } from "@/components/charts/StackedBars";
+import { LinkMark } from "@/components/LinkMark";
 import {
   budgetPerBucket,
   costRows,
@@ -221,7 +222,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       <div className="page-head">
         <h1>Costs</h1>
         <Link href="/" className="back-link">
-          ← back to Runs
+          <LinkMark direction="left" />
+          back to Runs
         </Link>
       </div>
       <div className="trend-toolbar">

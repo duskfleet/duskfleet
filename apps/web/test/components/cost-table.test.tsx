@@ -103,7 +103,8 @@ test("CostTable: rows without a link target render plain text", () => {
 test("CostTable: past 7 rows a scroll note and a Show all link", () => {
   const rows = Array.from({ length: 9 }, (_, i) => row(`a${i}`));
   const html = render(rows);
-  assert.match(html, /↓ 2 more · scroll · ticks stay in \?agent=/);
+  assert.match(html, /<svg class="link-mark down lead sm"[^>]*>.*?<\/svg>2 more · scroll · ticks stay in \?agent=/);
+  assert.doesNotMatch(html, /↓/);
   assert.match(html, /<a href="\/costs\?all=1" class="at-all">Show all 9 agents<\/a>/);
   assert.match(html, /<li class="extra" data-row="a7">/);
 });

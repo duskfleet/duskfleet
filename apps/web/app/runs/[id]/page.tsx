@@ -130,10 +130,14 @@ export default async function RunPage({
                 className="chip-link"
                 title={`Previous run of ${run.agentId}: ${runLabel(prev, 60)}`}
               >
-                ← older
+                <LinkMark direction="left" />
+                older
               </Link>
             ) : (
-              <span className="chip-link off">← older</span>
+              <span className="chip-link off">
+                <LinkMark direction="left" />
+                older
+              </span>
             )}
             {next ? (
               <Link
@@ -196,7 +200,8 @@ export default async function RunPage({
             <>
               <span className="sep">·</span>
               <a href="#issues" className="to-issues">
-                see issues ↓
+                see issues
+                <LinkMark direction="down" />
               </a>
             </>
           )}
