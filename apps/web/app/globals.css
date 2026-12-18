@@ -1003,14 +1003,14 @@ a.stat.tile-link:active,
 .runs tbody tr.clickable:hover .prompt {
   color: var(--accent);
 }
-/* One alignment rule (#640): text columns left, numeric columns and the last (time) column
-   right, header and cells alike, so the table ends on a clean right edge. Every cell keeps the
-   same 14 px side padding: the gutter between any two columns is the same 28 px. */
+/* One alignment rule (DS-42, #654): every column is left-aligned, header and cells alike,
+   numbers included; numeric cells keep tabular figures so they stay comparable. Every cell keeps
+   the same 14 px side padding: the gutter between any two columns is the same 28 px. */
 .runs td.num,
 .runs th.num,
 .runs td.when,
 .runs th.when {
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1018,23 +1018,25 @@ a.stat.tile-link:active,
 .runs th.num {
   white-space: normal;
 }
-/* column widths include the 14 px cell padding; Run takes what is left */
+/* column widths (DS-42) include the 14 px cell padding; Run takes what is left */
 .runs .c-status {
-  width: 152px;
+  width: 144px;
 }
-/* Runs on: mark + model + effort tag on one line (DS-35 asks 280 px, which includes the account of #499) */
+/* Runs on: mark + model + effort tag on one line */
 .runs .c-model {
-  width: 180px;
+  width: 232px;
 }
-/* the numeric columns share one width, so their right edges are evenly spaced; 120 px keeps
-   "Cost / API value" on two lines without overflowing */
-.runs .c-duration,
-.runs .c-turns,
+.runs .c-duration {
+  width: 112px;
+}
+.runs .c-turns {
+  width: 80px;
+}
 .runs .c-cost {
-  width: 120px;
+  width: 128px;
 }
 .runs .c-when {
-  width: 156px;
+  width: 152px;
 }
 .runs td.status {
   white-space: nowrap;
@@ -1378,9 +1380,10 @@ a.stat.tile-link:active,
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* DS-42: numbers left-aligned like every other column, tabular figures keep them comparable */
 .table td.num,
 .table th.num {
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2497,9 +2500,9 @@ h2 .h2-id {
 }
 /* Recent runs on the agent page: a fixed 420 px side column leaves the table less room than the
    Runs page, so the table scrolls inside the panel (RunTable's wrapper) before Run drops under 200 px.
-   Model is hidden here: 668 px of fixed columns + 200 */
+   Model is hidden here: 616 px of fixed columns + 200 */
 .ad-runs .runs {
-  min-width: 868px;
+  min-width: 816px;
 }
 .ad-runs .col-model {
   display: none;
@@ -3662,10 +3665,10 @@ details.desc ul {
   .runs .col-turns {
     display: none;
   }
-  /* Status 152 + Elapsed 120 + Cost 120 + 200 for Run */
+  /* Status 144 + Elapsed 112 + Cost 128 + 200 for Run */
   .runs,
   .ad-runs .runs {
-    min-width: 592px;
+    min-width: 584px;
   }
   .toolbar .search {
     flex-basis: 100%;
@@ -4627,8 +4630,10 @@ details.desc ul {
 .at-runs {
   font-family: var(--font-mono);
   letter-spacing: 0;
-  text-align: right;
+  /* DS-42: left-aligned like every table column, tabular figures keep them comparable */
+  text-align: left;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .at-head .at-rate,
 .at-head .at-delta,
@@ -4636,7 +4641,6 @@ details.desc ul {
   font-family: inherit;
 }
 .at-delta {
-  text-align: left;
   padding-left: 4px;
 }
 .at-row .at-rate {
@@ -5131,8 +5135,9 @@ details.desc ul {
 .ct-rows li,
 .ct-total {
   display: grid;
-  /* spent fits "$12345.67" in the bold total row too */
-  grid-template-columns: 13px 10px minmax(0, 1fr) 76px 42px 36px 52px;
+  /* DS-42: every column starts at the left; in the 408 px panel spent, share, runs and avg/run
+     start at x = 200 / 256 / 302 / 342 and the name gets the rest */
+  grid-template-columns: 13px 10px minmax(0, 1fr) 50px 40px 34px 56px;
   align-items: center;
   column-gap: 6px;
   padding: 0 2px;
@@ -5185,8 +5190,9 @@ details.desc ul {
 .ct-num {
   font-family: var(--font-mono);
   letter-spacing: 0;
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .ct-head .ct-num {
   font-family: inherit;
@@ -5236,7 +5242,7 @@ details.desc ul {
   .ct-head,
   .ct-rows li,
   .ct-total {
-    grid-template-columns: 13px 10px minmax(0, 1fr) 76px 42px 36px;
+    grid-template-columns: 13px 10px minmax(0, 1fr) 50px 40px 34px;
   }
   .ct-avg {
     display: none;
@@ -5397,7 +5403,7 @@ details.desc ul {
   border-bottom: none;
 }
 .att-table .num {
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
