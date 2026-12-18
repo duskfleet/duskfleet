@@ -101,7 +101,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
       <nav className="ad-crumb" aria-label="Breadcrumb">
         <Link href="/agents">
           <span className="ad-back" aria-hidden="true">
-            ←{" "}
+            <LinkMark direction="left" />
           </span>
           Agents
         </Link>
@@ -568,7 +568,10 @@ function Excerpt({ text, more }: { text: string; more: string }) {
       <pre>{head}</pre>
       {rest.trim() && (
         <details>
-          <summary>{more} ↓</summary>
+          <summary>
+            {more}
+            <LinkMark direction="down" />
+          </summary>
           <pre>{rest}</pre>
         </details>
       )}

@@ -94,7 +94,7 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   the error labelled with its [`errorCode`](cli.md#what-a-run-records) and the quota reset time,
   a "not logged in" callout naming the run's own CLI, with its login fix and link, for `auth_required`, a refusal warning),
   the linked retry when the run resumed an earlier one or was resumed by a later one
-  (`on_failure: resume_once`; the list shows "resumes ↗" / "retried ↗" flags),
+  (`on_failure: resume_once`; the list shows "resumes" / "retried" flags, each linking to the other run),
   final message (long results collapse), a callout when a budget exhaustion was followed by a
   wrap-up pass (what the main pass spent, what the wrap-up cost and whether it recorded where
   it stopped, plus how the reserve is sized: 10 % of the budget, at least $0.50, never more than
