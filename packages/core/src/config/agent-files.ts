@@ -111,7 +111,7 @@ const agentSpecInputSchema = z.object({
   id: z.string().regex(AGENT_ID_PATTERN, "agent id must be lowercase letters, digits, - or _"),
   name: z.string().min(1).optional(),
   description: z.string().default(""),
-  model: z.string().min(1).optional(),
+  model: z.string().min(1).refine((value) => value.trim().length > 0, "model must not be blank").optional(),
   permission_mode: z.enum(PERMISSION_MODES).default("acceptEdits"),
   allowed_tools: z.array(z.string().min(1)).optional(),
   disallowed_tools: z.array(z.string().min(1)).optional(),
