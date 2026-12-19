@@ -120,6 +120,22 @@ test("agents can be created, updated, run and deleted over MCP without touching 
     assert.match(md, /model: haiku/);
     assert.match(md, /Fix the tests\. Never edit them\./);
 
+    fails(
+      await client.callTool({
+        name: "create_agent",
+        arguments: { id: "blank-model", kind: "own", model: "   ", system_prompt: "x" },
+      }),
+      /model/,
+    );
+    assert.equal(existsSync(path.join(userDir, "blank-model.md")), false, "blank model create writes nothing");
+
+    const beforeBlankUpdate = readFileSync(created.agent.path, "utf8");
+    fails(
+      await client.callTool({ name: "update_agent", arguments: { id: "test-fixer", model: "  " } }),
+      /model/,
+    );
+    assert.equal(readFileSync(created.agent.path, "utf8"), beforeBlankUpdate, "blank model update is atomic");
+
     // visible immediately, and runnable
     const listed = ok(await client.callTool({ name: "list_agents", arguments: {} }));
     assert.deepEqual(listed.agents.map((a) => `${a.id}:${a.source}`).sort(), ["coder:builtin", "test-fixer:user"]);
