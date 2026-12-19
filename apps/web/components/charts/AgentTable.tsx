@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { MarkView } from "@/lib/marks";
+import { AgentNamed } from "../AgentMark";
 import { LinkMark } from "../LinkMark";
 
 export type AgentTableRow = {
@@ -17,6 +19,8 @@ export type AgentTableRow = {
   checked: boolean;
   /** Server-built link that toggles this agent in ?agent=; null = the tick is disabled (limit reached). */
   href: string | null;
+  /** The agent mark before the id (DS-37): the legend carries it, the series lines keep the chart palette. */
+  mark?: MarkView;
 };
 
 /** Rows shown on a narrow screen before "Show all N agents". */
@@ -91,7 +95,15 @@ export function AgentTable({
           </span>
         )}
         <span className={`at-swatch${r.drawn ? (r.worst ? " tone-accent" : " tone-faint") : ""}`} aria-hidden="true" />
-        <span className="at-id">{r.agentId}</span>
+        <span className="at-id">
+          {r.mark ? (
+            <AgentNamed mark={r.mark} size={16}>
+              {r.agentId}
+            </AgentNamed>
+          ) : (
+            r.agentId
+          )}
+        </span>
         <span className="at-rate">{r.rate}</span>
         <span className={`at-delta${r.worst ? " worst" : ""}`}>{r.delta}</span>
         <span className="at-runs">{r.runs}</span>

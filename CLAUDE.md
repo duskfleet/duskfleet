@@ -55,7 +55,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
 - `apps/web` (`@duskfleet/web`): Next.js 15 dashboard. Reads the DB the server writes (WAL
   mode). Never mutates runs or builtins; its only writes are server actions on user agent
   files (`app/agents/actions.ts`: delete, unlink; a delete also drops the agent's `mark_colours` row
-  through core's `forgetAgentColour`) and on schedule rows
+  through core's `forgetAgentColour`; `app/agents/colour-actions.ts`: a project's or an agent's mark
+  colour through core's `setProjectColour` / `setAgentColour`) and on schedule rows
   (`app/schedules/actions.ts`: pause/resume, cron + time zone, delete, run now, through core's
   `updateSchedule` / `requestRun`; run now only stamps `run_requested_at`, the lease holder
   fires it on its next tick) and on the editable keys of `config/duskfleet.yaml`

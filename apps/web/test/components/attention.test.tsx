@@ -408,3 +408,16 @@ test("AttentionEmpty: Nothing needs you, ok dot, link to recent runs", () => {
     /<a href="\/" class="att-link go-link">Recent runs<svg class="link-mark"[^>]*><path[^>]*><\/path><\/svg><\/a>/,
   );
 });
+
+test("AttentionSections: with marks, a 16 px agent mark before a row's agent; none on login and budget rows", () => {
+  const marks = { agents: { dev: { state: "project" as const, ground: "plum", figure: "blush" } }, projects: {} };
+  const html = renderToStaticMarkup(<AttentionSections sections={[failed]} now={NOW} marks={marks} />);
+  assert.match(
+    html,
+    /<div class="att-title"><span class="agent-named"><svg class="agent-mark mark-project ground-plum figure-blush" width="16"[\s\S]*?<span>dev · duskfleet<\/span><\/span>/,
+  );
+  assert.doesNotMatch(
+    renderToStaticMarkup(<AttentionSections sections={[login, budgets]} now={NOW} marks={marks} />),
+    /agent-mark/,
+  );
+});

@@ -4,8 +4,9 @@ import { AgentTable, type AgentTableRow } from "@/components/charts/AgentTable";
 import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { ChartLegend, StackedBars } from "@/components/charts/StackedBars";
 import { LinkMark } from "@/components/LinkMark";
-import { agentRecentReviewReasons, listAgents, listProjects, trends, trendsForAgents } from "@/lib/data";
+import { agentMarks, agentRecentReviewReasons, listAgents, listProjects, trends, trendsForAgents } from "@/lib/data";
 import { fmtInt, fmtPct } from "@/lib/format";
+import { markFor } from "@/lib/marks";
 import {
   agentRows,
   bucketLabel,
@@ -211,11 +212,13 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
   const atLimit = selectable && ticked.length >= MAX_TICKED;
   // Every row goes to the table, which filters by q itself (on the server render too), so
   // clearing the find field brings the others back.
+  const marks = agentMarks();
   const tableRows: AgentTableRow[] = rows.map((r) => {
     const checked = selectable ? drawn.has(r.agentId) : agent === r.agentId;
     const next = checked ? ticked.filter((id) => id !== r.agentId) : [...ticked, r.agentId];
     return {
       agentId: r.agentId,
+      mark: markFor(marks, r.agentId),
       rate: r.rate === null ? "–" : `${r.rate}%`,
       delta: deltaText(r.delta),
       runs: fmtInt(r.runs),

@@ -302,3 +302,18 @@ test("RunTable: the cost column says what the costs are, billed, API value or bo
     /<span class="pill model" title="CLI default">default<\/span>/,
   );
 });
+
+test("RunTable: with marks, a 20 px agent mark before the agent id; a deleted agent's at 45 %", () => {
+  const marks = {
+    agents: { "df-ui-developer": { state: "project" as const, ground: "teal", figure: "lime" } },
+    projects: { demo: "teal" },
+  };
+  const html = renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" marks={marks} />);
+  assert.match(
+    html,
+    /<div class="where"><span class="agent-named"><svg class="agent-mark mark-project ground-teal figure-lime" width="20" height="20"[^>]*aria-hidden="true"/,
+  );
+  const gone = renderToStaticMarkup(<RunTable runs={[run({ agentId: "old" })]} emptyText="" marks={marks} />);
+  assert.match(gone, /class="agent-mark mark-deleted ground-teal figure-chalk"/);
+  assert.doesNotMatch(renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" />), /agent-mark/);
+});
