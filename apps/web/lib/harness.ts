@@ -20,6 +20,16 @@ export interface HarnessInfo {
   missing: { label: "not installed" | "not registered"; reason: string } | null;
 }
 
+/**
+ * The named account a run or an agent is on (`account:`, issue #481), as the label shows it (#499).
+ * `missing`: null when its credentials were found on this host (or the surface cannot tell: a stored
+ * run); else why not, for the tooltip.
+ */
+export interface AccountInfo {
+  name: string;
+  missing: string | null;
+}
+
 /** Harnesses with a drawn mark (DS-35, `Harness/Mark/*`); any other name gets the `unknown` ring. */
 export const MARKED_HARNESSES = ["claude", "copilot", "codex", "cursor"] as const;
 export type HarnessMarkName = (typeof MARKED_HARNESSES)[number] | "unknown";
@@ -31,24 +41,40 @@ export interface RunsOnView {
   color: boolean;
   /** The harness name is printed only when it has no mark or this host cannot start it. */
   printName: boolean;
-  /** Accessible name and tooltip: "Runs on <harness>, model <model>[, effort <level>]". */
+  /** Accessible name and tooltip: "Runs on <harness>, model <model>[, effort <level>][, account <account>]". */
   label: string;
 }
 
 /**
- * The `Agent/RunsOn` label (DS-35, issue #631, without the account of #499): which mark, whether
- * the harness name is printed, and the accessible name. `model` as shown (`default` when none is
- * set); null where the surface names no model (a schedule that keeps its agent's).
+ * The `Agent/RunsOn` label (DS-35, issues #631 and #499): which mark, whether the harness name is
+ * printed, and the accessible name. `model` as shown (`default` when none is set); null where the
+ * surface names no model (a schedule that keeps its agent's). The account is named only when one is
+ * set: no account = the CLI's default login, and the label says nothing.
  */
-export function runsOnView(info: HarnessInfo, model: string | null, effort?: string | null): RunsOnView {
+export function runsOnView(
+  info: HarnessInfo,
+  model: string | null,
+  effort?: string | null,
+  account?: AccountInfo | null,
+): RunsOnView {
   const marked = (MARKED_HARNESSES as readonly string[]).includes(info.name);
   const mark = marked ? (info.name as HarnessMarkName) : "unknown";
   return {
     mark,
     color: mark === "claude" && !info.missing,
     printName: !marked || info.missing !== null,
-    label: `Runs on ${info.name}${model ? `, model ${model}` : ""}${effort ? `, effort ${effort}` : ""}`,
+    label: `Runs on ${info.name}${model ? `, model ${model}` : ""}${effort ? `, effort ${effort}` : ""}${
+      account ? `, account ${account.name}` : ""
+    }`,
   };
+}
+
+/**
+ * The label of an agent's current configuration and of a run's stored one, compared for the run
+ * page's "Agent now runs on … (changed after this run)" line: harness, model and account only.
+ */
+export function runsOnKey(harness: string | null | undefined, model: string | null, account: string | null): string {
+  return `${harness || DEFAULT_HARNESS_NAME}|${model ?? ""}|${account ?? ""}`;
 }
 
 export function harnessInfo(name: string | null | undefined, host: HostHarnesses): HarnessInfo {

@@ -40,7 +40,7 @@ import {
   tildeText,
   WRAP_UP_RESERVE_RULE,
 } from "@/lib/format";
-import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { DEFAULT_HARNESS_NAME, runsOnKey } from "@/lib/harness";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +105,11 @@ export default async function RunPage({
   // The agent as defined now; null when it was deleted or renamed since the run.
   const agent = agentSummary(run.agentId);
   const agentDescription = agent?.description ?? "";
+  // The agent's current harness, model and account against the ones stored on this run (#499).
+  const agentChanged =
+    agent !== null &&
+    runsOnKey(agent.harness, agent.model, agent.account) !==
+      runsOnKey(run.harness, run.modelRequested ?? null, run.account ?? null);
   const started = run.startedAt ?? run.createdAt;
   const tokensIn = run.inputTokens ?? null;
   const tokensOut = run.outputTokens ?? null;
@@ -173,11 +178,13 @@ export default async function RunPage({
           <span className="sep">·</span>
           <span title={run.projectPath}>{project}</span>
           <span className="sep">·</span>
-          {/* DS-35: the harness the run was recorded with (runs.harness), then its model and effort */}
+          {/* DS-35: the harness and account the run was recorded with (runs.harness, runs.account),
+              then its model and effort */}
           <RunsOn
             info={{ name: run.harness || DEFAULT_HARNESS_NAME, missing: null }}
             model={shortModel(run.modelUsed ?? run.modelRequested)}
             effort={effort.level}
+            account={run.account ? { name: run.account, missing: null } : null}
           >
             <span className="model-effort">
               <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
@@ -206,6 +213,19 @@ export default async function RunPage({
             </>
           )}
         </div>
+        {agent && agentChanged && (
+          <p className="runs-on-changed">
+            Agent now runs on{" "}
+            <RunsOn
+              info={{ name: agent.harness, missing: null }}
+              model={agent.model ? shortModel(agent.model) : "default"}
+              account={agent.account ? { name: agent.account, missing: null } : null}
+            >
+              <code>{agent.model ? shortModel(agent.model) : "default"}</code>
+            </RunsOn>{" "}
+            (changed after this run)
+          </p>
+        )}
         {effortCaption && <p className="effort-caption">{effortCaption}</p>}
         {agentDescription && <p className="agent-desc">{agentDescription}</p>}
       </div>

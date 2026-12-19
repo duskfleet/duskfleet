@@ -357,7 +357,12 @@ export default function SchedulesPage() {
                               <span className="sep">·</span>
                               {/* DS-35 label: the agent's harness mark, then the schedule's model and its
                                   effort, else its agent's; no level = no tag */}
-                              <RunsOn info={s.harnessInfo} model={s.model ?? null} effort={effort.level}>
+                              <RunsOn
+                                info={s.harnessInfo}
+                                model={s.model ?? null}
+                                effort={effort.level}
+                                account={s.accountInfo}
+                              >
                                 {(s.model || effort.level) && (
                                   <span className="model-effort">
                                     {s.model && <span className="model">{s.model}</span>}

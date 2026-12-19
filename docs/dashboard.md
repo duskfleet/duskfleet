@@ -213,7 +213,18 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
   schedules and the next firing. The other keys (`data_dir`, `user_agents_dir`,
   `user_projects_file`, `scheduler.default_time_zone`, `noop_pattern`, `allow_command_gates`,
   `claude.allow_bypass_permissions`, `env_passthrough`) stay hand edits of the file. The header
-  shows when the file last changed and whether that was a hand edit.
+  shows when the file last changed and whether that was a hand edit. A read-only **Accounts**
+  section lists the named accounts of `accounts:` ([configuration](configuration.md#named-accounts-accounts)):
+  harness, kind (subscription login or API key), where the credentials come from (the directory or
+  the variable name, never a value), whether that place exists on this host, the agents that use it
+  and this month's cost; its footer counts the agents on each harness's default login. Accounts are
+  edited in the file.
+- **Runs on and cost cells**: wherever an agent or a run is named, the label is the harness mark,
+  the model and, only when one is set, ` · account` (amber with "credentials not found" when its
+  directory or variable is missing on this host). Runs show the harness, model and account stored on
+  the run; the run page adds "Agent now runs on … (changed after this run)" when the agent has
+  changed since. Cost cells read `cost_status`: `$1.44` reported, `~$0.40` estimated, and `—` "no
+  cost reported" for a CLI that reports none (Copilot, Codex), never `$0`.
 
 ## Alerts
 
