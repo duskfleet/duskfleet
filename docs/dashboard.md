@@ -222,8 +222,9 @@ no badge when nothing runs); it re-reads the count every 5 seconds and on every 
 - **Runs on and cost cells**: wherever an agent or a run is named, the label is the harness mark,
   the model and, only when one is set, ` · account` (amber with "credentials not found" when its
   directory or variable is missing on this host). Runs show the harness, model and account stored on
-  the run; the run page adds "Agent now runs on … (changed after this run)" when the agent has
-  changed since. Cost cells read `cost_status`: `$1.44` reported, `~$0.40` estimated, and `—` "no
+  the run; the run page adds "Agent now runs on … (changed after this run)" when the agent's harness
+  or account has changed since, or its model differs from the run's explicit `--model` override (a
+  run without one does not record which model it inherited, so the model is not compared). Cost cells read `cost_status`: `$1.44` reported, `~$0.40` estimated, and `—` "no
   cost reported" for a CLI that reports none (Copilot, Codex), never `$0`.
 
 ## Alerts

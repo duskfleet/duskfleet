@@ -40,7 +40,7 @@ import {
   tildeText,
   WRAP_UP_RESERVE_RULE,
 } from "@/lib/format";
-import { DEFAULT_HARNESS_NAME, runsOnKey } from "@/lib/harness";
+import { agentChangedSinceRun, DEFAULT_HARNESS_NAME } from "@/lib/harness";
 
 export const dynamic = "force-dynamic";
 
@@ -108,8 +108,10 @@ export default async function RunPage({
   // The agent's current harness, model and account against the ones stored on this run (#499).
   const agentChanged =
     agent !== null &&
-    runsOnKey(agent.harness, agent.model, agent.account) !==
-      runsOnKey(run.harness, run.modelRequested ?? null, run.account ?? null);
+    agentChangedSinceRun(
+      { harness: agent.harness, model: agent.model, account: agent.account },
+      { harness: run.harness, model: run.modelRequested ?? null, account: run.account ?? null },
+    );
   const started = run.startedAt ?? run.createdAt;
   const tokensIn = run.inputTokens ?? null;
   const tokensOut = run.outputTokens ?? null;
