@@ -130,10 +130,7 @@ test("agents can be created, updated, run and deleted over MCP without touching 
     assert.equal(existsSync(path.join(userDir, "blank-model.md")), false, "blank model create writes nothing");
 
     const beforeBlankUpdate = readFileSync(created.agent.path, "utf8");
-    fails(
-      await client.callTool({ name: "update_agent", arguments: { id: "test-fixer", model: "  " } }),
-      /model/,
-    );
+    fails(await client.callTool({ name: "update_agent", arguments: { id: "test-fixer", model: "  " } }), /model/);
     assert.equal(readFileSync(created.agent.path, "utf8"), beforeBlankUpdate, "blank model update is atomic");
 
     // visible immediately, and runnable
