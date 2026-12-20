@@ -71,20 +71,18 @@ export function runsOnView(
 
 interface RunsOnFields {
   harness: string | null | undefined;
-  model: string | null;
   account: string | null;
 }
 
 /**
  * Whether the agent as defined now runs elsewhere than this run did, for the run page's "Agent now
- * runs on … (changed after this run)" line: harness, model and account only. The run's model is
- * `runs.model_requested`, which holds only an explicit override: when the run stored none, the
- * model it inherited from the agent is not known, so the model is left out of the comparison.
+ * runs on … (changed after this run)" line: harness and account only. The model is left out: the
+ * run stores only a per-run override (`runs.model_requested`, a schedule's or `run --model`), never
+ * the model the agent resolved to, so a difference there says nothing about the agent file.
  */
 export function agentChangedSinceRun(agent: RunsOnFields, run: RunsOnFields): boolean {
   if ((agent.harness || DEFAULT_HARNESS_NAME) !== (run.harness || DEFAULT_HARNESS_NAME)) return true;
-  if ((agent.account ?? null) !== (run.account ?? null)) return true;
-  return run.model !== null && (agent.model ?? null) !== run.model;
+  return (agent.account ?? null) !== (run.account ?? null);
 }
 
 export function harnessInfo(name: string | null | undefined, host: HostHarnesses): HarnessInfo {

@@ -105,12 +105,12 @@ export default async function RunPage({
   // The agent as defined now; null when it was deleted or renamed since the run.
   const agent = agentSummary(run.agentId);
   const agentDescription = agent?.description ?? "";
-  // The agent's current harness, model and account against the ones stored on this run (#499).
+  // The agent's current harness and account against the ones stored on this run (#499).
   const agentChanged =
     agent !== null &&
     agentChangedSinceRun(
-      { harness: agent.harness, model: agent.model, account: agent.account },
-      { harness: run.harness, model: run.modelRequested ?? null, account: run.account ?? null },
+      { harness: agent.harness, account: agent.account },
+      { harness: run.harness, account: run.account ?? null },
     );
   const started = run.startedAt ?? run.createdAt;
   const tokensIn = run.inputTokens ?? null;

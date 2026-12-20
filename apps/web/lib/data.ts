@@ -959,9 +959,11 @@ const API_COST_SQL = "CASE WHEN billing_type = 'api' THEN cost_usd END";
 /**
  * A run's cost status in SQL, as the Cost/Cell reads it (#499, `runCostStatus`): the stored
  * `cost_status`; a row older than it (NULL) reads as the dashboard always read it: billing_type
- * 'api' reported, else estimated; no cost and no status (a running run) is NULL, in no bucket.
+ * 'api' reported, else estimated; no cost and no status is unpriced for an ended run (rows older
+ * than migration 25) and NULL, in no bucket, for a pending or running one.
  */
-const COST_STATUS_SQL = `CASE WHEN cost_usd IS NULL THEN cost_status
+const COST_STATUS_SQL = `CASE WHEN cost_usd IS NULL THEN COALESCE(cost_status,
+                         CASE WHEN status IN ('pending', 'running') THEN NULL ELSE 'unpriced' END)
                        ELSE COALESCE(cost_status, CASE WHEN billing_type = 'api' THEN 'reported' ELSE 'estimated' END) END`;
 
 // Rounded to a millionth: float noise of the subtraction must not read as a mixed view.
