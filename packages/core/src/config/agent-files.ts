@@ -36,6 +36,15 @@ import {
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-_]*$/;
 
+/**
+ * An agent's `model`: one schema for written specs and loaded files, so a whitespace-only value
+ * never reaches the CLI as `--model "   "` (#619).
+ */
+export const modelSchema = z
+  .string()
+  .min(1)
+  .refine((value) => value.trim().length > 0, "model must not be blank");
+
 /** Per-agent concurrency limit: a whole number of runs, at least 1. */
 export const maxConcurrentSchema = z
   .number({ error: "max_concurrent must be a whole number >= 1" })
@@ -111,11 +120,7 @@ const agentSpecInputSchema = z.object({
   id: z.string().regex(AGENT_ID_PATTERN, "agent id must be lowercase letters, digits, - or _"),
   name: z.string().min(1).optional(),
   description: z.string().default(""),
-  model: z
-    .string()
-    .min(1)
-    .refine((value) => value.trim().length > 0, "model must not be blank")
-    .optional(),
+  model: modelSchema.optional(),
   permission_mode: z.enum(PERMISSION_MODES).default("acceptEdits"),
   allowed_tools: z.array(z.string().min(1)).optional(),
   disallowed_tools: z.array(z.string().min(1)).optional(),
