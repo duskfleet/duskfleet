@@ -432,6 +432,7 @@ function AgentRow({ row: r, mark }: { row: Row; mark: MarkView }) {
           <CostCell
             usd={w?.costUsd ?? 0}
             status={sumCostStatus(w?.costStatus ?? { reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 })}
+            billingType={a.onEndpoint ? "local" : null}
           />
         </span>
       </td>

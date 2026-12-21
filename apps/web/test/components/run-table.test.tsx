@@ -307,6 +307,13 @@ test("RunTable: the cost column says what the costs are, billed, API value or bo
   );
 });
 
+test("RunTable: a local model run's cost says nobody pays, on the cost itself (#667)", () => {
+  const local = run({ billingType: "local", costUsd: null, costStatus: "unpriced" });
+  const html = renderToStaticMarkup(<RunTable runs={[local]} emptyText="" />);
+  assert.match(html, /<span class="cost-cell cost-unpriced" title="Local model run: [^"]*billed to nobody">/);
+  assert.doesNotMatch(html, /does not report one/);
+});
+
 test("RunTable: with marks, a 20 px agent mark before the agent id; a deleted agent's at 45 %", () => {
   const marks = {
     agents: { "df-ui-developer": { state: "project" as const, ground: "teal", figure: "lime" } },

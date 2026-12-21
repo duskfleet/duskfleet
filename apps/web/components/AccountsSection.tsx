@@ -105,7 +105,7 @@ export function AccountsSection({ view }: { view: AccountsView }) {
                       <UsedBy row={r} />
                     </td>
                     <td className="acct-month">
-                      <CostCell usd={r.monthUsd} status={r.monthStatus} />
+                      <CostCell usd={r.monthUsd} status={r.monthStatus} billingType={r.local ? "local" : null} />
                     </td>
                   </tr>
                 ))}

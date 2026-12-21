@@ -167,7 +167,8 @@ recorded with billing type `local`, its tokens and no cost (`cost_status: unpric
 reports a dollar figure for a local model, which is never stored. A `local` run never counts in a
 monthly budget or a daily cost cap, not even under `unpriced_policy: count`, and adds nothing to the
 cost totals. In return a spent hard-stop budget neither refuses it nor pauses its agent's schedule,
-and the usage limit of a hosted account (`skipped_quota`) neither holds it back nor is lifted by it.
+and the usage limit of a hosted account (`skipped_quota`) neither holds it back nor is lifted by it
+(a gate agent on that hosted account still waits for it, and the schedule with it).
 `duskfleet doctor` asks each endpoint `GET /api/version` and `GET /api/tags` (no model
 call) and warns when the server does not answer or lacks a model an agent names.
 

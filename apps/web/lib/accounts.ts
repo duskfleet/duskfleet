@@ -12,6 +12,7 @@ export interface AccountEntry {
   harness: string;
   home?: string | undefined;
   env?: string[] | undefined;
+  baseUrl?: string | undefined;
 }
 
 /** The agent fields the section reads. */
@@ -42,6 +43,8 @@ export interface AccountRow {
   /** This UTC month's runs on this account. */
   monthUsd: number;
   monthStatus: CostStatus;
+  /** An endpoint account (`base_url`, #667): a local model server, its runs billed to nobody. */
+  local?: boolean;
 }
 
 export interface AccountsView {
@@ -95,6 +98,7 @@ export function accountsView(input: {
         .sort(),
       monthUsd: m?.usd ?? 0,
       monthStatus: m?.status ?? "reported",
+      local: a.baseUrl !== undefined,
     };
   });
   const counts = new Map<string, number>();

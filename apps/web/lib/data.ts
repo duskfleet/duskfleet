@@ -33,6 +33,7 @@ import {
   desktopConfigPath,
   desktopSnippet,
   findRepoRoot,
+  isEndpointAgent,
   type ListRunsFilter,
   listProjectAgents,
   loadAgentDir,
@@ -283,9 +284,12 @@ export function listAgents() {
       timeoutMinutes: a.timeoutMinutes ?? cfg.claude.defaultTimeoutMinutes,
       /**
        * maxBudgetUsd: the per-run cap; wrapUpReserveUsd: dollars of it held back for the wrap-up pass
-       * after a budget exhaustion (0 = disabled). Both null when the harness cannot stop at a budget.
+       * after a budget exhaustion (0 = disabled). Both null when the harness cannot stop at a budget
+       * or the agent is on an endpoint account (`onEndpoint`).
        */
       ...agentBudget(a, cfg),
+      /** On an endpoint account (`base_url`, #667): a local model server, runs cost nothing. */
+      onEndpoint: isEndpointAgent(a, cfg.accounts),
       maxConcurrent: a.maxConcurrent ?? cfg.maxConcurrentPerAgent,
       maxConcurrentIsDefault: (a.maxConcurrent ?? cfg.maxConcurrentPerAgent) === cfg.maxConcurrentPerAgent,
       /** Budget set by the agent file itself (null = the global default applies). */

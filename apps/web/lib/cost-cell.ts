@@ -18,10 +18,19 @@ export interface CostCellView {
   title: string;
 }
 
-/** `amount`: the cost as `fmtCost` formats it (`$1.44`); unused when the status is unpriced. */
-export function costCellView(amount: string, status: CostStatus): CostCellView {
+/**
+ * `amount`: the cost as `fmtCost` formats it (`$1.44`); unused when the status is unpriced.
+ * `localNote`: `billingNote("local")` when the cost is a local model's (#667), else null. Such a run
+ * has no cost because nobody pays, not because its CLI reports none.
+ */
+export function costCellView(amount: string, status: CostStatus, localNote: string | null = null): CostCellView {
   if (status === "unpriced")
-    return { status, value: "—", note: "no cost reported", title: "No cost reported: this CLI does not report one" };
+    return {
+      status,
+      value: "—",
+      note: "no cost reported",
+      title: localNote ?? "No cost reported: this CLI does not report one",
+    };
   if (status === "estimated")
     return {
       status,

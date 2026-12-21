@@ -111,7 +111,7 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   counts (nothing else stops it). A scheduled fire while the last `provider_quota` run on this host
   has a `retryNotBefore` still ahead, with no completed run on this host after it, is `skipped_quota`
   (`RunManager.quotaResetAt`, host and harness matched in SQL: only runs of the schedule's agent's
-  harness count, #590), not deferred.
+  harness count, #590), not deferred. A gate agent's harness is checked too, before its gate starts.
   `scheduler.auto_pause: false` (read every tick) skips the check and keeps the threshold.
   Continuing a session (`run_agent { resume_run_id }`, a schedule's `continue`, migration 23) is
   `continued_from_run_id`, never `resumed_from_run_id` (that one is the single `resume_once` retry,

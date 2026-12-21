@@ -275,6 +275,34 @@ test("local runs take no part in the usage-limit skip, in either direction", asy
   }
 });
 
+test("a local schedule with a hosted gate agent waits for the gate's usage limit", async () => {
+  const t = await setup();
+  try {
+    const gate = (agentId) => ({ agent: { agentId, prompt: "gate-work" } });
+    const s = t.schedule("local", { gate: gate("plain") });
+    const reset = (await t.run("plain", "quota")).errorDetail.retryNotBefore;
+    const count = () => t.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n;
+    const before = count();
+
+    const skipped = await t.fire(s.id);
+    assert.equal(skipped.lastOutcome, "skipped_quota");
+    assert.equal(skipped.lastError, `usage limit until ${reset}`);
+    assert.equal(count(), before, "neither the gate nor the run started");
+
+    // A gate on the local server too: nothing this tick starts uses the limited account.
+    t.scheduler.update(s.id, { gate: gate("local") });
+    assert.equal((await t.fire(s.id)).lastOutcome, "started");
+
+    // A manual fire is the caller's choice: the hosted gate runs.
+    t.scheduler.update(s.id, { gate: gate("plain") });
+    const manual = await t.scheduler.fireNow(s.id);
+    assert.equal(manual.outcome, "started");
+    await t.runs.waitForRun(manual.runId, 15_000);
+  } finally {
+    await t.cleanup();
+  }
+});
+
 test("a spent hard-stop budget neither refuses a local run nor pauses its schedule", async () => {
   const t = await setup();
   try {

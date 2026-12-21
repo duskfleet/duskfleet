@@ -461,6 +461,8 @@ What to change when a schedule keeps skipping (`skipped_busy`, `skipped_daily_ca
   until 15:40" on the schedule's card. An agent on an
   [endpoint account](configuration.md#local-models-base_url) uses no vendor account: neither this
   check nor a monthly budget holds back its schedule, and its runs never lift another's limit.
+  A gate agent is checked the same way, on its own harness, before the gate starts: a local agent
+  behind a hosted gate agent is `skipped_quota` while the gate's account is on its limit.
 - Missed ticks (nobody running) are not caught up (`skip_missed`): the schedule fires once when
   it is next considered and its next tick is computed from then.
 - `scheduler.enabled: false` in `duskfleet.yaml` is the kill switch, re-read every tick. For a

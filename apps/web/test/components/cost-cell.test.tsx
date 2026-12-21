@@ -22,3 +22,11 @@ test("CostCell: unpriced, an em dash and no cost reported, never $0", () => {
   assert.match(html, /<span class="cost-value">—<\/span><span class="cost-note">no cost reported<\/span>/);
   assert.doesNotMatch(html, /\$0/);
 });
+
+test("CostCell: unpriced, the tooltip blames the CLI only when the run was not local (#667)", () => {
+  const local = renderToStaticMarkup(<CostCell usd={null} status="unpriced" billingType="local" />);
+  assert.match(local, /title="Local model run: on your own model server, billed to nobody"/);
+  assert.doesNotMatch(local, /does not report one/);
+  const other = renderToStaticMarkup(<CostCell usd={null} status="unpriced" billingType="subscription" />);
+  assert.match(other, /title="No cost reported: this CLI does not report one"/);
+});
