@@ -36,7 +36,7 @@ import {
 } from "@duskfleet/core";
 import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel, shippedHarnessLabels } from "./agent-clis.js";
 import type { App } from "./bootstrap.js";
-import { waitForRunOrInterrupt } from "./wait-run.js";
+import { guardRunInterrupt, signalExitCode } from "./wait-run.js";
 
 export const FIRST_RUN_AGENT_ID = "first-run";
 export const FIRST_RUN_MODEL = "haiku";
@@ -361,7 +361,8 @@ async function offerDelete(app: App, prompter: Prompter): Promise<void> {
 
 /**
  * Runs the step; returns the exit code: 0 when the run completed (or the user declined the
- * step), 1 when it was refused or did not complete.
+ * step), 1 when it was refused or did not complete, the signal's code (130 for Ctrl-C) when a
+ * stop signal cancelled it (#611).
  */
 export async function runFirstRun(app: App, options: FirstRunOptions, prompter: Prompter): Promise<number> {
   humanStream = options.onRunEnded ? process.stderr : process.stdout;
@@ -434,6 +435,9 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
   const created = ensureAgent(app, harness);
   const model = firstRunModel(harness);
 
+  // Ctrl-C / SIGTERM / SIGHUP cancel the run and wait for its child (#611): never an unsupervised
+  // agent CLI. Installed before startRun, so a signal while it spawns cancels the run once started.
+  const guard = guardRunInterrupt(app.runs);
   let run: Run;
   try {
     run = await app.runs.startRun({
@@ -443,18 +447,31 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
       ...(model ? { model } : {}),
     });
   } catch (err) {
+    guard.dispose();
     // Refused before any run started: busy, a daily cap, a spent monthly budget, ...
     fail(`First run: the run was refused, nothing was run: ${err instanceof Error ? err.message : String(err)}`);
+    if (guard.interrupted) return signalExitCode(guard.interrupted);
     if (created) await offerDelete(app, prompter);
     return 1;
   }
   out(
     `Run ${run.id} started on "${projectId}" with ${harnessLabel(harness)}${model ? ` (${model})` : ""}; waiting for it to end...`,
   );
-  // Ctrl-C cancels the run and waits for its child (#611): never an unsupervised agent CLI.
-  run = (await waitForRunOrInterrupt(app.runs, run.id, 24 * 60 * 60 * 1000)).run;
+  const waited = await guard.wait(run.id, 24 * 60 * 60 * 1000);
+  run = waited.run;
   for (const line of firstRunSummary(run)) out(line);
   out("");
+  if (waited.interrupted) {
+    // Stopped on purpose: no question (the handlers are gone, a second Ctrl-C would kill the
+    // process mid-prompt); the agent file stays, and the exit code is the signal's, as for run.
+    if (created) {
+      out(
+        `Kept the ${FIRST_RUN_AGENT_ID} agent (interrupted, nothing asked); delete it on the dashboard's Agents page if you do not want it`,
+      );
+    }
+    options.onRunEnded?.(run);
+    return signalExitCode(waited.interrupted);
+  }
   // Only offer to delete a file this step wrote: a pre-existing first-run agent is the user's.
   if (created) await offerDelete(app, prompter);
   options.onRunEnded?.(run);

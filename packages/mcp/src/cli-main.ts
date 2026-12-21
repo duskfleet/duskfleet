@@ -146,7 +146,7 @@ import {
 } from "./service.js";
 import { buildToolCatalog } from "./tools-catalog.js";
 import { packageVersion } from "./version.js";
-import { signalExitCode, waitForRunOrInterrupt } from "./wait-run.js";
+import { guardRunInterrupt, signalExitCode } from "./wait-run.js";
 
 /** Set once from the global `--json` flag, before any command runs. */
 let jsonOutput = false;
@@ -1205,13 +1205,21 @@ async function main(): Promise<void> {
       }
       if (values.title !== undefined) input.title = values.title;
 
-      let run = await app.runs.startRun(input);
+      // Ctrl-C / SIGTERM / SIGHUP cancel the run and wait for its child (#611); the record is
+      // printed as usual (status cancelled) and the exit code is the signal's (130 for Ctrl-C).
+      // Installed before startRun: a signal while the child is being spawned cancels it once started.
+      const guard = guardRunInterrupt(app.runs);
+      let run: Awaited<ReturnType<typeof app.runs.startRun>>;
+      try {
+        run = await app.runs.startRun(input);
+      } catch (err) {
+        guard.dispose();
+        throw err;
+      }
       // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
       const session = startedSessionId(run, app.harnesses.lookup);
       process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
-      // Ctrl-C / SIGTERM / SIGHUP cancel the run and wait for its child (#611); the record is
-      // printed as usual (status cancelled) and the exit code is the signal's (130 for Ctrl-C).
-      const waited = await waitForRunOrInterrupt(app.runs, run.id, 24 * 60 * 60 * 1000);
+      const waited = await guard.wait(run.id, 24 * 60 * 60 * 1000);
       run = waited.run;
       // --full implies JSON: the untrimmed record. --json: the trimmed one, and for a run that did
       // not end clean the cause and fix first, on stderr, as before. Else the human result on stdout.

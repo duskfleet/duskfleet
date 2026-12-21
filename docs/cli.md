@@ -321,7 +321,9 @@ Ctrl-C (or SIGTERM, or SIGHUP when the terminal closes) while `run` waits cancel
 agent CLI gets SIGTERM, then SIGKILL after the grace period, `run` waits for it to be gone, prints
 the record as usual (status `cancelled`, with whatever cost it reported) and exits with the
 signal's code (130 for Ctrl-C, 143 for SIGTERM, 129 for SIGHUP). A second Ctrl-C does not cut
-that short. `run --first` cancels the same way.
+that short. A signal while the run is still starting cancels it as soon as it has started.
+`run --first` (and the first run of `init`) cancels the same way, then asks nothing: the
+`first-run` agent is kept, and the exit code is the signal's.
 
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /
 more block on stderr as before. The record leaves out `command.argv` (the full spawned command

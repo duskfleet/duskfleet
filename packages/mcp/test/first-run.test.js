@@ -3,7 +3,7 @@
  * `init`. Answers go in on stdin (a pipe); fake-claude.js plays the run.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -157,6 +157,67 @@ test("run --first --json (#571): stdout is the run record as JSON, the human lin
     assert.match(res.stderr, /Deleted .+first-run\.md/);
     assert.equal(existsSync(agentFile), false, "the answer on stdin still deletes the agent");
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("run --first on Ctrl-C cancels the run, asks nothing, keeps the agent and exits 130 (#611)", async () => {
+  // FAKE_CLAUDE_MODE=hang overrides the fixed first-run prompt; the pid file says when it is up.
+  const { root, configDir, project, agentFile } = makeRoot('  env_passthrough: ["FAKE_CLAUDE_*"]\n');
+  const yamlPath = path.join(configDir, "duskfleet.yaml");
+  // A minute, not 3 s: the signal must be what stops the run, never its timeout.
+  writeFileSync(
+    yamlPath,
+    readFileSync(yamlPath, "utf8").replace("default_timeout_minutes: 0.05", "default_timeout_minutes: 1"),
+  );
+  const pidFile = path.join(root, "claude.pid");
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let childPid = null;
+  let child = null;
+  try {
+    child = spawn(process.execPath, [cliEntry, "run", "--first", "--project", project], {
+      env: testEnv({
+        DUSKFLEET_CONFIG: configDir,
+        DUSKFLEET_LOG_LEVEL: "warn",
+        CLAUDE_BIN: fakeBinary,
+        FAKE_CLAUDE_MODE: "hang",
+        FAKE_CLAUDE_PID_FILE: pidFile,
+      }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    let stdout = "";
+    child.stdout.on("data", (d) => {
+      stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d;
+    });
+    const exited = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
+    // Up to 60 s: a loaded machine takes tens of seconds to start the CLI.
+    for (let i = 0; i < 1200 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(existsSync(pidFile), `the fake claude never started: ${stderr}${stdout}`);
+    childPid = Number(readFileSync(pidFile, "utf8"));
+    child.kill("SIGINT");
+    const { code, signal } = await exited;
+    assert.equal(signal, null, stderr);
+    assert.equal(code, 130, stderr + stdout);
+    assert.match(stderr, /SIGINT: cancelling run/);
+    assert.match(stdout, /Run \S+: cancelled/);
+    assert.doesNotMatch(stdout, /Keep the first-run agent\?/, "no question after a Ctrl-C");
+    assert.match(stdout, /Kept the first-run agent \(interrupted, nothing asked\)/);
+    assert.ok(existsSync(agentFile), "the agent file stays");
+    assert.equal(alive(childPid), false, "the agent CLI is gone once run --first has exited");
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (childPid && alive(childPid)) process.kill(childPid, "SIGKILL");
     rmSync(root, { recursive: true, force: true });
   }
 });
