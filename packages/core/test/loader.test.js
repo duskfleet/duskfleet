@@ -126,6 +126,39 @@ test("a schema error in duskfleet.yaml names that file and the key (#527)", () =
   );
 });
 
+test("an empty data_dir is refused, naming the file and the key, never resolved to config/ (#649)", () => {
+  const { configDir } = makeConfig();
+  const file = path.join(configDir, "duskfleet.yaml");
+  for (const value of ['""', '"  "']) {
+    writeFileSync(file, `data_dir: ${value}\n`);
+    assert.throws(
+      () => loadConfig(configDir),
+      (err) =>
+        err instanceof ConfigFileError &&
+        err.file === file &&
+        err.message === `invalid config file ${file}: data_dir: must not be empty`,
+    );
+  }
+  writeFileSync(file, 'allowed_project_roots: [""]\n');
+  assert.throws(() => loadConfig(configDir), /allowed_project_roots\.0: must not be empty/);
+  writeFileSync(file, "data_dir:\n");
+  assert.equal(loadConfig(configDir).dataDir, path.resolve(configDir, "../data"), "null keeps the default");
+});
+
+test("an empty project path is refused, naming the file and the key, never resolved to its folder (#649)", () => {
+  const { configDir, dataDir } = makeConfig({ userProjects: 'projects:\n  blank:\n    path: ""\n' });
+  const file = path.join(dataDir, "projects.yaml");
+  assert.throws(
+    () => loadConfig(configDir),
+    (err) =>
+      err instanceof ConfigFileError &&
+      err.file === file &&
+      err.message === `invalid config file ${file}: projects.blank.path: must not be empty`,
+  );
+  writeFileSync(file, 'projects:\n  dirs:\n    path: ../p\n    add_dirs: [""]\n');
+  assert.throws(() => loadConfig(configDir), /projects\.dirs\.add_dirs\.0: must not be empty/);
+});
+
 test("a malformed agent file is skipped by name, the other agents load", () => {
   const { configDir, dataDir } = makeConfig({ agents: { good: agentFile("fine") } });
   const bad = path.join(dataDir, "agents", "bad.md");
