@@ -78,6 +78,9 @@ export function validateGate(config: DuskFleetConfig, gate: ScheduleGate, schedu
   if (!a.prompt?.trim()) throw new Error("gate.agent.prompt is required");
   if (a.budgetUsd !== undefined && !(a.budgetUsd > 0)) throw new Error("gate.agent.budget_usd must be positive");
   if (a.marker !== undefined && !a.marker.trim()) throw new Error("gate.agent.marker is empty");
+  // A blank model is dropped at run time (#604): stored, it would look pinned to a model it never uses (#660).
+  if (a.model != null && !a.model.trim())
+    throw new Error("gate.agent.model is blank; omit it to use the agent's model");
   const effortError = effortRefusal(a.effort, "gate.agent.effort", agent);
   if (effortError) throw new Error(effortError);
   const budgetError = harnessBudgetRefusal(a.budgetUsd, "gate.agent.budget_usd", agent);

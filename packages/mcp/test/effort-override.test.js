@@ -242,6 +242,27 @@ test("willResume: an edit of the schedule's effort after the failure starts fres
   assert.equal(willResume({ ...schedule, effort: "high" }, { ...agent, effort: undefined }, lastRun, false), true);
 });
 
+test("willResume: a blank schedule model matches the run startRun recorded as no model (#660)", () => {
+  const schedule = { onFailure: "resume_once", agentId: "a", projectId: "p", prompt: "go", model: "  " };
+  const lastRun = {
+    status: "failed",
+    terminationReason: "budget_exhausted",
+    claudeSessionId: "s",
+    resumedFromRunId: null,
+    agentId: "a",
+    projectId: "p",
+    prompt: "go",
+    modelRequested: null,
+  };
+  const agent = { onFailure: undefined, project: undefined };
+  assert.equal(willResume(schedule, agent, lastRun, false), true, "blank = no model, as startRun records it");
+  assert.equal(
+    willResume({ ...schedule, model: " haiku " }, agent, { ...lastRun, modelRequested: "haiku" }, false),
+    true,
+  );
+  assert.equal(willResume({ ...schedule, model: "sonnet" }, agent, lastRun, false), false, "model edited");
+});
+
 function cli(configDir, args) {
   return spawnSync(process.execPath, [cliEntry, ...args], {
     env: testEnv({ DUSKFLEET_CONFIG: configDir, DUSKFLEET_LOG_LEVEL: "warn" }),
