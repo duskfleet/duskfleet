@@ -23,9 +23,7 @@ export interface AccountAgent {
 
 /** Where an account's credentials come from: a login directory, variable names, or the CLI's default. */
 export type CredentialSource =
-  | { kind: "directory"; path: string }
-  | { kind: "variable"; names: string[] }
-  | { kind: "default" };
+  { kind: "directory"; path: string } | { kind: "variable"; names: string[] } | { kind: "default" };
 
 export interface AccountRow {
   id: string;
