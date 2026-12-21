@@ -423,7 +423,7 @@ const agentFields = {
   account: accountNameSchema
     .optional()
     .describe(
-      "Named account that pays for the runs: one of accounts: in duskfleet.yaml, bound to the agent's harness (a login directory or API key variable of that CLI). Omit for the harness's default login. An unknown account or one of another harness is refused",
+      "Named account that pays for the runs: one of accounts: in duskfleet.yaml, bound to the agent's harness (a login directory or API key variable of that CLI, or for claude a local model server such as Ollama, which needs model: and bills nobody). Omit for the harness's default login. An unknown account or one of another harness is refused",
     ),
   system_prompt: z.string().optional().describe("Appended to Claude Code's system prompt for every run of this agent"),
 };

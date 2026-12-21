@@ -20,6 +20,7 @@ import type { BillingType, RecordedCommand } from "../observability/run.js";
 import { logger } from "../util/log.js";
 import { withAccountEnv } from "./account-env.js";
 import { childEnv } from "./child-env.js";
+import { withEndpointFailure } from "./endpoint.js";
 import { CLAUDE_CAPABILITIES } from "./harness.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
 import { allowListedMcpPrefixes, missingMcpServers } from "./mcp.js";
@@ -436,6 +437,8 @@ export class ClaudeCodeExecutor implements Executor {
         });
         return second.done.then((r) => (r === RESTART ? spawnFailed("restart offered twice") : r));
       })
+      // An endpoint account's run that failed: a server that does not answer is named (issue #667).
+      .then((result) => withEndpointFailure(result, req.endpoint))
       .then((result) => (logStream?.truncated ? { ...result, logTruncated: true } : result))
       .finally(() => {
         if (timeoutTimer) clearTimeout(timeoutTimer);

@@ -285,7 +285,11 @@ export function runSilence(
 
 export type RunKind = "run" | "gate";
 
-export type BillingType = "api" | "subscription";
+/**
+ * Who pays for a run: an API key (`api`), a plan (`subscription`), or nobody (`local`, an endpoint
+ * account's model server, issue #667: never a cost, never counted by a cap or a budget).
+ */
+export type BillingType = "api" | "subscription" | "local";
 
 /** The wrap-up phase of a run, when there was one. */
 export function wrapUpPhase(run: Pick<Run, "phases">): RunPhase | null {

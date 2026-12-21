@@ -19,7 +19,7 @@ import {
   type EffortLevel,
   type ProjectDefinition,
 } from "../config/types.js";
-import { accountEnvFor, assertAgentAccount } from "../execution/account-env.js";
+import { accountEnvFor, assertAgentAccount, baseUrlGuard, isEndpointAccount } from "../execution/account-env.js";
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
@@ -574,7 +574,22 @@ export class RunManager {
     );
     if (effortError) throw new Error(effortError);
     const executor = this.harnesses.get(harness) as Executor;
-    const caps = this.harnesses.capabilities(harness) as HarnessCapabilities;
+    const accountDef = account ? this.config.accounts?.get(account) : undefined;
+    // An endpoint account (issue #667) runs on a local model server: nobody pays, so the run gets no
+    // dollar cap, no wrap-up reserve and no reported cost, whatever the harness could do elsewhere.
+    const endpoint = isEndpointAccount(accountDef) ? accountDef : null;
+    const harnessCaps = this.harnesses.capabilities(harness) as HarnessCapabilities;
+    const caps: HarnessCapabilities = endpoint
+      ? { ...harnessCaps, hardBudgetUsd: false, reportsCostUsd: false }
+      : harnessCaps;
+    if (endpoint && (agent.inheritMcp || project?.inheritMcp))
+      throw new Error(
+        `agent "${agent.id}": inherit_mcp${agent.inheritMcp ? "" : ` (set by project ${project?.id})`} is not supported on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): Claude Code disables the claude.ai connectors when an auth token is set`,
+      );
+    if (endpoint && !(input.model?.trim() || agent.model?.trim()))
+      throw new Error(
+        `agent "${agent.id}": model is required on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): a local model server has no default model`,
+      );
     if (input.resume && !caps.resumeSession)
       throw new Error(`agent "${agent.id}": resuming a session is not supported by harness ${harness}`);
     // A session belongs to the harness that created it: never hand it to another one.
@@ -599,7 +614,9 @@ export class RunManager {
           : (input.resume?.budgetField ?? null);
       if (field)
         throw new Error(
-          `agent "${agent.id}": ${field} is not supported by harness ${harness} (it cannot stop a run at a dollar budget)`,
+          endpoint
+            ? `agent "${agent.id}": ${field} is not supported on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): a local run costs nothing`
+            : `agent "${agent.id}": ${field} is not supported by harness ${harness} (it cannot stop a run at a dollar budget)`,
         );
     }
     if (agent.sandbox) {
@@ -690,7 +707,6 @@ export class RunManager {
     if (bundle) addDirs.push(bundle.dir);
     if (addDirs.length) request.addDirs = addDirs;
     // An account's `env` names reach this run only, through the same allow-list path (issue #481).
-    const accountDef = account ? this.config.accounts?.get(account) : undefined;
     const accountEnv = accountDef ? accountEnvFor(accountDef, caps) : undefined;
     const envPassthrough = mergeEnvPassthrough(
       this.config.claude.envPassthrough,
@@ -698,7 +714,10 @@ export class RunManager {
       accountEnv?.passthrough,
     );
     if (envPassthrough.length) request.envPassthrough = envPassthrough;
-    if (accountEnv) request.accountEnv = accountEnv;
+    // No account: an inherited base URL never redirects the run unless a passthrough list names it (#667).
+    const runEnv = accountEnv ?? baseUrlGuard(caps, envPassthrough);
+    if (runEnv) request.accountEnv = runEnv;
+    if (endpoint) request.endpoint = { account: endpoint.id, baseUrl: endpoint.baseUrl };
     if (agent.sandbox) {
       request.sandbox = { allowedDomains: agent.sandboxAllowedDomains ?? [] };
       if (agent.sandboxWeakerNetworkIsolation) request.sandbox.weakerNetworkIsolation = true;
@@ -769,9 +788,11 @@ export class RunManager {
       reviewReasons: [],
       resumedFromRunId: resume?.fromRun.id ?? null,
       kind,
-      billingType: null,
+      // An endpoint run is billed to nobody from the start: budgets never count it at a stand-in (#667).
+      billingType: endpoint ? "local" : null,
       // The whole cap this run may spend (main pass plus reserve): a budget's stand-in while its cost is unknown.
-      maxBudgetUsd: budget.total,
+      // None on an endpoint run (#667): there is no dollar cap and nothing to stand in for.
+      maxBudgetUsd: endpoint ? null : budget.total,
       agentHash,
       projectAgentHash,
       claudeCodeVersion: null,
@@ -890,7 +911,7 @@ export class RunManager {
       this.transition(run, "running", {
         startedAt: new Date().toISOString(),
         command: handle.command,
-        billingType: handle.billingType ?? null,
+        billingType: endpoint ? "local" : (handle.billingType ?? null),
       });
     } catch (err) {
       // The child is up but the row could not be marked running (a locked database, typically).

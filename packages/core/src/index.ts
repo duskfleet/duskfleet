@@ -92,6 +92,7 @@ export {
   writeGlobalFile,
 } from "./config/global-file.js";
 export {
+  baseUrlProblem,
   ConfigFileError,
   type ConfigLocation,
   ConfigNotFoundError,
@@ -174,6 +175,9 @@ export {
   accountEnvFor,
   accountRefusal,
   assertAgentAccount,
+  baseUrlGuard,
+  ENDPOINT_TOKEN_PLACEHOLDER,
+  isEndpointAccount,
   withAccountEnv,
 } from "./execution/account-env.js";
 export {
@@ -243,6 +247,13 @@ export {
   cursorUsage,
   ingestCursorLine,
 } from "./execution/cursor-stream.js";
+export {
+  ENDPOINT_PROBE_TIMEOUT_MS,
+  type EndpointProbe,
+  endpointModels,
+  probeEndpoint,
+  withEndpointFailure,
+} from "./execution/endpoint.js";
 export {
   assertAgentFitsHarness,
   builtinHarnesses,

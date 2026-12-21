@@ -170,14 +170,17 @@ export class BudgetRepository {
    * closed by a process on an older build (cost_status left NULL) counts too, and not on
    * started_at, which a spawned child can lack (the write to running failed, an orphan swept
    * while pending). A run that provably launched nothing (the executor refused before spawning)
-   * is closed with cost 0 by RunManager and is not in this set. Same scope rule as spentSince.
+   * is closed with cost 0 by RunManager and is not in this set, nor is a run on an endpoint account
+   * (`billing_type = 'local'`, set at insert, issue #667): nobody pays for it, so nothing stands in
+   * for its cost. Same scope rule as spentSince.
    */
   unknownCostSince(
     b: Pick<Budget, "scope" | "scopeId">,
     sinceIso: string,
     projectPath: string | null = null,
   ): UnknownCostRow[] {
-    const unknown = "(status IN ('pending', 'running') OR cost_usd IS NULL) AND created_at >= ?";
+    const unknown =
+      "(status IN ('pending', 'running') OR cost_usd IS NULL) AND COALESCE(billing_type, '') <> 'local' AND created_at >= ?";
     const select = "SELECT id, agent_id, status, phases_json, max_budget_usd FROM runs WHERE";
     let rows: Array<{
       id: string;

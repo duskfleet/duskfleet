@@ -218,6 +218,11 @@ CLI's default login, as before: same command, same agent hash.
 | `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
 | `cursor` | refused | refused | the default login only |
 
+Nobody pays when the account is an endpoint (`base_url`, `claude` only): the run goes to a model
+server on your machine, such as Ollama, and is recorded as billing type `local`, with tokens and no
+cost. Such an agent needs `model:` and cannot set `inherit_mcp` or a dollar field
+([Local models](configuration.md#local-models-base_url)).
+
 An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
 refused at create / update and when a run starts, with the field named. The run records its account
 (`account` in `get_run`, `list_runs`, `run-info`; `agent@account` in `duskfleet runs`). A session

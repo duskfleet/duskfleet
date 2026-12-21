@@ -1,0 +1,350 @@
+/**
+ * Endpoint accounts (issue #667): `base_url` on a Claude account sends its runs to a local model
+ * server (Ollama). The load checks, the refusals (no model, inherit_mcp, dollar fields), the child
+ * environment of an endpoint run and of the plain run after it (no leak either way), the recorded
+ * billing (`local`, no cost, nothing counted by a budget), the failure code when the server is down,
+ * and the doctor entry against a local HTTP stub. Fake CLIs only, no real Ollama.
+ */
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import "./helpers.js";
+import {
+  accountRefusal,
+  baseUrlProblem,
+  builtinHarnesses,
+  ClaudeCodeExecutor,
+  ConfigFileError,
+  createAgentFromFields,
+  failureFix,
+  HarnessRegistry,
+  loadConfig,
+  openDatabase,
+  RunManager,
+  RunRepository,
+} from "@duskfleet/core";
+import { accountsReport, probeEndpointAccounts, renderDoctor } from "../dist/render/index.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const fakeClaude = path.join(here, "fake-claude.js");
+
+/** A stand-in for `ollama serve`: its version and its models, nothing else. */
+async function startStub(models = ["qwen3.5:latest"]) {
+  const server = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/version") return res.end(JSON.stringify({ version: "0.40.15" }));
+    if (req.url === "/api/tags") return res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
+}
+
+/** A URL nothing listens on. */
+async function deadUrl() {
+  const stub = await startStub();
+  await stub.close();
+  return stub.url;
+}
+
+const AGENTS = {
+  local: "permission_mode: dontAsk\naccount: ollama-local\nmodel: qwen3.5",
+  "local-missing-model": "permission_mode: dontAsk\naccount: ollama-local\nmodel: llama9",
+  "local-down": "permission_mode: dontAsk\naccount: ollama-down\nmodel: qwen3.5",
+  "local-no-model": "permission_mode: dontAsk\naccount: ollama-local",
+  "local-mcp": "permission_mode: dontAsk\naccount: ollama-local\nmodel: qwen3.5\ninherit_mcp: true",
+  "local-budget": "permission_mode: dontAsk\naccount: ollama-local\nmodel: qwen3.5\nmax_budget_usd: 1",
+  plain: "permission_mode: dontAsk",
+};
+
+function writeConfig(root, extra) {
+  const configDir = path.join(root, "config");
+  mkdirSync(path.join(configDir, "agents"), { recursive: true });
+  writeFileSync(path.join(configDir, "duskfleet.yaml"), writeConfigText(root, extra));
+  return configDir;
+}
+
+/** duskfleet.yaml with the fake claude; `extra` lines follow `claude:` (indented ones belong to it). */
+function writeConfigText(root, extra) {
+  return [
+    "data_dir: ../data",
+    `allowed_project_roots: ["${root}"]`,
+    "claude:",
+    `  binary: "${fakeClaude}"`,
+    "  default_max_budget_usd: 2",
+    ...extra,
+    "",
+  ].join("\n");
+}
+
+async function setup() {
+  const stub = await startStub();
+  const down = await deadUrl();
+  const root = mkdtempSync(path.join(tmpdir(), "duskfleet-endpoint-"));
+  const configDir = writeConfig(root, [
+    "accounts:",
+    `  ollama-local: { harness: claude, base_url: "${stub.url}/" }`,
+    `  ollama-down: { harness: claude, base_url: "${down}" }`,
+  ]);
+  for (const [id, frontmatter] of Object.entries(AGENTS))
+    writeFileSync(path.join(configDir, "agents", `${id}.md`), `---\n${frontmatter}\n---\nBe brief.\n`);
+  const project = path.join(root, "project");
+  mkdirSync(project);
+  const config = loadConfig(configDir);
+  const db = openDatabase(config.dataDir);
+  const registry = new HarnessRegistry([
+    new ClaudeCodeExecutor({ binary: fakeClaude, strictMcpConfig: true, allowBypassPermissions: false }),
+  ]);
+  const runs = new RunManager(config, new RunRepository(db), registry);
+  const saved = { ...process.env };
+  // What the service's environment may hold: a key, a login directory and a base URL of its own.
+  const inherited = {
+    ANTHROPIC_API_KEY: "test-key-not-a-secret",
+    CLAUDE_CONFIG_DIR: path.join(root, "inherited"),
+    ANTHROPIC_BASE_URL: "http://inherited.invalid",
+  };
+  Object.assign(process.env, inherited);
+  const cleanup = async () => {
+    for (const key of Object.keys(inherited)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    runs.shutdown();
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+    await stub.close();
+  };
+  const run = async (agentId, prompt = "env-endpoint") =>
+    runs.waitForRun((await runs.startRun({ agentId, projectPath: realpathSync(project), prompt })).id, 15_000);
+  return { root, stub, down, config, configDir, db, runs, registry, run, project: realpathSync(project), cleanup };
+}
+
+test("base_url loads as an endpoint account, trailing slash dropped; a bad one is refused at load", async () => {
+  const t = await setup();
+  try {
+    assert.deepEqual(t.config.accounts.get("ollama-local"), {
+      id: "ollama-local",
+      harness: "claude",
+      baseUrl: t.stub.url,
+    });
+  } finally {
+    await t.cleanup();
+  }
+  for (const [line, pattern] of [
+    ["  x: { harness: claude, base_url: localhost }", /accounts\.x\.base_url: .*not a URL|must be http/],
+    ["  x: { harness: claude, base_url: ftp://host }", /must be http or https/],
+    ["  x: { harness: claude, base_url: http://me:pw@host }", /must not carry credentials/],
+    [
+      "  x: { harness: claude, base_url: http://host, env: [ANTHROPIC_API_KEY] }",
+      /cannot be combined with home or env/,
+    ],
+  ]) {
+    const root = mkdtempSync(path.join(tmpdir(), "duskfleet-endpoint-"));
+    try {
+      assert.throws(
+        () => loadConfig(writeConfig(root, ["accounts:", line])),
+        (err) => err instanceof ConfigFileError && pattern.test(err.message),
+        line,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+  assert.equal(baseUrlProblem("http://localhost:11434"), null);
+  assert.equal(baseUrlProblem("https://gpu-box.lan:11434"), null);
+});
+
+test("an endpoint run talks to the server with a placeholder token, no vendor credential, no dollar cap", async () => {
+  const t = await setup();
+  try {
+    const local = await t.run("local");
+    assert.equal(local.status, "completed");
+    assert.equal(
+      local.resultText,
+      `ANTHROPIC_BASE_URL ${t.stub.url}; ANTHROPIC_AUTH_TOKEN duskfleet-local; ANTHROPIC_API_KEY unset; CLAUDE_CONFIG_DIR unset; max-budget-usd none`,
+    );
+    assert.equal(local.account, "ollama-local");
+
+    // The plain run after it: none of the endpoint's variables, and the inherited base URL dropped.
+    const plain = await t.run("plain");
+    assert.equal(
+      plain.resultText,
+      `ANTHROPIC_BASE_URL unset; ANTHROPIC_AUTH_TOKEN unset; ANTHROPIC_API_KEY set; CLAUDE_CONFIG_DIR ${path.join(t.root, "inherited")}; max-budget-usd 1.5`,
+    );
+    assert.equal(plain.billingType, "api");
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a base URL named in env_passthrough still reaches a run without an account", async () => {
+  const t = await setup();
+  try {
+    const yaml = path.join(t.configDir, "duskfleet.yaml");
+    writeFileSync(
+      yaml,
+      writeConfigText(t.root, [
+        '  env_passthrough: ["ANTHROPIC_BASE_URL"]',
+        "accounts:",
+        `  ollama-local: { harness: claude, base_url: "${t.stub.url}" }`,
+        `  ollama-down: { harness: claude, base_url: "${t.down}" }`,
+      ]),
+    );
+    const plain = await t.run("plain");
+    assert.match(plain.resultText, /^ANTHROPIC_BASE_URL http:\/\/inherited\.invalid;/);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("an endpoint run is billed to nobody: no cost recorded, nothing counted by a budget", async () => {
+  const t = await setup();
+  try {
+    // fake-claude reports total_cost_usd 0.0123, as Claude Code reports a cost for a local model.
+    const local = await t.run("local");
+    assert.equal(local.costUsd, null, "the reported dollar figure is fiction: never recorded");
+    assert.equal(local.costStatus, "unpriced");
+    assert.equal(local.billingType, "local");
+    assert.equal(local.maxBudgetUsd, null);
+    assert.ok(local.inputTokens > 0, "the tokens are kept");
+    const row = t.db.prepare("SELECT billing_type, cost_usd, max_budget_usd FROM runs WHERE id = ?").get(local.id);
+    assert.deepEqual({ ...row }, { billing_type: "local", cost_usd: null, max_budget_usd: null });
+
+    t.runs.setBudget({ scope: "global", amountUsd: 0.01 });
+    const [s] = t.runs.budgetStatuses();
+    assert.equal(s.spentUsd, 0);
+    assert.equal(s.unpricedRuns, 0, "a local run is not an unknown cost");
+    assert.equal(s.countedUsd, 0);
+    assert.equal(s.state, "ok");
+    // The budget does not stop the next local run either.
+    assert.equal((await t.run("local")).status, "completed");
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("refusals on an endpoint account, by name, before anything is recorded", async () => {
+  const t = await setup();
+  try {
+    for (const [agentId, pattern] of [
+      ["local-no-model", /model is required on endpoint account "ollama-local"/],
+      ["local-mcp", /inherit_mcp is not supported on endpoint account "ollama-local"/],
+      ["local-budget", /max_budget_usd is not supported on endpoint account "ollama-local"/],
+    ]) {
+      await assert.rejects(t.runs.startRun({ agentId, projectPath: t.project, prompt: "x" }), pattern, agentId);
+    }
+    await assert.rejects(
+      t.runs.startRun({ agentId: "local", projectPath: t.project, prompt: "x", maxBudgetUsd: 1 }),
+      /max_budget_usd is not supported on endpoint account/,
+    );
+    assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 0);
+
+    // The same rules at create time, nothing written.
+    const reload = () => loadConfig(t.configDir);
+    for (const [fields, pattern] of [
+      [{}, /model is required/],
+      [{ model: "qwen3.5", inherit_mcp: true }, /inherit_mcp is not supported/],
+      [{ model: "qwen3.5", max_daily_cost_usd: 1 }, /max_daily_cost_usd is not supported/],
+    ]) {
+      assert.throws(
+        () =>
+          createAgentFromFields(
+            "own",
+            { id: "new-local", account: "ollama-local", system_prompt: "Hi.", ...fields },
+            t.config,
+            reload,
+            builtinHarnesses,
+          ),
+        pattern,
+      );
+      assert.equal(existsSync(path.join(t.config.userAgentsDir, "new-local.md")), false);
+    }
+    assert.equal(
+      accountRefusal({ account: "ollama-local", model: "qwen3.5" }, t.config.accounts, builtinHarnesses),
+      null,
+    );
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a failed run whose server does not answer is endpoint_unreachable, naming the account and the URL", async () => {
+  const t = await setup();
+  try {
+    const down = await t.run("local-down", "error");
+    assert.equal(down.status, "failed");
+    assert.equal(down.errorCode, "endpoint_unreachable");
+    assert.equal(down.errorFamily, "setup");
+    assert.deepEqual(down.errorDetail, { account: "ollama-down", baseUrl: t.down });
+    assert.match(failureFix(down.errorCode, down.errorDetail), /account "ollama-down" did not answer at http:\/\/127/);
+
+    // A server that answers: the failure is whatever else it was, never this code.
+    const up = await t.run("local", "error");
+    assert.equal(up.status, "failed");
+    assert.notEqual(up.errorCode, "endpoint_unreachable");
+    // A run that did not fail is never probed into a failure.
+    assert.equal((await t.run("local-down", "ok")).errorCode, null);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("doctor reports each endpoint, up or down, and the models its agents name that it lacks", async () => {
+  const t = await setup();
+  try {
+    const probes = await probeEndpointAccounts(t.config);
+    assert.equal(probes.get("ollama-local").up, true);
+    assert.equal(probes.get("ollama-local").version, "0.40.15");
+    assert.ok(probes.get("ollama-local").models.includes("qwen3.5"), "qwen3.5:latest answers to qwen3.5");
+    assert.equal(probes.get("ollama-down").up, false);
+
+    const report = accountsReport(t.config, t.registry.lookup, existsSync, {}, probes);
+    const local = report.accounts.find((a) => a.id === "ollama-local");
+    assert.equal(local.credentials, `local model server ${t.stub.url}`);
+    assert.equal(local.endpoint.up, true);
+    assert.deepEqual(local.endpoint.missingModels, [{ agentId: "local-missing-model", model: "llama9" }]);
+    assert.equal(report.accounts.find((a) => a.id === "ollama-down").endpoint.up, false);
+
+    const lines = renderDoctor(
+      {
+        node: "v24",
+        claudeBinary: "claude",
+        claudeVersion: "2",
+        path: "/bin",
+        pathDefaulted: false,
+        error: null,
+        configDir: "/c",
+        configSource: "repo",
+        configLookup: { env: null, repo: "/c", user: "/u" },
+        dataDir: "/d",
+        dataSource: "config",
+        agents: ["a"],
+        scheduler: {
+          enabled: true,
+          ticking: true,
+          holder: null,
+          service: { supported: false },
+          keepAwake: null,
+          advice: null,
+          duplicateSchedules: [],
+        },
+        unpricedRuns: [],
+        orphans: { recovered: [], advice: null },
+        accounts: report,
+      },
+      { color: false, width: 200 },
+    ).join("\n");
+    assert.match(lines, /account ollama-down: the model server at http:\/\/127\.0\.0\.1:\d+ does not answer/);
+    assert.match(lines, /agent local-missing-model names model llama9, which the server .* does not have/);
+    assert.match(lines, /ollama-local: local model server http:\/\/127\.0\.0\.1:\d+ · up \(0\.40\.15\)/);
+    // Advice, never an error: other harnesses and accounts still run.
+    assert.doesNotMatch(lines, /errors? [1-9]|· [1-9] errors?/);
+  } finally {
+    await t.cleanup();
+  }
+});

@@ -274,7 +274,12 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `execution/account-env.ts`, `runs.account` migration 36): names and paths only, never a value. The
   adapter's `accountHomeEnv` / `accountEnv` / `credentialOverrideEnv` decide; `accountRefusal` refuses
   at create / update and `startRun`. With an account the account decides the env (login dir set or
-  removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's, byte for byte.
+  removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's except an
+  inherited `ANTHROPIC_BASE_URL`, dropped unless a passthrough list names it (`baseUrlGuard`, #667).
+  An endpoint account (`base_url`, claude only, #667, `execution/endpoint.ts`) points the run at a local
+  model server (Ollama): `billing_type = 'local'` set at insert, no cost stored, no `--max-budget-usd`,
+  never in `unknownCostSince` (budgets, daily cost cap); `model:` required, `inherit_mcp` and dollar
+  fields refused; a failed run probes the server, `endpoint_unreachable` when it is down (never a text match).
 - **Opt-in sandbox** (`sandbox: true`, `execution/sandbox.ts`, issue #447): the only `--settings`
   Duskfleet passes; agents without it keep today's argv. A host without the sandbox refuses the run
   in `startRun` (never unsandboxed). Only network blocks are detectable (`remedy.kind:

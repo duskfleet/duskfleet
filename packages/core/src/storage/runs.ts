@@ -131,7 +131,10 @@ function rowToRun(r: RunRow): Run {
     reviewReasons: parseReasons(r.review_reasons_json),
     resumedFromRunId: r.resumed_from_run_id ?? null,
     kind: r.kind === "gate" ? "gate" : "run",
-    billingType: r.billing_type === "api" || r.billing_type === "subscription" ? r.billing_type : null,
+    billingType:
+      r.billing_type === "api" || r.billing_type === "subscription" || r.billing_type === "local"
+        ? r.billing_type
+        : null,
     costStatus: (COST_STATUSES as readonly string[]).includes(r.cost_status ?? "")
       ? (r.cost_status as CostStatus)
       : null,

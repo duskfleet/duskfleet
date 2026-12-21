@@ -45,12 +45,14 @@ export function fmtSplit(split: CostSplit, basis: CostBasis): string {
 }
 
 /** Tooltip for a run's cost by billing type; null when it says nothing (api is billed, unknown is unknown). */
-export function billingNote(billingType: "api" | "subscription" | null | undefined): string | null {
+export function billingNote(billingType: "api" | "subscription" | "local" | null | undefined): string | null {
   return billingType === "subscription"
     ? "Subscription run: usage at API value, included in your Claude plan, not billed"
     : billingType === "api"
       ? "API key run: billed per token"
-      : null;
+      : billingType === "local"
+        ? "Local model run: on your own model server, billed to nobody"
+        : null;
 }
 
 export function fmtTime(iso: string | null | undefined): string {

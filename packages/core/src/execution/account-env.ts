@@ -7,7 +7,9 @@
  * at create / update and at run start, never dropped. With an account, the account decides: the
  * login-directory variable is set or removed, and the variables that would put the run on another
  * credential (`credentialOverrideEnv`, e.g. ANTHROPIC_API_KEY) reach the run only when the account
- * names them. An agent without `account:` keeps today's environment.
+ * names them. An agent without `account:` keeps today's environment, except an inherited base URL
+ * (`baseUrlGuard`). An endpoint account (`base_url`, issue #667) is a local model server: no login,
+ * no key, the URL and a placeholder token set instead.
  */
 import type { AccountDefinition, DuskFleetConfig } from "../config/types.js";
 import { envNameMatches } from "./child-env.js";
@@ -23,13 +25,40 @@ export interface AccountEnv {
   drop: string[];
 }
 
-/** The agent fields an account check reads (a loaded definition or a spec). */
-type AccountFields = { harness?: string | undefined; account?: string | undefined };
+/**
+ * The agent fields an account check reads: a loaded definition (camelCase) or a spec (snake_case).
+ * The endpoint checks (issue #667) read whichever form the caller has.
+ */
+type AccountFields = {
+  harness?: string | undefined;
+  account?: string | undefined;
+  model?: string | null | undefined;
+  inheritMcp?: boolean | undefined;
+  inherit_mcp?: boolean | undefined;
+  maxBudgetUsd?: number | undefined;
+  max_budget_usd?: number | undefined;
+  wrapUpReserveUsd?: number | undefined;
+  wrap_up_reserve_usd?: number | undefined;
+  resumeBudgetUsd?: number | undefined;
+  resume_budget_usd?: number | undefined;
+  maxDailyCostUsd?: number | undefined;
+  max_daily_cost_usd?: number | undefined;
+};
+
+/** True when `account` is an endpoint account (`base_url`, issue #667): a local model server, billed to nobody. */
+export function isEndpointAccount(account: AccountDefinition | null | undefined): account is AccountDefinition & {
+  baseUrl: string;
+} {
+  return typeof account?.baseUrl === "string";
+}
 
 /**
  * Why `agent.account` cannot be used, or null when it can or is not set: an account that is not in
- * `accounts:`, one of another harness, or a `home` / `env` the harness cannot honour. An unknown
- * harness is left to `harnessRefusal`, which names it.
+ * `accounts:`, one of another harness, or a `home` / `env` / `base_url` the harness cannot honour.
+ * On an endpoint account (`base_url`): no `model:` (a local server has no default model),
+ * `inherit_mcp` (Claude Code disables the claude.ai connectors when an auth token is set), and the
+ * dollar fields (a local run costs nothing, so a dollar cap would be fiction). An unknown harness is
+ * left to `harnessRefusal`, which names it.
  */
 export function accountRefusal(
   agent: AccountFields,
@@ -49,6 +78,24 @@ export function accountRefusal(
     return `account "${account.id}": accounts.${account.id}.home is not supported by harness ${name} (only its default login)`;
   if (account.env?.length && !caps.accountEnv)
     return `account "${account.id}": accounts.${account.id}.env is not supported by harness ${name} (only its default login)`;
+  if (isEndpointAccount(account)) {
+    if (!caps.accountBaseUrl)
+      return `account "${account.id}": accounts.${account.id}.base_url is not supported by harness ${name}`;
+    const on = `on endpoint account "${account.id}" (${account.baseUrl})`;
+    if (!agent.model?.trim())
+      return `model is required ${on}: a local model server has no default model, name one it serves (e.g. qwen3.5)`;
+    if (agent.inheritMcp === true || agent.inherit_mcp === true)
+      return `inherit_mcp is not supported ${on}: Claude Code disables the claude.ai connectors when an auth token is set`;
+    const dollars: [string, unknown][] = [
+      ["max_budget_usd", agent.maxBudgetUsd ?? agent.max_budget_usd],
+      ["wrap_up_reserve_usd", agent.wrapUpReserveUsd ?? agent.wrap_up_reserve_usd],
+      ["resume_budget_usd", agent.resumeBudgetUsd ?? agent.resume_budget_usd],
+      ["max_daily_cost_usd", agent.maxDailyCostUsd ?? agent.max_daily_cost_usd],
+    ];
+    for (const [field, value] of dollars)
+      if (value !== undefined && value !== null)
+        return `${field} is not supported ${on}: a local run costs nothing, so a dollar cap would never mean anything (use timeout_minutes or max_daily_runs)`;
+  }
   return null;
 }
 
@@ -76,7 +123,30 @@ export function accountEnvFor(account: AccountDefinition, caps: HarnessCapabilit
     else drop.push(caps.accountHomeEnv);
   }
   for (const name of caps.credentialOverrideEnv ?? []) if (!passthrough.includes(name)) drop.push(name);
+  // An endpoint account (issue #667): every credential above is dropped (no `env`), then the server
+  // and a placeholder token are set, so the CLI sends nothing of the vendor's and no login is read.
+  if (isEndpointAccount(account) && caps.accountBaseUrl) {
+    set[caps.accountBaseUrl.urlEnv] = account.baseUrl;
+    set[caps.accountBaseUrl.tokenEnv] = ENDPOINT_TOKEN_PLACEHOLDER;
+  }
   return { passthrough, set, drop };
+}
+
+/**
+ * The token an endpoint run sends (issue #667). Ollama ignores it; Claude Code needs one to skip its
+ * own login. Not a secret: a fixed word.
+ */
+export const ENDPOINT_TOKEN_PLACEHOLDER = "duskfleet-local";
+
+/**
+ * A run with no account on a harness with endpoint accounts (issue #667): an inherited base URL
+ * (`ANTHROPIC_*` is in the default allow-list) would silently send the run to another server. It is
+ * removed unless a passthrough list names it exactly. Null when there is nothing to remove.
+ */
+export function baseUrlGuard(caps: HarnessCapabilities, envPassthrough: readonly string[]): AccountEnv | null {
+  const urlEnv = caps.accountBaseUrl?.urlEnv;
+  if (!urlEnv || envPassthrough.includes(urlEnv)) return null;
+  return { passthrough: [], set: {}, drop: [urlEnv] };
 }
 
 /** `env` (a filtered child environment) with the account's changes applied. A new object. */

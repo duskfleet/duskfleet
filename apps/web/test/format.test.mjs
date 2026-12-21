@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fmtBytes, fmtSplit, runTitle, shortModel, shortPath, tildePath, tildeText } from "../lib/format.ts";
+import {
+  billingNote,
+  fmtBytes,
+  fmtSplit,
+  runTitle,
+  shortModel,
+  shortPath,
+  tildePath,
+  tildeText,
+} from "../lib/format.ts";
 import { badgeVerdict } from "../lib/status.ts";
 
 test("runTitle takes the first non-empty line and strips markdown markers", () => {
@@ -97,6 +106,13 @@ test("shortModel turns full model ids into family and version", () => {
   assert.equal(shortModel(null), "default");
   assert.equal(shortModel(undefined), "default");
   assert.equal(shortModel(""), "default");
+});
+
+test("billingNote names who pays: an API key, a plan, nobody (a local model, #667), or says nothing", () => {
+  assert.match(billingNote("api"), /billed per token/);
+  assert.match(billingNote("subscription"), /not billed/);
+  assert.match(billingNote("local"), /billed to nobody/);
+  assert.equal(billingNote(null), null);
 });
 
 test("fmtSplit shows the side the basis names, and both apart when mixed", () => {

@@ -101,6 +101,12 @@ export interface HarnessCapabilities {
    * A run with an account gets them only when the account's `env` names them.
    */
   credentialOverrideEnv?: readonly string[];
+  /**
+   * Endpoint accounts (issue #667): the variable that points the CLI at another model server
+   * (`urlEnv`, set from the account's `base_url`) and the one that carries the placeholder token it
+   * needs to send no vendor credential (`tokenEnv`). Absent = an account with `base_url` is refused.
+   */
+  accountBaseUrl?: { urlEnv: string; tokenEnv: string };
 }
 
 /** Capability names, in the order `doctor` and the docs list them. */
@@ -150,6 +156,8 @@ export const CLAUDE_CAPABILITIES: HarnessCapabilities = Object.freeze({
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
   ],
+  // Verified on Claude Code 2.1.353 against Ollama 0.40.15 (docs/harnesses.md "Local models").
+  accountBaseUrl: { urlEnv: "ANTHROPIC_BASE_URL", tokenEnv: "ANTHROPIC_AUTH_TOKEN" },
 });
 
 /** Name of the GitHub Copilot CLI harness (issue #446). */

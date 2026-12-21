@@ -131,11 +131,44 @@ accounts:
   run as the harness's variable (`CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `CODEX_HOME`). Not on `cursor`.
 - `env`: names of variables passed to this account's runs only, from the environment of the process
   that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor`.
+- `base_url` (`claude` only): an endpoint account, a model server on your machine instead of the
+  vendor's API, such as [Ollama](https://ollama.com) since 0.14. `http` or `https`, no
+  `user:pass@`, no query; not combined with `home` or `env`. See below.
 - An account with neither is the CLI's default login. A value that looks like a secret refuses the file.
 
 An agent picks one with `account:` ([Who pays for a run](agents.md#who-pays-for-a-run-harness-account-model)).
 `duskfleet doctor` lists every account with its harness, where its credentials come from, whether
 that directory exists or the variable is set (never its value), and the agents on it.
+
+#### Local models (`base_url`)
+
+```yaml
+accounts:
+  ollama-local: { harness: claude, base_url: http://localhost:11434 }
+```
+
+A run on this account gets `ANTHROPIC_BASE_URL` set to the URL and `ANTHROPIC_AUTH_TOKEN` set to a
+fixed placeholder (`duskfleet-local`); `ANTHROPIC_API_KEY`, `CLAUDE_CONFIG_DIR` and the other
+credential variables of the table in [Who pays for a run](agents.md#who-pays-for-a-run-harness-account-model)
+never reach it. Its agents:
+
+- must set `model:` to a model the server has (`qwen3.5`, `qwen3-coder:30b`): a local server has no
+  default model;
+- cannot set `inherit_mcp: true` (Claude Code turns the claude.ai connectors off when an auth token
+  is set), nor `max_budget_usd`, `wrap_up_reserve_usd`, `resume_budget_usd` or
+  `max_daily_cost_usd`: nobody pays, so a dollar cap means nothing. `max_daily_runs` and
+  `timeout_minutes` apply as usual; size the timeout for a local model, which is far slower.
+
+All of these are refused at create / update and at run start, with the field named. The run is
+recorded with billing type `local`, its tokens and no cost (`cost_status: unpriced`): Claude Code
+reports a dollar figure for a local model, which is never stored. A `local` run never counts in a
+monthly budget or a daily cost cap, not even under `unpriced_policy: count`, and adds nothing to the
+cost totals. `duskfleet doctor` asks each endpoint `GET /api/version` and `GET /api/tags` (no model
+call) and warns when the server does not answer or lacks a model an agent names.
+
+Without an account, an `ANTHROPIC_BASE_URL` in the environment of the process that runs Duskfleet no
+longer reaches Claude Code runs (it would silently send every run to another server). Name it in
+`claude.env_passthrough` or the agent's `env_passthrough` to keep it.
 
 ## Projects: `config/projects.yaml` (optional)
 
