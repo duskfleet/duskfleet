@@ -116,3 +116,12 @@ test("CostTable: the find field filters on the server render too", () => {
   const none = render([row("alpha")], { q: "zzz" });
   assert.match(none, /No agent matches\./);
 });
+
+test("CostTable: a row with a mark shows a 16 px agent mark before its name", () => {
+  const html = render([row("alpha", { mark: { state: "none", ground: null, figure: "orchid" } })]);
+  assert.match(
+    html,
+    /<a href="\/agents\/alpha" class="ct-name"><span class="agent-named"><svg class="agent-mark mark-none ground-night figure-orchid" width="16"/,
+  );
+  assert.doesNotMatch(render([row("alpha")]), /agent-mark/);
+});

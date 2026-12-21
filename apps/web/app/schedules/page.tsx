@@ -8,6 +8,7 @@ import {
   type ScheduleOutcome,
 } from "@duskfleet/core";
 import Link from "next/link";
+import { AgentNamed } from "@/components/AgentMark";
 import { CopyButton } from "@/components/CopyButton";
 import { CronSummary } from "@/components/CronSummary";
 import { EffortTag } from "@/components/EffortTag";
@@ -17,6 +18,7 @@ import { ScheduleActions } from "@/components/ScheduleActions";
 import { SchedulesNote } from "@/components/SchedulesNote";
 import { cliCommand, installServiceCommand } from "@/lib/cli";
 import {
+  agentMarks,
   firingTotals,
   install,
   listSchedules,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/data";
 import { effortView } from "@/lib/effort";
 import { fmtCost, fmtRelative, fmtTime, runTitle } from "@/lib/format";
+import { markFor } from "@/lib/marks";
 
 const HOLDER_LABEL: Record<string, string> = {
   serve: "service",
@@ -94,6 +97,7 @@ function verdictOf(outcome: ScheduleOutcome, run: RunSummary | null): Verdict {
 
 export default function SchedulesPage() {
   const schedules = listSchedules();
+  const marks = agentMarks();
   const enabled = schedulerEnabled();
   const lease = schedulerLease();
   const leaseLive = lease ? new Date(lease.expiresAt).getTime() > Date.now() : false;
@@ -272,9 +276,11 @@ export default function SchedulesPage() {
                       <div className="sched-head">
                         <div className="title-row">
                           <h3>
-                            <Link href={`/agents#${encodeURIComponent(s.agentId)}`} title={`Agent ${s.agentId}`}>
-                              {s.agentId}
-                            </Link>
+                            <AgentNamed mark={markFor(marks, s.agentId, s.effectiveProjectId)} size={16}>
+                              <Link href={`/agents#${encodeURIComponent(s.agentId)}`} title={`Agent ${s.agentId}`}>
+                                {s.agentId}
+                              </Link>
+                            </AgentNamed>
                           </h3>
                           <span
                             className={`badge ${s.enabled ? "completed" : "cancelled"}`}
@@ -357,7 +363,12 @@ export default function SchedulesPage() {
                               <span className="sep">·</span>
                               {/* DS-35 label: the agent's harness mark, then the schedule's model and its
                                   effort, else its agent's; no level = no tag */}
-                              <RunsOn info={s.harnessInfo} model={s.model ?? null} effort={effort.level}>
+                              <RunsOn
+                                info={s.harnessInfo}
+                                model={s.model ?? null}
+                                effort={effort.level}
+                                account={s.accountInfo}
+                              >
                                 {(s.model || effort.level) && (
                                   <span className="model-effort">
                                     {s.model && <span className="model">{s.model}</span>}

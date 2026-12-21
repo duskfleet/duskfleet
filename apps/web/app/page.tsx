@@ -7,6 +7,7 @@ import { RunTable } from "@/components/RunTable";
 import { UsageTile } from "@/components/UsageTile";
 import {
   activeRuns,
+  agentMarks,
   budgetAlerts,
   listAgents,
   listProjects,
@@ -66,6 +67,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
   const limit = Math.min(Math.max(Number(one(sp.limit)) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const projects = listProjects();
   const agents = listAgents();
+  const marks = agentMarks();
   // Unknown values are ignored rather than filtering everything out.
   const projectIds = many(sp.project).filter((id) => projects.some((p) => p.id === id));
   const agentIds = many(sp.agent);
@@ -394,7 +396,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
           <h2>
             Running <span className="count">{running.length}</span>
           </h2>
-          <RunTable runs={running} emptyText="" />
+          <RunTable runs={running} emptyText="" marks={marks} />
         </>
       ) : (
         <h2>
@@ -415,6 +417,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
       <RunTable
         ended
         runs={recent}
+        marks={marks}
         emptyText={
           filtered
             ? "No runs match this filter."

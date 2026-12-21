@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { MarkView } from "@/lib/marks";
+import { AgentNamed } from "../AgentMark";
 import { LinkMark } from "../LinkMark";
 
 export type CostTableRow = {
@@ -23,6 +25,8 @@ export type CostTableRow = {
   nameHref: string | null;
   /** Where the runs count goes; null = plain text. */
   runsHref: string | null;
+  /** The agent mark before the name (DS-37), split by agent only. */
+  mark?: MarkView;
 };
 
 export type CostSplitOption = { key: string; label: string; href: string; on: boolean };
@@ -147,11 +151,23 @@ export function CostTable({
         <span className={`ct-swatch${r.tone ? ` tone-${r.tone}` : ""}`} aria-hidden="true" />
         {r.nameHref ? (
           <a href={r.nameHref} className="ct-name" title={r.title}>
-            {r.label}
+            {r.mark ? (
+              <AgentNamed mark={r.mark} size={16}>
+                {r.label}
+              </AgentNamed>
+            ) : (
+              r.label
+            )}
           </a>
         ) : (
           <span className="ct-name" title={r.title}>
-            {r.label}
+            {r.mark ? (
+              <AgentNamed mark={r.mark} size={16}>
+                {r.label}
+              </AgentNamed>
+            ) : (
+              r.label
+            )}
           </span>
         )}
         <span className="ct-num">{r.spent}</span>

@@ -16,8 +16,9 @@ import {
   timesText,
   toggleTick,
 } from "@/lib/costs";
-import { cli, costs, finishedRunsBy, listProjects, monthSpend, scopeBudget } from "@/lib/data";
+import { agentMarks, cli, costs, finishedRunsBy, listProjects, monthSpend, scopeBudget } from "@/lib/data";
 import { fmtCost, fmtInt, shortModel } from "@/lib/format";
+import { markFor } from "@/lib/marks";
 import {
   bucketLabel,
   granularityText,
@@ -177,6 +178,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   }
 
   // ---- table ----
+  // DS-37: the agent mark before each agent name (split by agent only)
+  const marks = by === "agent" ? agentMarks() : null;
   const tableRows: CostTableRow[] = rows.map((r) => {
     const rank = ticked.indexOf(r.key);
     return {
@@ -192,6 +195,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       tickHref: costsHref({ [by]: toggleTick(ticked, r.key, rows).map((k) => (k ? urlKey(k) : k)) } as Next),
       nameHref: nameHref(r.key),
       runsHref: runsHref(r.key),
+      ...(marks ? { mark: markFor(marks, r.key) } : {}),
     };
   });
   const splits: CostSplitOption[] = COST_SPLITS.map((b) => ({

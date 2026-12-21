@@ -3,7 +3,7 @@ import { AttentionEmpty, AttentionSections, AttentionSeen, AttentionSummary } fr
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { MarkSeenButton, SeenToast } from "@/components/SeenControls";
 import { type AttentionItem, dismissableKeys } from "@/lib/attention";
-import { attentionView } from "@/lib/data";
+import { agentMarks, attentionView } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,7 @@ export default function AttentionPage() {
       {unseen.length === 0 ? (
         <AttentionEmpty now={now} total={view.total} />
       ) : (
-        <AttentionSections sections={view.sections} now={now} />
+        <AttentionSections sections={view.sections} now={now} marks={agentMarks()} />
       )}
       <AttentionSeen items={view.seen} now={now} open={unseen.length > 0} />
       <SeenToast />

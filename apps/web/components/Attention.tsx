@@ -19,6 +19,8 @@ import {
   type Tone,
 } from "@/lib/attention";
 import { fmtClock, shortModel } from "@/lib/format";
+import { type MarkLookup, type MarkView, markFor } from "@/lib/marks";
+import { AgentNamed } from "./AgentMark";
 
 /**
  * DS-28 /attention (Direction B, sections by kind): one table per kind at 1280, stacked cards at
@@ -94,17 +96,26 @@ function Main({
   narrow,
   newSince,
   now,
+  mark,
 }: {
   title: string;
   detail: string;
   narrow?: string;
   newSince?: string;
   now: number;
+  /** The agent mark before the title (DS-37), 16 px. */
+  mark?: MarkView | undefined;
 }) {
   return (
     <td className="c-main">
       <div className="att-title">
-        {title}
+        {mark ? (
+          <AgentNamed mark={mark} size={16}>
+            {title}
+          </AgentNamed>
+        ) : (
+          title
+        )}
         {newSince && <NewSinceSeen at={newSince} now={now} />}
       </div>
       <div className="att-detail">
@@ -167,13 +178,19 @@ function LoginRows({ item, now }: { item: LoginItem; now: number }) {
   );
 }
 
-function RunRowItem({ item, now }: { item: RunItem; now: number }) {
+function RunRowItem({ item, now, mark }: { item: RunItem; now: number; mark?: MarkView | undefined }) {
   return (
     <tr className="att-row">
       <td className="c-badge">
         <KindChip tone={item.tone}>{item.badge}</KindChip>
       </td>
-      <Main title={`${item.agentId} · ${item.project}`} detail={item.detail} newSince={item.newSinceSeen} now={now} />
+      <Main
+        mark={mark}
+        title={`${item.agentId} · ${item.project}`}
+        detail={item.detail}
+        newSince={item.newSinceSeen}
+        now={now}
+      />
       <td className="c-meta mono">{item.model ? shortModel(item.model) : "–"}</td>
       <td className="c-meta num mono">{minutes(item.durationMs)}</td>
       <td className="c-when num">{fmtClock(item.at, now)}</td>
@@ -183,7 +200,7 @@ function RunRowItem({ item, now }: { item: RunItem; now: number }) {
   );
 }
 
-function ScheduleRow({ item, now }: { item: ScheduleItem; now: number }) {
+function ScheduleRow({ item, now, mark }: { item: ScheduleItem; now: number; mark?: MarkView | undefined }) {
   const next = item.nextAt ? fmtClock(item.nextAt, now) : "–";
   return (
     <tr className="att-row">
@@ -191,6 +208,7 @@ function ScheduleRow({ item, now }: { item: ScheduleItem; now: number }) {
         <KindChip tone={item.tone}>{item.badge}</KindChip>
       </td>
       <Main
+        mark={mark}
         title={`${item.name} · ${item.agentId}`}
         detail={item.detail}
         narrow={`Next fire if resumed: ${next}`}
@@ -222,13 +240,13 @@ function BudgetRow({ item, now }: { item: BudgetItem; now: number }) {
 }
 
 /** A skipped agent file: no link (the fix is editing the file), no seen toggle (leaves when it loads). */
-function AgentFileRow({ item, now }: { item: AgentFileItem; now: number }) {
+function AgentFileRow({ item, now, mark }: { item: AgentFileItem; now: number; mark?: MarkView | undefined }) {
   return (
     <tr className="att-row tint-bad">
       <td className="c-badge">
         <KindChip tone={item.tone}>{item.badge}</KindChip>
       </td>
-      <Main title={`${item.agentId} · ${item.file}`} detail={item.detail} now={now} />
+      <Main mark={mark} title={`${item.agentId} · ${item.file}`} detail={item.detail} now={now} />
       <td className="c-meta">{item.source}</td>
       <td className="c-act" />
       <SeenCell item={item} />
@@ -236,13 +254,19 @@ function AgentFileRow({ item, now }: { item: AgentFileItem; now: number }) {
   );
 }
 
-function PersonaRow({ item, now }: { item: PersonaItem; now: number }) {
+function PersonaRow({ item, now, mark }: { item: PersonaItem; now: number; mark?: MarkView | undefined }) {
   return (
     <tr className="att-row">
       <td className="c-badge">
         <KindChip tone={item.tone}>{item.badge}</KindChip>
       </td>
-      <Main title={`${item.name} · ${item.agentId}`} detail={item.detail} newSince={item.newSinceSeen} now={now} />
+      <Main
+        mark={mark}
+        title={`${item.name} · ${item.agentId}`}
+        detail={item.detail}
+        newSince={item.newSinceSeen}
+        now={now}
+      />
       <td className="c-when num">{fmtClock(item.at, now)}</td>
       <Act href={`/runs/${item.runId}`}>Open run</Act>
       <SeenCell item={item} />
@@ -250,13 +274,19 @@ function PersonaRow({ item, now }: { item: PersonaItem; now: number }) {
   );
 }
 
-function BusyRow({ item, now }: { item: BusyItem; now: number }) {
+function BusyRow({ item, now, mark }: { item: BusyItem; now: number; mark?: MarkView | undefined }) {
   return (
     <tr className="att-row">
       <td className="c-badge">
         <KindChip tone={item.tone}>{item.badge}</KindChip>
       </td>
-      <Main title={`${item.name} · ${item.agentId}`} detail={item.detail} newSince={item.newSinceSeen} now={now} />
+      <Main
+        mark={mark}
+        title={`${item.name} · ${item.agentId}`}
+        detail={item.detail}
+        newSince={item.newSinceSeen}
+        now={now}
+      />
       <td className="c-when num">{fmtClock(item.at, now)}</td>
       <Act href={`/schedules#${item.scheduleId}`}>Open schedule</Act>
       <SeenCell item={item} />
@@ -264,28 +294,38 @@ function BusyRow({ item, now }: { item: BusyItem; now: number }) {
   );
 }
 
-function Row({ item, now }: { item: AttentionItem; now: number }) {
+function Row({ item, now, marks }: { item: AttentionItem; now: number; marks?: MarkLookup | undefined }) {
+  const mark = marks && "agentId" in item ? markFor(marks, item.agentId) : undefined;
   switch (item.kind) {
     case "login":
       return <LoginRows item={item} now={now} />;
     case "files":
-      return <AgentFileRow item={item} now={now} />;
+      return <AgentFileRow item={item} now={now} mark={mark} />;
     case "failed":
     case "review":
-      return <RunRowItem item={item} now={now} />;
+      return <RunRowItem item={item} now={now} mark={mark} />;
     case "schedules":
-      return <ScheduleRow item={item} now={now} />;
+      return <ScheduleRow item={item} now={now} mark={mark} />;
     case "personas":
-      return <PersonaRow item={item} now={now} />;
+      return <PersonaRow item={item} now={now} mark={mark} />;
     case "budgets":
       return <BudgetRow item={item} now={now} />;
     case "busy":
-      return <BusyRow item={item} now={now} />;
+      return <BusyRow item={item} now={now} mark={mark} />;
   }
 }
 
 /** The unseen items' sections in their fixed order, one table each, with "Mark section seen". */
-export function AttentionSections({ sections, now }: { sections: AttentionSection[]; now: number }) {
+export function AttentionSections({
+  sections,
+  now,
+  marks,
+}: {
+  sections: AttentionSection[];
+  now: number;
+  /** The agent marks (DS-37): a 16 px mark before the agent of each row. */
+  marks?: MarkLookup | undefined;
+}) {
   return (
     <>
       {sections.map((s) => {
@@ -322,7 +362,7 @@ export function AttentionSections({ sections, now }: { sections: AttentionSectio
               </thead>
               <tbody>
                 {items.map((item) => (
-                  <Row key={item.key} item={item} now={now} />
+                  <Row key={item.key} item={item} now={now} marks={marks} />
                 ))}
               </tbody>
             </table>

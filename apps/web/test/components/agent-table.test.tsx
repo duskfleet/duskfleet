@@ -105,3 +105,12 @@ test("AgentTable: the find field keeps ?q= and the page's params; no match says 
   assert.match(html, /<li class="at-empty">No agent matches\.<\/li>/);
   assert.doesNotMatch(html, /data-agent="alpha"/);
 });
+
+test("AgentTable: the legend carries the agent mark, 16 px, before the id", () => {
+  const html = render([row("alpha", { mark: { state: "skipped", ground: null, figure: "chalk" } })]);
+  assert.match(
+    html,
+    /<span class="at-id"><span class="agent-named"><svg class="agent-mark mark-skipped" width="16"[\s\S]*?<span>alpha<\/span>/,
+  );
+  assert.doesNotMatch(render([row("alpha")]), /agent-mark/);
+});

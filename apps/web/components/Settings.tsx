@@ -27,7 +27,7 @@ function plural(n: number, one: string, many = `${one}s`): string {
 
 // ---- section frame: collapsible card with a header and an optional footer --------------------
 
-function Section({
+export function Section({
   id,
   title,
   blurb,

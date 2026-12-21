@@ -145,6 +145,26 @@ test("a malformed agent file is skipped by name, the other agents load", () => {
   assert.deepEqual(loadConfig(configDir).skippedAgents, [], "a fixed file loads again");
 });
 
+test("a hand-written agent file with a blank model is skipped, never run with --model blank (#619)", () => {
+  const { configDir, dataDir } = makeConfig({
+    agents: { blank: agentFile("builtin blank", "model: haiku\n") },
+    userAgents: {
+      blank: agentFile("user blank", 'model: "   "\n'),
+      tabs: agentFile("tabs", 'model: "\\t"\n'),
+      empty: agentFile("empty", 'model: ""\n'),
+      ok: agentFile("ok", "model: haiku\n"),
+    },
+  });
+  const config = loadConfig(configDir);
+  assert.deepEqual([...config.agents.keys()], ["ok"], "the builtin of the same id is not a fallback");
+  assert.equal(config.agents.get("ok").model, "haiku", "a valid model is kept as is");
+  const byId = new Map(config.skippedAgents.map((s) => [s.id, s]));
+  assert.deepEqual([...byId.keys()].sort(), ["blank", "empty", "tabs"]);
+  assert.match(byId.get("blank").error, /model/);
+  assert.match(byId.get("tabs").error, /model/);
+  assert.equal(byId.get("blank").sourcePath, path.join(dataDir, "agents", "blank.md"));
+});
+
 test("a misspelled frontmatter key skips the file, naming the key and the one it meant (#503)", () => {
   const { configDir } = makeConfig({
     agents: { typo: agentFile("builtin typo", "max_budget_usd: 0.1\n") },

@@ -13,6 +13,7 @@ import {
 } from "@duskfleet/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AgentNamed } from "@/components/AgentMark";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CopyButton } from "@/components/CopyButton";
 import { EffortTag } from "@/components/EffortTag";
@@ -22,7 +23,7 @@ import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { RunsOn } from "@/components/RunsOn";
 import { StatusBadge } from "@/components/StatusBadge";
-import { adjacentRuns, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
+import { adjacentRuns, agentMarks, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
 import { deniedLabel, markDenied } from "@/lib/denied";
 import { effortView, runEffortCaption } from "@/lib/effort";
 import {
@@ -40,7 +41,8 @@ import {
   tildeText,
   WRAP_UP_RESERVE_RULE,
 } from "@/lib/format";
-import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { agentChangedSinceRun, DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { markFor } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +107,15 @@ export default async function RunPage({
   // The agent as defined now; null when it was deleted or renamed since the run.
   const agent = agentSummary(run.agentId);
   const agentDescription = agent?.description ?? "";
+  // DS-37: the agent mark, at 45 % when the agent was deleted since the run
+  const mark = markFor(agentMarks(), run.agentId, run.projectId);
+  // The agent's current harness and account against the ones stored on this run (#499).
+  const agentChanged =
+    agent !== null &&
+    agentChangedSinceRun(
+      { harness: agent.harness, account: agent.account },
+      { harness: run.harness, account: run.account ?? null },
+    );
   const started = run.startedAt ?? run.createdAt;
   const tokensIn = run.inputTokens ?? null;
   const tokensOut = run.outputTokens ?? null;
@@ -120,7 +131,9 @@ export default async function RunPage({
         <div className="crumbs">
           <Link href="/">Runs</Link>
           <span className="sep">/</span>
-          <Link href={`/?agent=${encodeURIComponent(run.agentId)}`}>{run.agentId}</Link>
+          <AgentNamed mark={mark} size={16}>
+            <Link href={`/?agent=${encodeURIComponent(run.agentId)}`}>{run.agentId}</Link>
+          </AgentNamed>
           <span className="sep">/</span>
           <span title={run.projectPath}>{project}</span>
           <span className="nav-runs">
@@ -160,24 +173,28 @@ export default async function RunPage({
         <div className="meta-row">
           <StatusBadge run={run} />
           <span className="sep">·</span>
-          <Link
-            href={`/agents#${encodeURIComponent(run.agentId)}`}
-            title={
-              agent
-                ? `${agent.id}${agent.claudeAgent ? ` → ${agent.claudeAgent}` : ""}`
-                : `${run.agentId} is no longer defined`
-            }
-          >
-            {agent?.name ?? run.agentId}
-          </Link>
+          <AgentNamed mark={mark} size={20}>
+            <Link
+              href={`/agents#${encodeURIComponent(run.agentId)}`}
+              title={
+                agent
+                  ? `${agent.id}${agent.claudeAgent ? ` → ${agent.claudeAgent}` : ""}`
+                  : `${run.agentId} is no longer defined`
+              }
+            >
+              {agent?.name ?? run.agentId}
+            </Link>
+          </AgentNamed>
           <span className="sep">·</span>
           <span title={run.projectPath}>{project}</span>
           <span className="sep">·</span>
-          {/* DS-35: the harness the run was recorded with (runs.harness), then its model and effort */}
+          {/* DS-35: the harness and account the run was recorded with (runs.harness, runs.account),
+              then its model and effort */}
           <RunsOn
             info={{ name: run.harness || DEFAULT_HARNESS_NAME, missing: null }}
             model={shortModel(run.modelUsed ?? run.modelRequested)}
             effort={effort.level}
+            account={run.account ? { name: run.account, missing: null } : null}
           >
             <span className="model-effort">
               <span className="pill model" title={run.modelUsed ?? run.modelRequested ?? "CLI default"}>
@@ -206,6 +223,19 @@ export default async function RunPage({
             </>
           )}
         </div>
+        {agent && agentChanged && (
+          <p className="runs-on-changed">
+            Agent now runs on{" "}
+            <RunsOn
+              info={{ name: agent.harness, missing: null }}
+              model={agent.model ? shortModel(agent.model) : "default"}
+              account={agent.account ? { name: agent.account, missing: null } : null}
+            >
+              <code>{agent.model ? shortModel(agent.model) : "default"}</code>
+            </RunsOn>{" "}
+            (changed after this run)
+          </p>
+        )}
         {effortCaption && <p className="effort-caption">{effortCaption}</p>}
         {agentDescription && <p className="agent-desc">{agentDescription}</p>}
       </div>

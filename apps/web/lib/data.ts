@@ -2,7 +2,8 @@
  * Server-only data access for the dashboard. Reads the same config/ and
  * data/duskfleet.db the MCP server uses. The dashboard never mutates runs;
  * cancelling goes through the MCP server (cancel_run) or the CLI. Its writes
- * are server actions on user agent files (app/agents/actions.ts), on
+ * are server actions on user agent files (app/agents/actions.ts), on the mark colours
+ * (app/agents/colour-actions.ts), on
  * schedule rows (app/schedules/actions.ts), on config/duskfleet.yaml
  * (app/settings/actions.ts) and on the Alerts "seen" marks (app/attention/actions.ts),
  * all on the core API.
@@ -13,14 +14,17 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  AGENT_COLOURS,
   AttentionAckRepository,
   agentBudget,
   type BudgetStatus,
   budgetForScope,
   budgetStatuses,
+  ColourRepository,
   type CostSeries,
   type CostSplit,
   type CostSplitBy,
+  type CostStatus,
   claudeCodeAddArgs,
   compareProjectAgent,
   costSeries,
@@ -34,12 +38,14 @@ import {
   loadAgentDir,
   loadConfig,
   MIXED_MODEL,
+  markColours,
   mcpServerConfig,
   NEEDS_REVIEW_SQL,
   nextFire,
   type OutcomeSeries,
   openDatabase,
   outcomeSeries,
+  PROJECT_COLOURS,
   type ProjectAgentInfo,
   parseCron,
   type ReviewReason,
@@ -64,6 +70,7 @@ import {
   utcDayStart,
   utcMonthStart,
 } from "@duskfleet/core";
+import { type AccountsView, accountLocation, accountsView } from "./accounts";
 import {
   ATTENTION_WINDOW_MS,
   type AttentionPersonaChange,
@@ -73,8 +80,11 @@ import {
   attentionSections,
 } from "./attention";
 import { cliCommand, detectInstall, type Install, usableMcpEntry } from "./cli";
-import { DEFAULT_HARNESS_NAME, type HostHarnesses, harnessInfo } from "./harness";
+import { type CostStatusCounts, sumCostStatus } from "./cost-cell";
+import { tildePath } from "./format";
+import { type AccountInfo, DEFAULT_HARNESS_NAME, type HostHarnesses, harnessInfo } from "./harness";
 import { linkTarget } from "./link-target";
+import { type MarkLookup, markLookup, type PickerOption, pickerOptions } from "./marks";
 import { type QuotaReset, type QuotaResetRow, quotaResets } from "./quota";
 import { ACTIVE_SQL, ACTIVE_STATUSES, RUNNING_COUNT_SQL } from "./running";
 import { costModel, listScoped, scopeList } from "./scope";
@@ -192,15 +202,30 @@ function resolveLink(
  * live run refreshing every 3 s does not read every linked project's agents.
  * `description` joins the agent's and the linked agent's, without repeating one.
  */
-export function agentSummary(
-  id: string,
-): { id: string; name: string; claudeAgent: string | null; description: string } | null {
+export function agentSummary(id: string): {
+  id: string;
+  name: string;
+  claudeAgent: string | null;
+  description: string;
+  /** What the agent runs on now (the run page's "changed after this run" line, #499). */
+  harness: string;
+  model: string | null;
+  account: string | null;
+} | null {
   const cfg = config();
   const a = cfg.agents.get(id);
   if (!a) return null;
   const linked = a.claudeAgent ? resolveLink(cfg, new Map(), a, a.claudeAgent) : null;
   const parts = [a.description, linked?.description].filter((d): d is string => Boolean(d));
-  return { id: a.id, name: a.name, claudeAgent: a.claudeAgent ?? null, description: [...new Set(parts)].join(" · ") };
+  return {
+    id: a.id,
+    name: a.name,
+    claudeAgent: a.claudeAgent ?? null,
+    description: [...new Set(parts)].join(" · "),
+    harness: a.harness || DEFAULT_HARNESS_NAME,
+    model: a.model ?? linked?.model ?? null,
+    account: a.account ?? null,
+  };
 }
 
 /** An agent file as the dashboard names it: repo-relative, `~/...`, or absolute. */
@@ -276,7 +301,63 @@ export function listAgents() {
       modelSource,
       /** The agent CLI it runs on (`harness:`, else claude) and whether this host can start it. */
       harnessInfo: harnessInfo(a.harness, host),
+      /** Its named account (`account:`) and whether the credentials are on this host; null = default login. */
+      accountInfo: agentAccountInfo(a.account, cfg),
     };
+  });
+}
+
+/**
+ * The account segment of an agent's label (#499): null without `account:` (the CLI's default login).
+ * An account missing from `accounts:` is the agent's own refusal (doctor, the run), shown here as
+ * credentials not found so the label never claims it is fine.
+ */
+export function agentAccountInfo(account: string | undefined, cfg: DuskFleetConfig = config()): AccountInfo | null {
+  if (account === undefined) return null;
+  const def = cfg.accounts?.get(account);
+  if (!def) return { name: account, missing: `account ${account} is not in accounts: of duskfleet.yaml` };
+  return { name: account, missing: accountLocation(def, existsSync, process.env).missing };
+}
+
+/** The read-only Accounts section of Settings (#499): `accounts:` of duskfleet.yaml with this month's spend. */
+export function accountsSection(cfg: DuskFleetConfig = config()): AccountsView {
+  const month = new Map<string, { usd: number; status: CostStatus }>();
+  const ids = [...(cfg.accounts?.keys() ?? [])];
+  if (ids.length) {
+    const rows = services()
+      .db.prepare(
+        `SELECT account,
+                COALESCE(SUM(cost_usd), 0)                         AS usd,
+                COALESCE(SUM(${COST_STATUS_SQL} = 'reported'), 0)  AS reported_runs,
+                COALESCE(SUM(${COST_STATUS_SQL} = 'estimated'), 0) AS estimated_runs,
+                COALESCE(SUM(${COST_STATUS_SQL} = 'unpriced'), 0)  AS unpriced_runs
+         FROM runs WHERE account IS NOT NULL AND created_at >= ? GROUP BY account`,
+      )
+      .all(utcMonthStart(new Date())) as Array<{
+      account: string;
+      usd: number;
+      reported_runs: number;
+      estimated_runs: number;
+      unpriced_runs: number;
+    }>;
+    for (const r of rows)
+      month.set(r.account, {
+        usd: r.usd,
+        status: sumCostStatus({
+          reportedRuns: r.reported_runs,
+          estimatedRuns: r.estimated_runs,
+          unpricedRuns: r.unpriced_runs,
+        }),
+      });
+  }
+  return accountsView({
+    accounts: [...(cfg.accounts?.values() ?? [])],
+    agents: [...cfg.agents.values()],
+    exists: existsSync,
+    env: process.env,
+    displayPath: (p) => tildePath(p, homeDir()),
+    month,
+    defaultHarness: DEFAULT_HARNESS_NAME,
   });
 }
 
@@ -586,6 +667,8 @@ export interface AgentWindow {
   needsReviewToday: number;
   costUsd: number;
   cost: CostSplit;
+  /** Runs (gates included, as the cost) by cost status: the Cost/Cell of the sum (#499). */
+  costStatus: CostStatusCounts;
   /** Runs per UTC day, oldest first, today last: `days` entries (the sparklines). */
   runsByDay: number[];
   costByDay: number[];
@@ -613,7 +696,10 @@ export function agentWindows(days: number, agentId?: string): Map<string, AgentW
               COALESCE(SUM(kind = 'run' AND status = 'completed' AND NOT ${NEEDS_REVIEW_SQL}), 0) AS clean,
               COALESCE(SUM(kind = 'run' AND ${NEEDS_REVIEW_SQL}), 0)                        AS needs_review,
               COALESCE(SUM(cost_usd), 0)                                     AS cost_usd,
-              COALESCE(SUM(${API_COST_SQL}), 0)                              AS cost_api
+              COALESCE(SUM(${API_COST_SQL}), 0)                              AS cost_api,
+              COALESCE(SUM(${COST_STATUS_SQL} = 'reported'), 0)              AS reported_runs,
+              COALESCE(SUM(${COST_STATUS_SQL} = 'estimated'), 0)             AS estimated_runs,
+              COALESCE(SUM(${COST_STATUS_SQL} = 'unpriced'), 0)              AS unpriced_runs
        FROM runs WHERE created_at >= ? ${agentId ? "AND agent_id = ?" : ""}
        GROUP BY agent_id, day`,
     )
@@ -626,6 +712,9 @@ export function agentWindows(days: number, agentId?: string): Map<string, AgentW
     needs_review: number;
     cost_usd: number;
     cost_api: number;
+    reported_runs: number;
+    estimated_runs: number;
+    unpriced_runs: number;
   }>;
   const out = new Map<string, AgentWindow & { costApi: number }>();
   for (const r of rows) {
@@ -641,6 +730,7 @@ export function agentWindows(days: number, agentId?: string): Map<string, AgentW
         costUsd: 0,
         costApi: 0,
         cost: { apiUsd: 0, subscriptionUsd: 0 },
+        costStatus: { reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 },
         runsByDay: new Array<number>(days).fill(0),
         costByDay: new Array<number>(days).fill(0),
       };
@@ -655,6 +745,9 @@ export function agentWindows(days: number, agentId?: string): Map<string, AgentW
     if (i === days - 1) w.needsReviewToday += r.needs_review;
     w.costUsd += r.cost_usd;
     w.costApi += r.cost_api;
+    w.costStatus.reportedRuns += r.reported_runs;
+    w.costStatus.estimatedRuns += r.estimated_runs;
+    w.costStatus.unpricedRuns += r.unpriced_runs;
     w.runsByDay[i] = (w.runsByDay[i] ?? 0) + r.runs;
     w.costByDay[i] = (w.costByDay[i] ?? 0) + r.cost_usd;
   }
@@ -869,6 +962,16 @@ export interface Overview {
 /** billing_type = 'api' is billed; anything else (subscription, or not recorded) is API value. */
 const API_COST_SQL = "CASE WHEN billing_type = 'api' THEN cost_usd END";
 
+/**
+ * A run's cost status in SQL, as the Cost/Cell reads it (#499, `runCostStatus`): the stored
+ * `cost_status`; a row older than it (NULL) reads as the dashboard always read it: billing_type
+ * 'api' reported, else estimated; no cost and no status is unpriced for an ended run (rows older
+ * than migration 25) and NULL, in no bucket, for a pending or running one.
+ */
+const COST_STATUS_SQL = `CASE WHEN cost_usd IS NULL THEN COALESCE(cost_status,
+                         CASE WHEN status IN ('pending', 'running') THEN NULL ELSE 'unpriced' END)
+                       ELSE COALESCE(cost_status, CASE WHEN billing_type = 'api' THEN 'reported' ELSE 'estimated' END) END`;
+
 // Rounded to a millionth: float noise of the subtraction must not read as a mixed view.
 const split = (total: number, apiUsd: number): CostSplit => ({
   apiUsd,
@@ -994,8 +1097,7 @@ export function usageWindow(
     values.push(...set);
   }
   const at = "COALESCE(started_at, created_at)";
-  const status = `CASE WHEN cost_usd IS NULL THEN cost_status
-                       ELSE COALESCE(cost_status, CASE WHEN billing_type = 'api' THEN 'reported' ELSE 'estimated' END) END`;
+  const status = COST_STATUS_SQL;
   const r = db
     .prepare(
       `SELECT COALESCE(SUM(${at} >= ?), 0)                                                    AS runs,
@@ -1164,6 +1266,8 @@ export function listSchedules() {
       idle7d,
       /** The harness of the schedule's agent; null when the agent is not loaded (its own warning says so). */
       harnessInfo: cfg.agents.has(s.agentId) ? harnessInfo(cfg.agents.get(s.agentId)?.harness, host) : null,
+      /** The schedule's agent's named account (#499); null = its CLI's default login or agent not loaded. */
+      accountInfo: agentAccountInfo(cfg.agents.get(s.agentId)?.account, cfg),
       /** The schedule's agent's own `effort:` (null = none; undefined = agent not loaded). */
       agentEffort: cfg.agents.has(s.agentId) ? (cfg.agents.get(s.agentId)?.effort ?? null) : undefined,
     };
@@ -1280,6 +1384,62 @@ function personaChanges(
     });
   }
   return out;
+}
+
+/** Every agent's and project's mark colours (core `markColours`: stored, or the default on read). */
+function resolvedMarks(cfg: DuskFleetConfig = config()) {
+  return markColours(new ColourRepository(services().db), cfg);
+}
+
+/** The agent mark of every loaded or skipped agent, and every project's ground (DS-37). A pure read. */
+export function agentMarks(): MarkLookup {
+  const cfg = config();
+  return markLookup(
+    resolvedMarks(cfg),
+    (cfg.skippedAgents ?? []).map((s) => s.id),
+  );
+}
+
+export interface ColourPickerModel {
+  kind: "project" | "agent";
+  id: string;
+  /** The agent's project ground (null = the night tile); the project's own colour for a project. */
+  ground: string | null;
+  options: PickerOption[];
+  /** The agents (or projects) sharing the subject's colour. */
+  sharedWith: string[];
+}
+
+/** The project popover's swatches: the 6 grounds, each with the other projects that use it. */
+export function projectColourPicker(projectId: string): ColourPickerModel | null {
+  const marks = resolvedMarks();
+  const p = marks.projects.get(projectId);
+  if (!p) return null;
+  const others = [...marks.projects.values()].filter((o) => o.id !== projectId).map((o) => [o.id, o.colour] as const);
+  return {
+    kind: "project",
+    id: projectId,
+    ground: p.colour,
+    options: pickerOptions(PROJECT_COLOURS, p.colour, others),
+    sharedWith: p.sharedWith,
+  };
+}
+
+/** The agent popover's swatches: the 8 figures, each with the other agents of its project that use it. */
+export function agentColourPicker(agentId: string): ColourPickerModel | null {
+  const marks = resolvedMarks();
+  const a = marks.agents.get(agentId);
+  if (!a) return null;
+  const others = [...marks.agents.values()]
+    .filter((o) => o.id !== agentId && o.project === a.project)
+    .map((o) => [o.id, o.colour] as const);
+  return {
+    kind: "agent",
+    id: agentId,
+    ground: a.ground,
+    options: pickerOptions(AGENT_COLOURS, a.colour, others),
+    sharedWith: a.sharedWith,
+  };
 }
 
 /** The "seen" marks of the Alerts items (migration 29); written only by app/attention/actions.ts. */

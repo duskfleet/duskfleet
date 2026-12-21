@@ -127,7 +127,11 @@ test("RunTable: a clean row, badge, title link, agent and project, model, durati
   );
   assert.match(html, /<span class="pill model" title="claude-haiku-4-5-20251001">haiku 4.5<\/span>/);
   assert.match(html, /<td class="num col-duration">1m 35s<\/td><td class="num col-turns">12<\/td>/);
-  assert.match(html, /<td class="num" title="[^"]*">\$0\.042<\/td>/);
+  // a subscription run: the Cost/Cell's estimated state (#499)
+  assert.match(
+    html,
+    /<td class="num" title="[^"]*"><span class="cost-cell cost-estimated" [^>]*><span class="cost-value">~\$0\.042<\/span><span class="cost-note">estimated<\/span><\/span><\/td>/,
+  );
   assert.deepEqual(flags(html), []);
 });
 
@@ -301,4 +305,19 @@ test("RunTable: the cost column says what the costs are, billed, API value or bo
     renderToStaticMarkup(<RunTable runs={[run({ modelUsed: null, modelRequested: null })]} emptyText="" />),
     /<span class="pill model" title="CLI default">default<\/span>/,
   );
+});
+
+test("RunTable: with marks, a 20 px agent mark before the agent id; a deleted agent's at 45 %", () => {
+  const marks = {
+    agents: { "df-ui-developer": { state: "project" as const, ground: "teal", figure: "lime" } },
+    projects: { demo: "teal" },
+  };
+  const html = renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" marks={marks} />);
+  assert.match(
+    html,
+    /<div class="where"><span class="agent-named"><svg class="agent-mark mark-project ground-teal figure-lime" width="20" height="20"[^>]*aria-hidden="true"/,
+  );
+  const gone = renderToStaticMarkup(<RunTable runs={[run({ agentId: "old" })]} emptyText="" marks={marks} />);
+  assert.match(gone, /class="agent-mark mark-deleted ground-teal figure-chalk"/);
+  assert.doesNotMatch(renderToStaticMarkup(<RunTable runs={[run()]} emptyText="" />), /agent-mark/);
 });

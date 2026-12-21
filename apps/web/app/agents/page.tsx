@@ -1,25 +1,32 @@
 import path from "node:path";
 import { isBudgetPause } from "@duskfleet/core";
 import Link from "next/link";
+import { AgentMark, ProjectSwatch } from "@/components/AgentMark";
 import { AgentStatus } from "@/components/AgentStatus";
+import { ColourPicker } from "@/components/ColourPicker";
+import { CostCell } from "@/components/CostCell";
 import { EffortTag } from "@/components/EffortTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunsOn } from "@/components/RunsOn";
 import { Spark } from "@/components/Spark";
 import { type AgentState, agentState, cleanTone } from "@/lib/agents";
+import { sumCostStatus } from "@/lib/cost-cell";
 import {
   type AgentStats,
   type AgentWindow,
+  agentMarks,
   agentStats,
   agentWindows,
   listAgents,
   listProjects,
   listSchedules,
   projectAgentsFor,
+  projectColourPicker,
 } from "@/lib/data";
 import { effortView } from "@/lib/effort";
-import { fmtAgo, fmtCost, fmtPct, fmtTime, shortModel } from "@/lib/format";
+import { fmtAgo, fmtPct, fmtTime, shortModel } from "@/lib/format";
+import { type MarkView, markFor } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +67,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const projects = [...listProjects()].sort((a, b) => a.id.localeCompare(b.id));
   const stats = new Map(agentStats().map((s) => [s.agentId, s]));
   const weeks = agentWindows(7);
+  const marks = agentMarks();
   const schedulesByAgent = new Map<string, string[]>();
   const autoPaused = new Set<string>();
   for (const s of listSchedules()) {
@@ -134,7 +142,9 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     ...projects.map((p) => ({ key: p.id, label: "Project", id: p.id as string | null })),
   ]
     .map((g) => ({ ...g, rows: shown.filter((r) => groupOf(r.agent) === g.key) }))
-    .filter((g) => g.rows.length > 0);
+    .filter((g) => g.rows.length > 0)
+    // "Any project" has neither a swatch nor a picker
+    .map((g) => ({ ...g, picker: g.id ? projectColourPicker(g.id) : null }));
 
   const projectOptions: MultiSelectOption[] = [
     { value: ANY, label: "any project", title: "Agents bound to no registered project" },
@@ -291,10 +301,20 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
 
       {groups.map((g) => (
         <section key={g.key} className="agent-section">
-          <h2>
+          <h2 className="agent-group-head">
+            {g.id && Object.hasOwn(marks.projects, g.id) && <ProjectSwatch ground={marks.projects[g.id] as string} />}
             {g.label}
             {g.id && <code className="h2-id">{g.id}</code>}
             <span className="count">{g.rows.length}</span>
+            {g.picker && (
+              <ColourPicker
+                kind="project"
+                id={g.picker.id}
+                ground={g.picker.ground}
+                options={g.picker.options}
+                sharedWith={g.picker.sharedWith}
+              />
+            )}
           </h2>
           <table className="agent-table">
             <thead>
@@ -313,7 +333,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             </thead>
             <tbody>
               {g.rows.map((r) => (
-                <AgentRow key={r.agent.id} row={r} />
+                <AgentRow key={r.agent.id} row={r} mark={markFor(marks, r.agent.id)} />
               ))}
             </tbody>
           </table>
@@ -347,7 +367,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
  * DS-21 `Agent/Row`: one markup for both widths. Wide, a table row of 8 cells; under 720 px the
  * CSS lays the same cells out as a 4-line block, each number with its column label above it.
  */
-function AgentRow({ row: r }: { row: Row }) {
+function AgentRow({ row: r, mark }: { row: Row; mark: MarkView }) {
   const a = r.agent;
   const w = r.week;
   const runsHref = `/?agent=${encodeURIComponent(a.id)}${a.project ? `&project=${encodeURIComponent(a.project)}` : ""}`;
@@ -361,6 +381,7 @@ function AgentRow({ row: r }: { row: Row }) {
       </td>
       <td className="ar-agent">
         <div className="ar-name">
+          <AgentMark mark={mark} size={20} />
           <Link href={`/agents/${encodeURIComponent(a.id)}`} className="ar-id" title={a.name !== a.id ? a.name : a.id}>
             {a.id}
           </Link>
@@ -375,6 +396,7 @@ function AgentRow({ row: r }: { row: Row }) {
           info={a.harnessInfo}
           model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
           effort={a.effort}
+          account={a.accountInfo}
         >
           <span className="model-effort">
             {a.effectiveModel ? (
@@ -406,7 +428,12 @@ function AgentRow({ row: r }: { row: Row }) {
       </td>
       <td className="ar-cost">
         <span className="ar-l">Cost 7d</span>
-        <span className="ar-v">{fmtCost(w?.costUsd ?? 0)}</span>
+        <span className="ar-v">
+          <CostCell
+            usd={w?.costUsd ?? 0}
+            status={sumCostStatus(w?.costStatus ?? { reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 })}
+          />
+        </span>
       </td>
       <td className="ar-last">
         <span className="ar-l">Last run</span>
