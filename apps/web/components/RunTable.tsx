@@ -15,6 +15,8 @@ import {
   shortModel,
 } from "@/lib/format";
 import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { type MarkLookup, markFor } from "@/lib/marks";
+import { AgentNamed } from "./AgentMark";
 import { CostCell } from "./CostCell";
 import { EffortTag } from "./EffortTag";
 import { LinkMark } from "./LinkMark";
@@ -54,10 +56,13 @@ export function RunTable({
   runs,
   emptyText,
   ended = false,
+  marks,
 }: {
   runs: RunWithProject[];
   emptyText: string;
   ended?: boolean;
+  /** The agent marks (DS-37): a 20 px mark before the agent id of the `where` line. */
+  marks?: MarkLookup;
 }) {
   if (runs.length === 0) return <div className="empty">{emptyText}</div>;
   // The column says what the listed costs are: billed, API value, or both.
@@ -124,7 +129,13 @@ export function RunTable({
                     <Link href={href}>{runLabel(r)}</Link>
                   </div>
                   <div className="where">
-                    <Link href={`/?agent=${encodeURIComponent(r.agentId)}`}>{r.agentId}</Link>
+                    {marks ? (
+                      <AgentNamed mark={markFor(marks, r.agentId, r.projectId)} size={20}>
+                        <Link href={`/?agent=${encodeURIComponent(r.agentId)}`}>{r.agentId}</Link>
+                      </AgentNamed>
+                    ) : (
+                      <Link href={`/?agent=${encodeURIComponent(r.agentId)}`}>{r.agentId}</Link>
+                    )}
                     <span className="sep">·</span>
                     <span title={r.projectPath}>{r.projectLabel}</span>
                     {silence && (

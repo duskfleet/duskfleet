@@ -13,6 +13,7 @@ import {
 } from "@duskfleet/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AgentNamed } from "@/components/AgentMark";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CopyButton } from "@/components/CopyButton";
 import { EffortTag } from "@/components/EffortTag";
@@ -22,7 +23,7 @@ import { LogFacts } from "@/components/LogFacts";
 import { Prose } from "@/components/Prose";
 import { RunsOn } from "@/components/RunsOn";
 import { StatusBadge } from "@/components/StatusBadge";
-import { adjacentRuns, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
+import { adjacentRuns, agentMarks, agentSummary, cli, config, getRun, homeDir, projectLabel } from "@/lib/data";
 import { deniedLabel, markDenied } from "@/lib/denied";
 import { effortView, runEffortCaption } from "@/lib/effort";
 import {
@@ -41,6 +42,7 @@ import {
   WRAP_UP_RESERVE_RULE,
 } from "@/lib/format";
 import { agentChangedSinceRun, DEFAULT_HARNESS_NAME } from "@/lib/harness";
+import { markFor } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +107,8 @@ export default async function RunPage({
   // The agent as defined now; null when it was deleted or renamed since the run.
   const agent = agentSummary(run.agentId);
   const agentDescription = agent?.description ?? "";
+  // DS-37: the agent mark, at 45 % when the agent was deleted since the run
+  const mark = markFor(agentMarks(), run.agentId, run.projectId);
   // The agent's current harness and account against the ones stored on this run (#499).
   const agentChanged =
     agent !== null &&
@@ -127,7 +131,9 @@ export default async function RunPage({
         <div className="crumbs">
           <Link href="/">Runs</Link>
           <span className="sep">/</span>
-          <Link href={`/?agent=${encodeURIComponent(run.agentId)}`}>{run.agentId}</Link>
+          <AgentNamed mark={mark} size={16}>
+            <Link href={`/?agent=${encodeURIComponent(run.agentId)}`}>{run.agentId}</Link>
+          </AgentNamed>
           <span className="sep">/</span>
           <span title={run.projectPath}>{project}</span>
           <span className="nav-runs">
@@ -167,16 +173,18 @@ export default async function RunPage({
         <div className="meta-row">
           <StatusBadge run={run} />
           <span className="sep">·</span>
-          <Link
-            href={`/agents#${encodeURIComponent(run.agentId)}`}
-            title={
-              agent
-                ? `${agent.id}${agent.claudeAgent ? ` → ${agent.claudeAgent}` : ""}`
-                : `${run.agentId} is no longer defined`
-            }
-          >
-            {agent?.name ?? run.agentId}
-          </Link>
+          <AgentNamed mark={mark} size={20}>
+            <Link
+              href={`/agents#${encodeURIComponent(run.agentId)}`}
+              title={
+                agent
+                  ? `${agent.id}${agent.claudeAgent ? ` → ${agent.claudeAgent}` : ""}`
+                  : `${run.agentId} is no longer defined`
+              }
+            >
+              {agent?.name ?? run.agentId}
+            </Link>
+          </AgentNamed>
           <span className="sep">·</span>
           <span title={run.projectPath}>{project}</span>
           <span className="sep">·</span>

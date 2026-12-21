@@ -22,6 +22,8 @@ const STUBS = {
   "@/app/settings/actions": "test/stubs/settings-actions.js",
   // A "use server" module: it writes attention_acks through lib/data.
   "@/app/attention/actions": "test/stubs/attention-actions.js",
+  // A "use server" module: it writes mark_colours through core.
+  "@/app/agents/colour-actions": "test/stubs/colour-actions.js",
 };
 
 /** `./RunRow` -> `./RunRow.js`, `./lib` -> `./lib/index.js`, as a bundler would. */

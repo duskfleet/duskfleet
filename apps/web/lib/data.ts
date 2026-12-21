@@ -2,7 +2,8 @@
  * Server-only data access for the dashboard. Reads the same config/ and
  * data/duskfleet.db the MCP server uses. The dashboard never mutates runs;
  * cancelling goes through the MCP server (cancel_run) or the CLI. Its writes
- * are server actions on user agent files (app/agents/actions.ts), on
+ * are server actions on user agent files (app/agents/actions.ts), on the mark colours
+ * (app/agents/colour-actions.ts), on
  * schedule rows (app/schedules/actions.ts), on config/duskfleet.yaml
  * (app/settings/actions.ts) and on the Alerts "seen" marks (app/attention/actions.ts),
  * all on the core API.
@@ -13,11 +14,13 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  AGENT_COLOURS,
   AttentionAckRepository,
   agentBudget,
   type BudgetStatus,
   budgetForScope,
   budgetStatuses,
+  ColourRepository,
   type CostSeries,
   type CostSplit,
   type CostSplitBy,
@@ -35,12 +38,14 @@ import {
   loadAgentDir,
   loadConfig,
   MIXED_MODEL,
+  markColours,
   mcpServerConfig,
   NEEDS_REVIEW_SQL,
   nextFire,
   type OutcomeSeries,
   openDatabase,
   outcomeSeries,
+  PROJECT_COLOURS,
   type ProjectAgentInfo,
   parseCron,
   type ReviewReason,
@@ -79,6 +84,7 @@ import { type CostStatusCounts, sumCostStatus } from "./cost-cell";
 import { tildePath } from "./format";
 import { type AccountInfo, DEFAULT_HARNESS_NAME, type HostHarnesses, harnessInfo } from "./harness";
 import { linkTarget } from "./link-target";
+import { type MarkLookup, markLookup, type PickerOption, pickerOptions } from "./marks";
 import { type QuotaReset, type QuotaResetRow, quotaResets } from "./quota";
 import { ACTIVE_SQL, ACTIVE_STATUSES, RUNNING_COUNT_SQL } from "./running";
 import { costModel, listScoped, scopeList } from "./scope";
@@ -1378,6 +1384,62 @@ function personaChanges(
     });
   }
   return out;
+}
+
+/** Every agent's and project's mark colours (core `markColours`: stored, or the default on read). */
+function resolvedMarks(cfg: DuskFleetConfig = config()) {
+  return markColours(new ColourRepository(services().db), cfg);
+}
+
+/** The agent mark of every loaded or skipped agent, and every project's ground (DS-37). A pure read. */
+export function agentMarks(): MarkLookup {
+  const cfg = config();
+  return markLookup(
+    resolvedMarks(cfg),
+    (cfg.skippedAgents ?? []).map((s) => s.id),
+  );
+}
+
+export interface ColourPickerModel {
+  kind: "project" | "agent";
+  id: string;
+  /** The agent's project ground (null = the night tile); the project's own colour for a project. */
+  ground: string | null;
+  options: PickerOption[];
+  /** The agents (or projects) sharing the subject's colour. */
+  sharedWith: string[];
+}
+
+/** The project popover's swatches: the 6 grounds, each with the other projects that use it. */
+export function projectColourPicker(projectId: string): ColourPickerModel | null {
+  const marks = resolvedMarks();
+  const p = marks.projects.get(projectId);
+  if (!p) return null;
+  const others = [...marks.projects.values()].filter((o) => o.id !== projectId).map((o) => [o.id, o.colour] as const);
+  return {
+    kind: "project",
+    id: projectId,
+    ground: p.colour,
+    options: pickerOptions(PROJECT_COLOURS, p.colour, others),
+    sharedWith: p.sharedWith,
+  };
+}
+
+/** The agent popover's swatches: the 8 figures, each with the other agents of its project that use it. */
+export function agentColourPicker(agentId: string): ColourPickerModel | null {
+  const marks = resolvedMarks();
+  const a = marks.agents.get(agentId);
+  if (!a) return null;
+  const others = [...marks.agents.values()]
+    .filter((o) => o.id !== agentId && o.project === a.project)
+    .map((o) => [o.id, o.colour] as const);
+  return {
+    kind: "agent",
+    id: agentId,
+    ground: a.ground,
+    options: pickerOptions(AGENT_COLOURS, a.colour, others),
+    sharedWith: a.sharedWith,
+  };
 }
 
 /** The "seen" marks of the Alerts items (migration 29); written only by app/attention/actions.ts. */

@@ -738,6 +738,14 @@ same colour. In core, `setProjectColour` / `setAgentColour` (storage/colours.ts)
 the dashboard uses, and `markColours` returns every colour, including which colours are shared.
 A deleted agent's colour is removed with it, unless a builtin with the same id takes its place.
 
+In the dashboard, the mark sits before every agent name: Agents, the agent page, Runs, the run
+page, Schedules, Costs, Alerts and the Trends legend. An agent with no project stands on the
+night tile, an old run of a deleted agent shows a faded mark, and an agent file that does not
+load shows a dashed outline. Each project group on Agents has a **Colour** button for the
+project's colour, and the agent page has one for the agent's colour. A colour another project or
+agent already uses is labelled and can still be picked; **Pick for me** picks one nobody else in
+the group uses while one is free.
+
 ## Reusing agents a project already defines
 
 Projects often ship their own Claude Code agents in `.claude/agents/*.md` (persona, tools,

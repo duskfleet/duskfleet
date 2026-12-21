@@ -2,8 +2,10 @@ import { isBudgetPause, REVIEW_REASON_LABELS } from "@duskfleet/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentActions } from "@/components/AgentActions";
+import { AgentMark } from "@/components/AgentMark";
 import { AgentRunNow } from "@/components/AgentRunNow";
 import { AgentStatus } from "@/components/AgentStatus";
+import { ColourPicker } from "@/components/ColourPicker";
 import { EffortTag } from "@/components/EffortTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
@@ -12,7 +14,9 @@ import { RunTable } from "@/components/RunTable";
 import { Spark } from "@/components/Spark";
 import { agentState, cleanTone } from "@/lib/agents";
 import {
+  agentColourPicker,
   agentDetail,
+  agentMarks,
   agentRecentRuns,
   agentReviewReasons,
   agentStats,
@@ -26,6 +30,7 @@ import {
 } from "@/lib/data";
 import { effortView } from "@/lib/effort";
 import { fmtClock, fmtCost, fmtInt, fmtPct, fmtTime, shortModel, tildePath, WRAP_UP_RESERVE_RULE } from "@/lib/format";
+import { markFor } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +93,8 @@ export default async function AgentPage({ params, searchParams }: Params) {
     href: statusHref(statuses.includes(b.value) ? statuses.filter((x) => x !== b.value) : [...statuses, b.value]),
   }));
   const recent = agentRecentRuns(id, statuses, RECENT);
+  const marks = agentMarks();
+  const picker = agentColourPicker(id);
 
   const runsHref = `/?agent=${encodeURIComponent(id)}`;
   const tone = w ? cleanTone(w.clean, w.finished) : "";
@@ -112,6 +119,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
       <header className="ad-head">
         <div className="ad-title">
           <div className="ad-name-row">
+            <AgentMark mark={markFor(marks, a.id)} size={32} />
             <h1 className="ad-name">{a.id}</h1>
             <span
               className={`ac-kind ${a.claudeAgent ? "link" : ""}`}
@@ -141,6 +149,15 @@ export default async function AgentPage({ params, searchParams }: Params) {
               </span>
             )}
             <AgentStatus state={state} />
+            {picker && (
+              <ColourPicker
+                kind="agent"
+                id={picker.id}
+                ground={picker.ground}
+                options={picker.options}
+                sharedWith={picker.sharedWith}
+              />
+            )}
           </div>
           <div className="ad-meta">
             {project ? (
@@ -326,6 +343,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
               <RunTable
                 ended
                 runs={recent}
+                marks={marks}
                 emptyText={statuses.length ? "No recent run matches this status." : "This agent has no runs yet."}
               />
             </div>

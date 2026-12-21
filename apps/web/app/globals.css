@@ -58,6 +58,23 @@
   --bad-tint: light-dark(rgba(176, 44, 59, 0.05), rgba(226, 75, 90, 0.08));
   /* the Claude colour mark only (DS-35); Light is a darker tone for 3:1 on panel-2 */
   --harness-claude-mark: light-dark(#c15f3c, #d97757);
+  /* agent mark (DS-37): project grounds and agent figures, the same in both modes; every figure
+     is >= 4:1 on every ground. identity/tile is the night tile of an agent with no project. */
+  --identity-ground-indigo: #433f78;
+  --identity-ground-plum: #62406c;
+  --identity-ground-teal: #2a5e58;
+  --identity-ground-navy: #26507a;
+  --identity-ground-berry: #723a50;
+  --identity-ground-moss: #535a32;
+  --identity-figure-chalk: #f7f3ec;
+  --identity-figure-lemon: #f4ec6a;
+  --identity-figure-lime: #b9ef6e;
+  --identity-figure-aqua: #5ff0d2;
+  --identity-figure-periwinkle: #b3c2ff;
+  --identity-figure-lilac: #dcb8ff;
+  --identity-figure-orchid: #ffaef3;
+  --identity-figure-blush: #ffb8c8;
+  --identity-tile: #1b1f36;
   --run: light-dark(#1a6488, #6fc4e8);
   --run-bg: light-dark(rgba(26, 100, 136, 0.1), rgba(111, 196, 232, 0.14));
   /* Light has no drop shadow: a 1 px border-coloured edge instead */
@@ -875,6 +892,198 @@ a.stat.tile-link:active,
 }
 .harness-mark .mark-slash {
   stroke: var(--bad-ink);
+}
+
+/* agent mark (DS-37 Agent/Mark): tile = project ground, sun = agent figure, sail = a hole */
+.agent-mark {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  --am-ground: var(--identity-tile);
+  --am-figure: var(--identity-figure-chalk);
+}
+.agent-mark .am-tile {
+  fill: var(--am-ground);
+}
+.agent-mark .am-sun {
+  fill: var(--am-figure);
+}
+.agent-mark .am-edge {
+  stroke: var(--border-strong);
+}
+.agent-mark.mark-deleted {
+  opacity: 0.45;
+}
+.agent-mark.mark-skipped .am-sun {
+  fill: var(--border-strong);
+}
+.ground-night {
+  --am-ground: var(--identity-tile);
+}
+.ground-indigo {
+  --am-ground: var(--identity-ground-indigo);
+}
+.ground-plum {
+  --am-ground: var(--identity-ground-plum);
+}
+.ground-teal {
+  --am-ground: var(--identity-ground-teal);
+}
+.ground-navy {
+  --am-ground: var(--identity-ground-navy);
+}
+.ground-berry {
+  --am-ground: var(--identity-ground-berry);
+}
+.ground-moss {
+  --am-ground: var(--identity-ground-moss);
+}
+.figure-chalk {
+  --am-figure: var(--identity-figure-chalk);
+}
+.figure-lemon {
+  --am-figure: var(--identity-figure-lemon);
+}
+.figure-lime {
+  --am-figure: var(--identity-figure-lime);
+}
+.figure-aqua {
+  --am-figure: var(--identity-figure-aqua);
+}
+.figure-periwinkle {
+  --am-figure: var(--identity-figure-periwinkle);
+}
+.figure-lilac {
+  --am-figure: var(--identity-figure-lilac);
+}
+.figure-orchid {
+  --am-figure: var(--identity-figure-orchid);
+}
+.figure-blush {
+  --am-figure: var(--identity-figure-blush);
+}
+/* the mark before an agent name: 6 px gap, the name truncates, never the mark */
+.agent-named {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.agent-named > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-swatch {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--am-ground);
+}
+
+/* the two colour pickers (DS-37): a "Colour" button and its popover */
+.colour-btn {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.colour-btn:hover {
+  color: var(--text);
+}
+.colour-pop {
+  width: min(430px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  font-weight: 500;
+}
+.colour-pop h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+.colour-pop .cp-note {
+  margin: 8px 0 12px;
+  color: var(--muted);
+}
+.colour-pop .cp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.colour-pop .cp-grid.figures {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.colour-pop .cp-option {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.colour-pop .cp-option:hover {
+  background: var(--panel-2);
+}
+.colour-pop .cp-option[aria-pressed="true"] {
+  border-color: var(--text);
+}
+.colour-pop .cp-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--am-ground);
+}
+.colour-pop .cp-name {
+  font-family: var(--font-mono);
+}
+.colour-pop .cp-used {
+  color: var(--faint);
+}
+.colour-pop .cp-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.colour-pop .cp-foot button {
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.colour-pop .cp-error {
+  color: var(--bad-ink);
 }
 .runs-on-harness {
   font-family: var(--font-mono);
@@ -2259,9 +2468,26 @@ h2 .h2-id {
   .agents-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ar-id {
-    max-width: 200px;
+  /* Agent/Row narrow (DS-37): a 16 px mark, 6 px gap; the id fills the line and truncates */
+  .ar-name {
+    gap: 6px;
   }
+  .ar-name .agent-mark {
+    width: 16px;
+    height: 16px;
+  }
+  .ar-id {
+    flex: 0 1 auto;
+  }
+}
+/* Agents group header: the project swatch before the label, "Colour" after the count */
+.agent-group-head .project-swatch {
+  margin-right: 8px;
+  vertical-align: 0;
+}
+.agent-group-head .colour-btn {
+  margin-left: 8px;
+  vertical-align: 1px;
 }
 
 /* Agent/Row, tablet and narrow: the same cells as a 4-line block; the thead's labels move
