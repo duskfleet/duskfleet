@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, YAMLParseError } from "yaml";
 import { z } from "zod";
 import { SHIPPED_HARNESSES } from "../execution/harness.js";
 import { DEFAULT_MAX_EVENT_BYTES, DEFAULT_MAX_LOG_BYTES } from "../execution/log-caps.js";
@@ -79,6 +79,22 @@ function parseConfigFile<T extends z.ZodType>(
   const parsed = schema.safeParse(raw);
   if (parsed.success) return parsed.data;
   throw new ConfigFileError(file, parsed.error.issues.map(issueMessage));
+}
+
+/**
+ * `file` read and parsed as YAML, with a syntax error turned into a `ConfigFileError` naming `file`
+ * (#650): the YAML library's message gives a line and column but not the file. Only its first line
+ * is kept (the code excerpt after it would break the one-line message).
+ */
+function readConfigYaml(file: string): unknown {
+  const text = readFileSync(file, "utf8");
+  try {
+    return parseYaml(text);
+  } catch (err) {
+    if (!(err instanceof YAMLParseError)) throw err;
+    const first = err.message.split("\n")[0]?.replace(/:$/, "") ?? err.message;
+    throw new ConfigFileError(file, [`YAML syntax: ${first}`]);
+  }
 }
 
 /** Where the config directory came from: DUSKFLEET_CONFIG, a repo-local config/, or the user-level one. */
@@ -338,7 +354,7 @@ export function loadConfig(configDir: string): DuskFleetConfig {
   if (!existsSync(globalPath)) {
     throw new ConfigNotFoundError(`Config file not found: ${globalPath}`);
   }
-  const raw = parseYaml(readFileSync(globalPath, "utf8")) ?? {};
+  const raw = readConfigYaml(globalPath) ?? {};
   const g = parseConfigFile(globalSchema, raw, globalPath, globalIssueMessage);
 
   const { dataDir, dataSource } = dataDirFor(configDir, g.data_dir);
@@ -643,7 +659,7 @@ export function guessAgentId(raw: string): string | null {
 function loadProjects(file: string, configDir: string): Map<string, ProjectDefinition> {
   const projects = new Map<string, ProjectDefinition>();
   if (!existsSync(file)) return projects;
-  const parsed = parseConfigFile(projectsSchema, parseYaml(readFileSync(file, "utf8")) ?? {}, file);
+  const parsed = parseConfigFile(projectsSchema, readConfigYaml(file) ?? {}, file);
   for (const [id, p] of Object.entries(parsed.projects)) {
     // Relative paths resolve from the config/ directory, like data_dir.
     const def: ProjectDefinition = { id, path: path.resolve(configDir, expandHome(p.path)) };
