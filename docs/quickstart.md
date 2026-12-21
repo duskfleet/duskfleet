@@ -20,9 +20,10 @@ Paths below are the Linux and macOS defaults (`~/.config/duskfleet`, `~/.local/s
 - Node.js **24 or newer** (`node --version`).
 - [Claude Code](https://code.claude.com/docs/en/overview) installed and **logged in** for
   your user: `claude auth status` says so; `claude auth login` logs in. GitHub Copilot CLI,
-  Codex CLI or Cursor Agent CLI works too, **any one of the four is enough**; this page uses
+  Codex CLI, Cursor Agent CLI or Freehand (no permission limits: read
+  [Security](security.md#freehand-agents-harness-freehand)) works too, **any one of the five is enough**; this page uses
   Claude Code (on another CLI, create the agent with
-  `agents create fixer --harness copilot|codex|cursor -- "..."`, [CLI](cli.md#agents-create)).
+  `agents create fixer --harness copilot|codex|cursor|freehand -- "..."`, [CLI](cli.md#agents-create)).
 - macOS or Linux ([platform support](../README.md#platform-support)).
 
 Nothing to clone: the CLI comes from npm. Install it only from the
@@ -40,6 +41,7 @@ npx duskfleet init --yes
       GitHub Copilot CLI: not found (optional; harness: copilot)
       Codex CLI: not found (optional; harness: codex)
       Cursor Agent CLI: not found (optional; harness: cursor)
+      Freehand CLI: not found (optional; harness: freehand)
 [3/5] Config: created /home/<you>/.config/duskfleet/duskfleet.yaml
       Data directory: /home/<you>/.local/share/duskfleet
 [4/5] MCP registration: skipped (later: duskfleet mcp register --target claude-code|claude-desktop)

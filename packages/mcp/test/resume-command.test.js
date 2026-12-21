@@ -41,6 +41,13 @@ test("cursor resumes in the agent's configuration directory", () => {
   assert.match(shellArg("/my data/x"), /^'.*'$/);
 });
 
+test("freehand resumes in the agent's home (#668)", () => {
+  assert.equal(
+    resumeCommand(run({ harness: "freehand", agentId: "my-agent" }), ctx),
+    `FREEHAND_HOME=${shellArg(path.join("/data", "freehand", "my-agent"))} freehand --resume s-1`,
+  );
+});
+
 test("null without a session id or for a harness Duskfleet has no adapter for", () => {
   assert.equal(resumeCommand(run({ claudeSessionId: null }), ctx), null);
   assert.equal(resumeCommand(run({ harness: "other" }), ctx), null);

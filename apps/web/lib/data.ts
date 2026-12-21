@@ -60,6 +60,7 @@ import {
   resolveConfigDir,
   resolveCopilotBinary,
   resolveCursorBinary,
+  resolveFreehandBinary,
   ScheduleRepository,
   SHIPPED_HARNESSES,
   scheduleIdleStats,
@@ -254,6 +255,8 @@ export function hostHarnesses(cfg: DuskFleetConfig = config()): HostHarnesses {
       host.set(name, resolveCodexBinary(cfg.codex?.binary ?? null) ? null : "Codex CLI not found");
     else if (name === "cursor")
       host.set(name, resolveCursorBinary(cfg.cursor?.binary ?? null) ? null : "Cursor Agent CLI not found");
+    else if (name === "freehand")
+      host.set(name, resolveFreehandBinary(cfg.freehand?.binary ?? null) ? null : "Freehand CLI not found");
     else host.set(name, `${name} CLI not found`);
   }
   return host;

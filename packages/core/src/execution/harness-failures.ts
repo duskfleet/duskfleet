@@ -114,11 +114,33 @@ export const CURSOR_FAILURES: HarnessFailureTexts = Object.freeze({
   }),
 });
 
+/**
+ * Freehand. Seen on 2026-12-21 (0.1.6, issue #668): a run without credentials ends with a `result`
+ * whose summary starts with "Not signed in". No unknown-model run captured yet, so no
+ * `model_not_found` pattern.
+ */
+export const FREEHAND_FAILURES: HarnessFailureTexts = Object.freeze({
+  cli: "Freehand CLI",
+  patterns: Object.freeze({
+    auth_required: /not signed in/i,
+  }),
+  authLabel: "Freehand is not signed in",
+  fixes: Object.freeze({
+    auth_required:
+      'Freehand is not signed in for this agent (each agent has its own home): run "FREEHAND_HOME=<data dir>/freehand/<agent id> freehand login" in a terminal, or pass the provider\'s key (OPENAI_API_KEY, ...) through env_passthrough',
+    model_not_found:
+      "check the model name (--model, or the agent's model:) against the provider set in the agent's Freehand home (<data dir>/freehand/<agent id>/config.json)",
+    nonzero_exit: "Freehand CLI exited with an error: read the error and the run log",
+    not_found: "Freehand CLI was not found: install it, or set freehand.binary in duskfleet.yaml or FREEHAND_BIN",
+  }),
+});
+
 const BY_HARNESS: Readonly<Record<string, HarnessFailureTexts>> = Object.freeze({
   claude: CLAUDE_FAILURES,
   copilot: COPILOT_FAILURES,
   codex: CODEX_FAILURES,
   cursor: CURSOR_FAILURES,
+  freehand: FREEHAND_FAILURES,
 });
 
 /** The failure texts of a run's harness; Claude Code's for an older row (no harness) or an unknown name. */

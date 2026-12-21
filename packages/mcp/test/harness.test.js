@@ -226,7 +226,7 @@ test("agentBudget: no cap and no reserve on a harness without a hard budget (#55
     maxBudgetUsd: 2,
     wrapUpReserveUsd: 0,
   });
-  for (const harness of ["codex", "cursor", "copilot"])
+  for (const harness of ["codex", "cursor", "copilot", "freehand"])
     assert.deepEqual(agentBudget({ harness }, claude), { maxBudgetUsd: null, wrapUpReserveUsd: null }, harness);
   assert.deepEqual(
     agentBudget({ harness: "codex" }, claude, registry.lookup),
@@ -474,10 +474,14 @@ test("doctor lists each harness; a missing binary matters only when an agent use
     };
     const lines = renderDoctor({ ...base, harnesses: report }, plain);
     const at = lines.findIndex((l) => l.includes("harnesses"));
-    assert.deepEqual(report.notInstalled, ["copilot", "codex", "cursor"], "a shipped harness without its CLI");
+    assert.deepEqual(
+      report.notInstalled,
+      ["copilot", "codex", "cursor", "freehand"],
+      "a shipped harness without its CLI",
+    );
     assert.match(
       lines[at],
-      /^! harnesses\s+claude 2\.1\.0 \(Claude Code\) · fake missing · copilot not installed · codex not installed · cursor not installed$/,
+      /^! harnesses\s+claude 2\.1\.0 \(Claude Code\) · fake missing · copilot not installed · codex not installed · cursor not installed · freehand not installed$/,
     );
     assert.match(lines[at + 1], /fake \(\/opt\/fake-harness\/bin\/fake\) is not usable, but other run on it: .*ENOENT/);
     assert.match(lines[at + 2], /agent lost sets harness: ghost, which is not registered/);
@@ -489,7 +493,7 @@ test("doctor lists each harness; a missing binary matters only when an agent use
     const quiet = renderDoctor({ ...base, harnesses: unused }, plain);
     assert.ok(
       quiet.some((l) =>
-        /^✓ harnesses\s+claude 2\.1\.0 · fake missing · copilot not installed · codex not installed · cursor not installed$/.test(
+        /^✓ harnesses\s+claude 2\.1\.0 · fake missing · copilot not installed · codex not installed · cursor not installed · freehand not installed$/.test(
           l,
         ),
       ),

@@ -48,14 +48,17 @@ test("each shipped harness names its own project-agent folder", () => {
 
 test("every list of harnesses is built from SHIPPED_HARNESSES (#557)", () => {
   assert.match(SERVER_INSTRUCTIONS, new RegExp(`the harness its file names \\(${orList(SHIPPED_HARNESSES)}\\)`));
-  assert.match(SERVER_INSTRUCTIONS, /claude, copilot, codex or cursor/);
-  assert.equal(shippedHarnessLabels(), "Claude Code, GitHub Copilot CLI, Codex CLI or Cursor Agent CLI");
+  assert.match(SERVER_INSTRUCTIONS, /claude, copilot, codex, cursor or freehand/);
+  assert.equal(shippedHarnessLabels(), "Claude Code, GitHub Copilot CLI, Codex CLI, Cursor Agent CLI or Freehand CLI");
   assert.equal(orList(["a"]), "a");
   assert.equal(orList(["a", "b"]), "a or b");
   assert.equal(orList([]), "");
   const help = spawnSync(process.execPath, [cliEntry, "--help"], { env: testEnv(), encoding: "utf8" });
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /Agents run on Claude Code, GitHub Copilot CLI, Codex CLI or Cursor Agent CLI: any one/);
+  assert.match(
+    help.stdout,
+    /Agents run on Claude Code, GitHub Copilot CLI, Codex CLI, Cursor Agent CLI or Freehand CLI: any one/,
+  );
   assert.match(help.stdout, new RegExp(`--harness ${SHIPPED_HARNESSES.join("\\|")}\\]`));
 });
 

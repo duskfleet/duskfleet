@@ -10,6 +10,7 @@
     "codex",
     "cursor",
     "cursor-agent",
+    "freehand",
     "agents",
     "scheduler",
     "cron",

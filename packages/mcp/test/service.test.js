@@ -211,7 +211,17 @@ test("units export the other harnesses' binaries and put their directories on PA
     /^Environment="PATH=\/opt\/node\/bin:\/home\/me\/\.npm-global\/bin:\/home\/me\/\.nvm\/versions\/node\/v24\/bin:\/usr\/local\/bin/m,
   );
   // None registered: the unit is unchanged.
-  assert.doesNotMatch(renderService({ ...base, platform: "linux" }).content, /CODEX_BIN|COPILOT_BIN|CURSOR_BIN/);
+  assert.doesNotMatch(
+    renderService({ ...base, platform: "linux" }).content,
+    /CODEX_BIN|COPILOT_BIN|CURSOR_BIN|FREEHAND_BIN/,
+  );
+});
+
+test("units export FREEHAND_BIN and its directory on PATH (#668)", () => {
+  const t = { ...base, claudeBin: null, freehandBin: "/home/me/.local/bin/freehand" };
+  const lin = renderService({ ...t, platform: "linux" });
+  assert.match(lin.content, /^Environment="FREEHAND_BIN=\/home\/me\/\.local\/bin\/freehand"$/m);
+  assert.match(lin.content, /^Environment="PATH=\/opt\/node\/bin:\/home\/me\/\.local\/bin:/m);
 });
 
 test("units export CURSOR_BIN and its directory on PATH (#467)", () => {

@@ -40,12 +40,12 @@ agent runs on the harness its file names (`harness:`, [Harnesses](harnesses.md))
 
 | Host (`--target`) | Registered through | Can run agents on |
 |---|---|---|
-| Claude Code (`claude-code`) | `claude mcp add --scope user` | claude, copilot, codex, cursor |
-| Claude Desktop (`claude-desktop`) | `claude_desktop_config.json` (diff, backup) | claude, copilot, codex, cursor |
-| Copilot CLI (`copilot`) | `copilot mcp add` | claude, copilot, codex, cursor |
-| Codex CLI (`codex`) | `codex mcp add` | claude, copilot, codex, cursor |
+| Claude Code (`claude-code`) | `claude mcp add --scope user` | claude, copilot, codex, cursor, freehand |
+| Claude Desktop (`claude-desktop`) | `claude_desktop_config.json` (diff, backup) | claude, copilot, codex, cursor, freehand |
+| Copilot CLI (`copilot`) | `copilot mcp add` | claude, copilot, codex, cursor, freehand |
+| Codex CLI (`codex`) | `codex mcp add` | claude, copilot, codex, cursor, freehand |
 
-Cursor Agent CLI is a harness, not a host: there is no `--target cursor`.
+Cursor Agent CLI and Freehand are harnesses, not hosts: there is no `--target cursor` or `--target freehand`.
 
 A harness is usable when its CLI is installed on this host (`doctor` lists them); a field the
 harness cannot honour is refused by name when the agent is created (`create_agent` says which
@@ -209,6 +209,7 @@ From Claude Desktop or Claude Code:
 > "Show me what it said" → `get_run` with `include_output`
 > Open the session yourself: `get_run`'s `resumeCommand` inside the project. It is the run's own
 > harness's form: `claude --resume <id>`, `copilot --resume=<id>`,
-> `codex exec resume -c 'sandbox_mode="..."' <id>` (the agent's sandbox), or
-> `CURSOR_CONFIG_DIR=<data>/cursor/<agent id> cursor-agent --resume <id>` (a Cursor session only
-> exists in the agent's configuration directory); null when the run has no session id.
+> `codex exec resume -c 'sandbox_mode="..."' <id>` (the agent's sandbox),
+> `CURSOR_CONFIG_DIR=<data>/cursor/<agent id> cursor-agent --resume <id>` or
+> `FREEHAND_HOME=<data>/freehand/<agent id> freehand --resume <id>` (these two sessions only
+> exist in the agent's own directory); null when the run has no session id.

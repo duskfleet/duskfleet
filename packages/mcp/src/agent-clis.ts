@@ -10,6 +10,7 @@
  *   - Codex CLI: `codex login status` prints "Logged in using ChatGPT" (codex-cli 0.167.1). Any
  *     other output is not interpreted: the login is reported as not confirmed, never as logged out.
  *   - GitHub Copilot CLI and Cursor Agent CLI: no verified command yet; the login is not checked.
+ *   - Freehand CLI: each agent has its own home, and so its own login; nothing to check here.
  * A CLI is usable when it is found and starts (`--version`); Claude Code also needs its login.
  */
 import { execFile } from "node:child_process";
@@ -22,10 +23,13 @@ import {
   CursorExecutor,
   childEnv,
   DEFAULT_HARNESS,
+  FREEHAND_HARNESS,
+  FreehandExecutor,
   resolveClaudeBinary,
   resolveCodexBinary,
   resolveCopilotBinary,
   resolveCursorBinary,
+  resolveFreehandBinary,
   SHIPPED_HARNESSES,
   spawnPlan,
 } from "@duskfleet/core";
@@ -36,6 +40,7 @@ export const HARNESS_LABELS: Readonly<Record<string, string>> = {
   [COPILOT_HARNESS]: "GitHub Copilot CLI",
   [CODEX_HARNESS]: "Codex CLI",
   [CURSOR_HARNESS]: "Cursor Agent CLI",
+  [FREEHAND_HARNESS]: "Freehand CLI",
 };
 
 export const harnessLabel = (name: string): string => HARNESS_LABELS[name] ?? name;
@@ -47,8 +52,8 @@ export function orList(items: readonly string[]): string {
 }
 
 /**
- * Every shipped harness's human name, as alternatives: "Claude Code, GitHub Copilot CLI, Codex CLI
- * or Cursor Agent CLI". Built from `SHIPPED_HARNESSES` (#557), so a new harness needs no text edit.
+ * Every shipped harness's human name, as alternatives: "Claude Code, GitHub Copilot CLI, Codex CLI,
+ * Cursor Agent CLI or Freehand CLI". Built from `SHIPPED_HARNESSES` (#557), so a new harness needs no text edit.
  */
 export const shippedHarnessLabels = (): string => orList(SHIPPED_HARNESSES.map(harnessLabel));
 
@@ -79,6 +84,8 @@ export interface CliSettings {
   codexBinary: string | null;
   /** `cursor.binary`; absent = `cursor-agent` on PATH. */
   cursorBinary?: string | null;
+  /** `freehand.binary`; absent = `freehand` on PATH. */
+  freehandBinary?: string | null;
   /** `claude.env_passthrough`: the same environment runs get. */
   envPassthrough: string[];
 }
@@ -241,6 +248,13 @@ function otherCli(
       executor: (binary) => new CursorExecutor({ binary, configRoot: "", envPassthrough }),
       binVar: "CURSOR_BIN",
     };
+  if (harness === FREEHAND_HARNESS)
+    return {
+      binary: resolveFreehandBinary(settings.freehandBinary ?? null),
+      // `--version` only: no run, so no agent home is ever written.
+      executor: (binary) => new FreehandExecutor({ binary, homeRoot: "", envPassthrough }),
+      binVar: "FREEHAND_BIN",
+    };
   return {
     binary: resolveCopilotBinary(settings.copilotBinary),
     executor: (binary) => new CopilotExecutor({ binary, envPassthrough }),
@@ -272,7 +286,13 @@ async function detectOther(harness: string, settings: CliSettings, env: NodeJS.P
   }
   const login: CliLogin = isCodex
     ? await codexLogin(binary, env)
-    : { state: "not-checked", why: "no verified login command for this CLI yet" };
+    : {
+        state: "not-checked",
+        why:
+          harness === FREEHAND_HARNESS
+            ? "each agent signs in from its own Freehand home"
+            : "no verified login command for this CLI yet",
+      };
   const said =
     login.state === "logged-in"
       ? `logged in${login.method ? ` (${login.method})` : ""}`

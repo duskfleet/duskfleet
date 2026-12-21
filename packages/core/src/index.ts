@@ -244,6 +244,23 @@ export {
   ingestCursorLine,
 } from "./execution/cursor-stream.js";
 export {
+  FREEHAND_MAX_BODY_CHARS,
+  FREEHAND_UNFENCED_NOTE,
+  FreehandExecutor,
+  type FreehandExecutorOptions,
+  freehandHome,
+  freehandSessionExists,
+  resolveFreehandBinary,
+  writeFreehandInstructions,
+} from "./execution/freehand.js";
+export {
+  createFreehandState,
+  type FreehandStreamState,
+  freehandUsage,
+  ingestFreehandLine,
+  isFreehandSessionNotFound,
+} from "./execution/freehand-jsonl.js";
+export {
   assertAgentFitsHarness,
   builtinHarnesses,
   CLAUDE_CAPABILITIES,
@@ -255,6 +272,9 @@ export {
   CURSOR_CAPABILITIES,
   CURSOR_HARNESS,
   effortRefusal,
+  FREEHAND_CAPABILITIES,
+  FREEHAND_HARNESS,
+  FREEHAND_UNFENCED_GRANT,
   HARNESS_CAPABILITY_KEYS,
   type HarnessCapabilities,
   type HarnessLookup,
@@ -285,6 +305,7 @@ export {
 } from "./execution/log-caps.js";
 export { mergeSubagent, needsRepair, sameSubagent, subagentsFromLog } from "./execution/log-replay.js";
 export { allowListedMcpPrefixes, mcpToolPrefix, missingMcpServers } from "./execution/mcp.js";
+export { parseProcessTable, snapshotTree, treeTargets } from "./execution/process-tree.js";
 export { type ResumeCommandContext, resumeCommand, shellArg } from "./execution/resume-command.js";
 export {
   SANDBOX_DOMAIN_PATTERN,

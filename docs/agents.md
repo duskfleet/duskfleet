@@ -159,7 +159,7 @@ max_budget_usd: 5
 # wrap_up_reserve_usd: 0.5     # part of max_budget_usd kept for the wrap-up pass; default 10%, min $0.50, 0 = off
 # on_failure: resume_once      # a schedule's next tick resumes a budget-exhausted / timed-out run, once (default none)
 # resume_budget_usd: 3         # budget of that resumed run (default max_budget_usd)
-# harness: claude              # the agent CLI that runs it: claude (default), copilot, codex or cursor (see "Harness")
+# harness: claude              # the agent CLI that runs it: claude (default), copilot, codex, cursor or freehand (see "Harness")
 # codex_network: true          # harness codex + acceptEdits only: network on, every host, your credentials (see "Codex agents")
 # account: claude-api          # which login or key pays: one of accounts: in duskfleet.yaml (see "Who pays for a run")
 ---
@@ -174,7 +174,8 @@ An agent without `model` uses the Claude Code default, which can be far more exp
 `harness:` names the agent CLI that runs the agent. Leave it out: `claude` (Claude Code) is the
 default. `copilot` runs it with GitHub Copilot CLI (see [Copilot agents](#copilot-agents)), `codex`
 with Codex CLI (see [Codex agents](#codex-agents)), `cursor` with Cursor Agent CLI (see
-[Cursor agents](#cursor-agents)). Each
+[Cursor agents](#cursor-agents)), `freehand` with Freehand, **with no permission limits** (see
+[Freehand agents](#freehand-agents)). Each
 CLI is one adapter behind the same run path; see [Harnesses](harnesses.md).
 
 Each harness declares what it can honour (its *capabilities*). An agent that sets a field its
@@ -217,6 +218,7 @@ CLI's default login, as before: same command, same agent hash.
 | `copilot` | `COPILOT_HOME` | yes, e.g. `COPILOT_GITHUB_TOKEN` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` unless the account lists them (an agent that runs `gh` under an account needs `GH_TOKEN` in the account's `env`); `COPILOT_HOME` unless the account sets `home` |
 | `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
 | `cursor` | refused | refused | the default login only |
+| `freehand` | refused | refused | the login in the agent's own `FREEHAND_HOME` only |
 
 An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
 refused at create / update and when a run starts, with the field named. The run records its account
@@ -405,6 +407,35 @@ Read the failing test and explain why it fails. Change nothing.
 - **Sessions resume** in the same Cursor session: the CLI keeps them in the agent's configuration
   directory (`<data>/cursor/<agent id>/`). A session that is not there makes a continued run start
   a fresh session, with a note. Subagents the model starts (`taskToolCall`) are rows of the run.
+
+### Freehand agents
+
+`harness: freehand` runs the agent with Freehand (`freehand -p - --json`). **These agents are
+unfenced**: no allow-list, no read-only mode, no sandbox, no approval prompt. A run can do anything
+your user can; read [Security](security.md#freehand-agents-harness-freehand) first. The harness is
+available when Duskfleet finds the binary (`freehand.binary` in `duskfleet.yaml`, else `freehand` on
+PATH). Only `own` agents.
+
+```markdown
+---
+description: Fixes the failing test
+harness: freehand
+permission_mode: acceptEdits
+timeout_minutes: 15
+---
+Read the failing test, fix the code and run the test again.
+```
+
+- **Log in once per agent**: `FREEHAND_HOME=<data>/freehand/<agent id> freehand login`, or pass a
+  provider key with `env_passthrough` (for example `OPENAI_API_KEY`). A provider or an endpoint goes
+  in that directory's `config.json`, which Duskfleet never writes.
+- Taken: `model`, `effort`, `env_passthrough`, `timeout_minutes`, `on_failure: resume_once`, the
+  concurrency and daily caps. Refused by name: `allowed_tools`, `disallowed_tools`, every
+  `permission_mode` but `acceptEdits`, `max_budget_usd`, `add_dirs`, `skills`, `sandbox`,
+  `inherit_mcp`, `project_agent`.
+- **The timeout is the only stop**, so keep it short. The cost is Freehand's own estimate; a run with
+  no known price is `unpriced`.
+- The project's own `AGENTS.md` is not read: the agent's home does not trust the folder.
 
 ## Sandbox
 

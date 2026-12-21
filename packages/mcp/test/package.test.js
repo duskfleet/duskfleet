@@ -80,7 +80,7 @@ test("every command answers --help / -h with its own usage and exit 0, without a
 
 test("agents create, run and init help show the accepted harnesses and MCP targets", () => {
   const sections = [["agents", "create"], ["run"], ["init"]];
-  const acceptedHarnesses = /\[--harness claude\|copilot\|codex\|cursor\]/;
+  const acceptedHarnesses = /\[--harness claude\|copilot\|codex\|cursor\|freehand\]/;
   for (const args of sections) {
     const r = run(workspaceCli, [...args, "--help"]);
     assert.equal(r.status, 0, r.stderr);

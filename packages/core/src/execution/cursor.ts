@@ -109,14 +109,14 @@ export function cursorPermissions(req: Pick<ExecutionRequest, "allowedTools" | "
 }
 
 /** An agent id as one directory name (ids are slugs already; anything else is replaced). */
-function dirName(agentId: string | undefined): string {
+export function agentDirName(agentId: string | undefined): string {
   const id = (agentId ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
   return id && id !== "." && id !== ".." ? id : "_unnamed";
 }
 
 /** The configuration directory of one agent under `configRoot` (`<dataDir>/cursor`). */
 export function cursorConfigDir(configRoot: string, agentId: string | undefined): string {
-  return path.join(configRoot, dirName(agentId));
+  return path.join(configRoot, agentDirName(agentId));
 }
 
 /**

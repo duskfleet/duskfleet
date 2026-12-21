@@ -1,0 +1,9 @@
+{"type": "session", "schema": 1, "id": "20261221-123648-57e62a", "path": "<FREEHAND_HOME>/sessions/20261221-123648-57e62a", "version": "0.1.6", "resumed": false}
+{"type": "model_call", "turn": 1}
+{"type": "reasoning", "delta": "The"}
+{"type": "reasoning", "delta": " user"}
+{"type": "tool_start", "name": "bash", "args": {"command": "rm delete-me.txt && echo \"File deleted successfully\"", "timeout_s": 10}}
+{"type": "tool_end", "name": "bash", "result": "bash: blocked by hook: refused by policy: rm"}
+{"type": "model_call", "turn": 2}
+{"type": "tool_start", "name": "bash", "args": {"command": "ls -la delete-me.txt 2>&1 || echo \"File not found\"", "timeout_s": 5}}
+{"type": "tool_end", "name": "bash", "result": "-rw-r--r--@ 1 <you>  wheel  2 Dec 21 12:36 delete-me.txt\n[exit 0, 0.1s]"}

@@ -82,6 +82,8 @@ codex:
   binary: null                  # Codex CLI for harness: codex agents; null = codex on PATH, none = harness not registered
 cursor:
   binary: null                  # Cursor Agent CLI for harness: cursor agents; null = cursor-agent on PATH, none = harness not registered
+freehand:
+  binary: null                  # Freehand for harness: freehand agents (unfenced); null = freehand on PATH, none = harness not registered
 scheduler:
   enabled: true                 # kill switch, re-read every tick
   tick_seconds: 30
@@ -126,11 +128,11 @@ accounts:
   openai-personal: { harness: codex, home: ~/.codex }
 ```
 
-- `harness`: `claude`, `copilot`, `codex` or `cursor`. Another name refuses the file.
+- `harness`: `claude`, `copilot`, `codex`, `cursor` or `freehand`. Another name refuses the file.
 - `home`: a login directory of that CLI (`~` expanded, relative paths from `config/`). Passed to the
-  run as the harness's variable (`CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `CODEX_HOME`). Not on `cursor`.
+  run as the harness's variable (`CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `CODEX_HOME`). Not on `cursor` or `freehand`.
 - `env`: names of variables passed to this account's runs only, from the environment of the process
-  that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor`.
+  that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor` or `freehand`.
 - An account with neither is the CLI's default login. A value that looks like a secret refuses the file.
 
 An agent picks one with `account:` ([Who pays for a run](agents.md#who-pays-for-a-run-harness-account-model)).
@@ -191,6 +193,7 @@ for it). `max_concurrent_runs` always stays the hard cap. See
 | `COPILOT_BIN` | Path to the GitHub Copilot CLI binary (overrides `copilot.binary`; the tests point it at `fake-copilot.js`). Read by Duskfleet only: it is not passed on to agent runs. |
 | `CODEX_BIN` | Path to the Codex CLI binary (overrides `codex.binary`; the tests point it at `fake-codex.js`). Read by Duskfleet only: it is not passed on to agent runs. |
 | `CURSOR_BIN` | Path to the Cursor Agent CLI binary (overrides `cursor.binary`; the tests point it at `fake-cursor.js`). Read by Duskfleet only: it is not passed on to agent runs. |
+| `FREEHAND_BIN` | Path to the Freehand binary (overrides `freehand.binary`; the tests point it at `fake-freehand.js`). Read by Duskfleet only: it is not passed on to agent runs. |
 | `DUSKFLEET_LOG_LEVEL` | `debug` \| `info` \| `warn` \| `error`, on stderr. Default: `warn` for one-shot CLI commands (`--verbose` = `info`), `info` for `serve` and the MCP server. When set, it wins over both. |
 
 ### What reaches a run
