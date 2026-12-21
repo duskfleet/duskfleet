@@ -313,6 +313,8 @@ if (resumeIdx >= 0) {
   });
   process.exit(1);
 } else if (prompt === "hang") {
+  // FAKE_CLAUDE_PID_FILE: where to write our pid, so a test can check we were stopped (#611).
+  if (process.env.FAKE_CLAUDE_PID_FILE) writeFileSync(process.env.FAKE_CLAUDE_PID_FILE, String(process.pid));
   setInterval(() => {}, 1000); // keep alive until killed
 } else if (prompt === "hang-escape") {
   // A daemon started with setsid: its own session (out of our process group, so the group's

@@ -146,6 +146,7 @@ import {
 } from "./service.js";
 import { buildToolCatalog } from "./tools-catalog.js";
 import { packageVersion } from "./version.js";
+import { signalExitCode, waitForRunOrInterrupt } from "./wait-run.js";
 
 /** Set once from the global `--json` flag, before any command runs. */
 let jsonOutput = false;
@@ -1208,7 +1209,10 @@ async function main(): Promise<void> {
       // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
       const session = startedSessionId(run, app.harnesses.lookup);
       process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
-      run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
+      // Ctrl-C / SIGTERM / SIGHUP cancel the run and wait for its child (#611); the record is
+      // printed as usual (status cancelled) and the exit code is the signal's (130 for Ctrl-C).
+      const waited = await waitForRunOrInterrupt(app.runs, run.id, 24 * 60 * 60 * 1000);
+      run = waited.run;
       // --full implies JSON: the untrimmed record. --json: the trimmed one, and for a run that did
       // not end clean the cause and fix first, on stderr, as before. Else the human result on stdout.
       if (values.full || jsonOutput) {
@@ -1219,6 +1223,7 @@ async function main(): Promise<void> {
       } else {
         print(run, renderRunResult);
       }
+      if (waited.interrupted) return done(signalExitCode(waited.interrupted));
       return done(run.status === "completed" ? 0 : 1);
     }
     case "runs": {

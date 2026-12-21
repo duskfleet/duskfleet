@@ -530,6 +530,71 @@ test("doctor --probe on Ctrl-C cancels the paid child, removes its temp dir and 
   }
 });
 
+test("cli run on Ctrl-C cancels the run, waits for its agent CLI to stop and exits 130 (#611)", async () => {
+  const { root, configDir } = makeRoot();
+  // A minute, not makeRoot's 3 s: the signal must be what stops the run, never its timeout.
+  const yamlPath = path.join(configDir, "duskfleet.yaml");
+  writeFileSync(
+    yamlPath,
+    readFileSync(yamlPath, "utf8").replace("default_timeout_minutes: 0.05", "default_timeout_minutes: 1"),
+  );
+  const pidFile = path.join(root, "claude.pid");
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let childPid = null;
+  let child = null;
+  try {
+    child = spawn(process.execPath, [cliEntry, "run", "--project", "demo", "--json", "--", "hang"], {
+      env: testEnv({ DUSKFLEET_CONFIG: configDir, DUSKFLEET_LOG_LEVEL: "warn", FAKE_CLAUDE_PID_FILE: pidFile }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    let stdout = "";
+    child.stdout.on("data", (d) => {
+      stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d;
+    });
+    const exited = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
+    // The fake agent CLI writes its pid once it is up: the run is live and waiting.
+    // Up to 60 s: a loaded machine takes tens of seconds to start the CLI.
+    for (let i = 0; i < 1200 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(existsSync(pidFile), `the fake claude never started: ${stderr}`);
+    childPid = Number(readFileSync(pidFile, "utf8"));
+    // A second Ctrl-C must not kill the CLI before the cancel is recorded.
+    child.kill("SIGINT");
+    child.kill("SIGINT");
+    const { code, signal } = await exited;
+    assert.equal(signal, null, stderr);
+    assert.equal(code, 130, stderr);
+    assert.equal(stderr.match(/SIGINT: cancelling run/g)?.length, 1, stderr);
+    assert.equal(alive(childPid), false, "the agent CLI is gone once run has exited");
+    const run = JSON.parse(stdout);
+    assert.equal(run.status, "cancelled", "a run stopped on purpose, not a failure or an orphan");
+
+    const db = openDatabase(loadConfig(configDir).dataDir);
+    try {
+      const stored = new RunRepository(db).get(run.id);
+      assert.equal(stored.status, "cancelled");
+      assert.ok(stored.endedAt, "the run is closed");
+    } finally {
+      db.close();
+    }
+  } finally {
+    // A failed assertion must not leave the CLI (and its pipes) keeping the test process alive.
+    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (childPid && alive(childPid)) process.kill(childPid, "SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("cli schedules run-now stamps run_requested_at by id or name and spawns nothing; unknown targets fail", () => {
   const { root, configDir } = makeRoot();
   try {

@@ -36,6 +36,7 @@ import {
 } from "@duskfleet/core";
 import { type AgentCli, defaultHarness, detectAgentClis, harnessLabel, shippedHarnessLabels } from "./agent-clis.js";
 import type { App } from "./bootstrap.js";
+import { waitForRunOrInterrupt } from "./wait-run.js";
 
 export const FIRST_RUN_AGENT_ID = "first-run";
 export const FIRST_RUN_MODEL = "haiku";
@@ -450,7 +451,8 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
   out(
     `Run ${run.id} started on "${projectId}" with ${harnessLabel(harness)}${model ? ` (${model})` : ""}; waiting for it to end...`,
   );
-  run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);
+  // Ctrl-C cancels the run and waits for its child (#611): never an unsupervised agent CLI.
+  run = (await waitForRunOrInterrupt(app.runs, run.id, 24 * 60 * 60 * 1000)).run;
   for (const line of firstRunSummary(run)) out(line);
   out("");
   // Only offer to delete a file this step wrote: a pre-existing first-run agent is the user's.
