@@ -448,7 +448,9 @@ next eleven hourly ticks. To make a budget stop leave a trace, Duskfleet splits 
   > final message), then stop.
 
 The reserve is `wrap_up_reserve_usd` when set, otherwise 10% of `max_budget_usd` with a
-$0.50 floor; it is never more than half of the budget, and `0` disables the wrap-up pass.
+$0.50 floor; it is never more than half of the budget (rounded down to the cent), and `0`
+disables the wrap-up pass. A budget below $0.02 cannot be split: it has no reserve and the
+main pass gets the whole budget, never `--max-budget-usd 0`.
 `create_agent` / `update_agent` refuse an explicit reserve above half of the budget
 (`max_budget_usd`, or `claude.default_max_budget_usd` when the agent sets none).
 `list_agents` and the Agents page show the effective value.
