@@ -764,6 +764,11 @@ test("agents create refuses an existing id without --force, home paths, secrets 
     assert.notEqual(badBudget.status, 0);
     assert.match(badBudget.stderr, /--budget must be a number/);
 
+    const blankModel = cli(configDir, ["agents", "create", "blank-model", "--model", "   ", "--", "Hi."], env);
+    assert.notEqual(blankModel.status, 0, blankModel.stderr);
+    assert.match(blankModel.stderr, /--model/);
+    assert.equal(files().includes("blank-model.md"), false, "a blank model is refused before writing");
+
     const bypass = cli(
       configDir,
       ["agents", "create", "wild", "--permission-mode", "bypassPermissions", "--", "Hi."],
