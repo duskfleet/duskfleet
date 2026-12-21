@@ -274,7 +274,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   UNFENCED by owner decision (`unfenced` capability: create / update warn, `doctor` lists, each run
   has a note); never offer a hook as a fence. `acceptEdits` only, no budget, one `FREEHAND_HOME` per
   agent (`<data>/freehand/<agent id>/`; only its `AGENTS.md` is ours). It starts commands in their own
-  sessions, so cancel / timeout end the tree (`process-tree.ts`), not the group. The `result` status
+  sessions, so cancel / timeout end the tree (`process-tree.ts`), not the group; shutdown does it
+  synchronously (`ExecutionHandle.endNow`), the process exits right after. The `result` status
   decides, never the exit code. `FREEHAND_BIN` → `fake-freehand.js`, `childEnv` drops it.
 - **Named accounts** (`accounts:` in duskfleet.yaml, `account:` in frontmatter, #481,
   `execution/account-env.ts`, `runs.account` migration 36): names and paths only, never a value. The

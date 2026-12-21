@@ -425,6 +425,8 @@ would promise less. Read [Security](security.md#freehand-agents-harness-freehand
 - **Cancel and timeout end the whole process tree.** Freehand starts each command in a session of its
   own, so ending its process group leaves the command running. The adapter stops Freehand, lists its
   descendants with `ps`, ends them all (SIGTERM, then SIGKILL) and settles the run once they are gone.
+  When Duskfleet itself stops (the MCP host closes, `serve` restarts) they get SIGKILL at once,
+  before it exits.
   Not reached: a process an earlier command left in the background, whose parent has already exited;
   and any descendant when `ps` cannot be read (a warning is logged). Windows has no such cleanup.
 

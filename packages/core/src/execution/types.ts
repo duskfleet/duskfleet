@@ -263,6 +263,11 @@ export interface ExecutionHandle {
   billingType?: BillingType;
   done: Promise<ExecutionResult>;
   cancel(): void;
+  /**
+   * Ends the run before returning, for a process about to exit: nothing after an `await` would run.
+   * Also called after `cancel()`. Left out when `cancel()` already signals synchronously.
+   */
+  endNow?(): void;
 }
 
 /** What `RunManager` hands an adapter's `prepare` besides the request. */

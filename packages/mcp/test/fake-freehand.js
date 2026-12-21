@@ -10,7 +10,8 @@
  *   total incomplete (`cost_known: false`);
  * - `signed-out`: one `result` event, nothing else, exit 2;
  * - `hang`: starts a command in a session of its own that ignores SIGTERM (as a stubborn `bash`
- *   child of the real CLI), writes its pid to `<cwd>/child.pid`, and waits. SIGTERM is not handled.
+ *   child of the real CLI), writes its own pid to `<cwd>/freehand.pid` and the command's to
+ *   `<cwd>/child.pid`, and waits. SIGTERM is not handled.
  *
  * Like the real CLI it keeps `$FREEHAND_HOME/sessions/<id>/.state/meta.json`, and an unknown
  * `--resume` id is exit 2 with a stderr line and no event. `FAKE_FREEHAND_RECORD=<file>` receives the
@@ -77,6 +78,7 @@ function main() {
     const child = spawn(process.execPath, ["-e", command], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     // Announced only once the command ignores SIGTERM.
     child.stdout.once("data", () => {
+      writeFileSync("freehand.pid", String(process.pid));
       writeFileSync("child.pid", String(child.pid));
       print([
         session,

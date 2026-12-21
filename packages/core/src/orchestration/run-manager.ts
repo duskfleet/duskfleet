@@ -1085,12 +1085,13 @@ export class RunManager {
     return this.runs.get(id)!;
   }
 
-  /** Terminate all live processes. Used on shutdown. */
+  /** Terminate all live processes. Synchronous: the callers exit the process right after it. */
   shutdown(): void {
     for (const [id, a] of this.active) {
       log.warn("shutdown: cancelling active run", { runId: id });
       a.cancelRequested = true;
-      a.handle.cancel();
+      if (a.handle.endNow) a.handle.endNow();
+      else a.handle.cancel();
     }
   }
 

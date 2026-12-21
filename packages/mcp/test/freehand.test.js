@@ -6,12 +6,12 @@
  * statuses that exit 0 without a finished task, and that cancel and timeout leave no command behind.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import "./helpers.js";
 import {
   builtinHarnesses,
   ClaudeCodeExecutor,
@@ -45,6 +45,7 @@ import {
 } from "@duskfleet/core";
 import { harnessReport } from "../dist/harness-report.js";
 import { renderDoctor } from "../dist/render/index.js";
+import { testEnv } from "./helpers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeClaude = path.join(here, "fake-claude.js");
@@ -448,6 +449,52 @@ test(
     } finally {
       if (pid && alive(pid)) process.kill(pid, "SIGKILL");
       rmSync(cwd, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a Duskfleet process that closes and exits at once leaves neither Freehand nor its command, mid-cancel included",
+  posixOnly,
+  async () => {
+    // What server-main.ts and `serve` do on shutdown: app.close(), then process.exit in the same tick.
+    const code = `
+      import { existsSync } from "node:fs";
+      import { bootstrap } from ${JSON.stringify(new URL("../dist/bootstrap.js", import.meta.url).href)};
+      const [project, cancelFirst] = process.argv.slice(1);
+      const app = await bootstrap(import.meta.url);
+      const run = await app.runs.startRun({ agentId: "helper", projectPath: project, prompt: "hang" });
+      while (!existsSync(project + "/child.pid")) await new Promise((r) => setTimeout(r, 20));
+      if (cancelFirst === "yes") app.runs.cancelRun(run.id);
+      app.close();
+      process.exit(0);
+    `;
+    for (const cancelFirst of ["no", "yes"]) {
+      const t = setup(HELPER);
+      const pids = [];
+      try {
+        const { status, stderr } = spawnSync(
+          process.execPath,
+          ["--input-type=module", "-e", code, t.project, cancelFirst],
+          {
+            encoding: "utf8",
+            timeout: 60_000,
+            env: testEnv({ DUSKFLEET_CONFIG: path.join(t.root, "config") }),
+          },
+        );
+        for (const name of ["freehand.pid", "child.pid"]) {
+          const file = path.join(t.project, name);
+          if (existsSync(file)) pids.push(Number(readFileSync(file, "utf8")));
+        }
+        assert.equal(status, 0, stderr);
+        assert.equal(pids.length, 2, "both were running");
+        // Already sent SIGKILL: only the time the system takes to reap them.
+        for (let i = 0; i < 100 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+        assert.deepEqual(pids.map(alive), [false, false], `cancel first: ${cancelFirst}`);
+      } finally {
+        for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGKILL");
+        t.cleanup();
+      }
     }
   },
 );

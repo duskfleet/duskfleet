@@ -10,7 +10,7 @@ All notable changes to Duskfleet are listed here. The format follows
 
 ### Added
 
-- **Freehand as a harness** (`harness: freehand`, verified on 0.1.6), for own agents. **It is unfenced**: Freehand has no allow-list, no read-only mode and no sandbox, so a run can do anything the user who runs Duskfleet can. Fields that would promise a limit are refused by name, create and update warn, `doctor` lists such agents and every run records a note. There is no dollar budget; cancel and timeout also end the commands Freehand started. Read [docs/security.md](docs/security.md#freehand-agents-harness-freehand) first ([#668](https://github.com/duskfleet/duskfleet/issues/668)).
+- **Freehand as a harness** (`harness: freehand`, verified on 0.1.6), for own agents. **It is unfenced**: Freehand has no allow-list, no read-only mode and no sandbox, so a run can do anything the user who runs Duskfleet can. Fields that would promise a limit are refused by name, create and update warn, `doctor` lists such agents and every run records a note. There is no dollar budget; cancel, timeout and a Duskfleet shutdown also end the commands Freehand started. Read [docs/security.md](docs/security.md#freehand-agents-harness-freehand) first ([#668](https://github.com/duskfleet/duskfleet/issues/668)).
 
 ## [0.7.0] - 2026-12-15
 

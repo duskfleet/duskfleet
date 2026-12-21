@@ -22,7 +22,8 @@
  * - it exits 0 on some stops that are not a finished task (`stopped_max_turns`, `context_full`,
  *   source): the `result` status decides the outcome, not the exit code;
  * - it does not handle SIGTERM and runs each command in a session of its own, so ending it leaves the
- *   command running: cancel and timeout end the whole process tree (process-tree.ts).
+ *   command running: cancel and timeout end the whole process tree (process-tree.ts), and shutdown
+ *   does so synchronously (`endNow`), because Duskfleet exits right after it.
  *
  * No hard budget: `max_cost_usd` in the settings file is dropped for a new session, so
  * `max_budget_usd` is refused and the run timeout is the only stop.
@@ -49,7 +50,14 @@ import {
 import { FREEHAND_CAPABILITIES, FREEHAND_HARNESS, LINK_FIELD } from "./harness.js";
 import { FREEHAND_FAILURES } from "./harness-failures.js";
 import { CappedLogWriter, DEFAULT_MAX_LOG_BYTES } from "./log-caps.js";
-import { reapTree, signalTree, snapshotTree, type TreeTargets } from "./process-tree.js";
+import {
+  mergeTargets,
+  reapTree,
+  signalTree,
+  snapshotTree,
+  snapshotTreeSync,
+  type TreeTargets,
+} from "./process-tree.js";
 import { effectivePath } from "./search-path.js";
 import { releaseStdioAfterExit } from "./stdio-release.js";
 import type {
@@ -312,6 +320,26 @@ export class FreehandExecutor implements Executor {
       log.info(`terminating run (${reason})`, { pid: child.pid });
       ending ??= endTree();
     };
+    /**
+     * Shutdown: this process exits next, so there is no grace and nothing may wait. Runs after a
+     * cancel too: `endTree` may still be waiting for `ps`, or a command may be in its grace.
+     */
+    const endNow = () => {
+      if (!closed) {
+        outcome ??= "cancelled";
+        const pid = child.pid;
+        if (OWN_PROCESS_GROUP && pid) {
+          tree = mergeTargets(tree ?? { groups: [], pids: [] }, { groups: [pid], pids: [] });
+          signal("SIGSTOP");
+          try {
+            tree = mergeTargets(tree, snapshotTreeSync(pid));
+          } catch (err) {
+            log.warn("could not list the run's processes; ending the known ones only", { pid, err: String(err) });
+          }
+        }
+      } else if (!tree) return; // ended on its own
+      signal("SIGKILL");
+    };
 
     child.stdin!.on("error", (err) => log.debug("stdin write failed", { pid: child.pid, err: err.message }));
     child.stdin!.end(req.prompt, "utf8");
@@ -417,7 +445,7 @@ export class FreehandExecutor implements Executor {
 
     if (req.timeoutMs && req.timeoutMs > 0) timeoutTimer = setTimeout(() => terminate("timed_out"), req.timeoutMs);
 
-    return { command, pid: child.pid ?? null, done, cancel: () => terminate("cancelled") };
+    return { command, pid: child.pid ?? null, done, cancel: () => terminate("cancelled"), endNow };
   }
 }
 

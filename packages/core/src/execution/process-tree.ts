@@ -10,7 +10,7 @@
  * Not reached: a process whose parent had already exited before the snapshot (a command an earlier
  * `bash` call left in the background): nothing ties it to the run any more.
  */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -27,7 +27,11 @@ export interface TreeTargets {
   pids: number[];
 }
 
+const PS_ARGS = ["-A", "-o", "pid=,ppid=,pgid="];
+const PS_OPTIONS = { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 } as const;
 const PS_TIMEOUT_MS = 30_000;
+/** At shutdown: short of the time a service manager or MCP host waits before it kills us. */
+const PS_SYNC_TIMEOUT_MS = 5_000;
 const POLL_MS = 50;
 /** How long after a SIGKILL a process may still be listed before it is reported as a survivor. */
 const KILL_WAIT_MS = 2_000;
@@ -73,12 +77,23 @@ export function treeTargets(root: number, rows: readonly ProcessRow[]): TreeTarg
  * loaded machine it took more than 5 s, hence the limit). POSIX only.
  */
 export async function snapshotTree(root: number): Promise<TreeTargets> {
-  const { stdout } = await run("ps", ["-A", "-o", "pid=,ppid=,pgid="], {
-    encoding: "utf8",
-    timeout: PS_TIMEOUT_MS,
-    maxBuffer: 16 * 1024 * 1024,
+  const { stdout } = await run("ps", PS_ARGS, { ...PS_OPTIONS, timeout: PS_TIMEOUT_MS });
+  return treeTargets(root, parseProcessTable(stdout));
+}
+
+/** `snapshotTree` for a process about to exit: blocks, and gives up sooner (throws). */
+export function snapshotTreeSync(root: number): TreeTargets {
+  const stdout = execFileSync("ps", PS_ARGS, {
+    ...PS_OPTIONS,
+    timeout: PS_SYNC_TIMEOUT_MS,
+    killSignal: "SIGKILL", // a `ps` that ignored SIGTERM would block the exit
+    stdio: ["ignore", "pipe", "ignore"],
   });
   return treeTargets(root, parseProcessTable(stdout));
+}
+
+export function mergeTargets(a: TreeTargets, b: TreeTargets): TreeTargets {
+  return { groups: [...new Set([...a.groups, ...b.groups])], pids: [...new Set([...a.pids, ...b.pids])] };
 }
 
 /** `process.kill`'s target numbers: a negative one is a group. */
