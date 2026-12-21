@@ -178,6 +178,8 @@ export {
   baseUrlGuard,
   ENDPOINT_TOKEN_PLACEHOLDER,
   isEndpointAccount,
+  isEndpointAgent,
+  runBudgetRefusal,
   withAccountEnv,
 } from "./execution/account-env.js";
 export {

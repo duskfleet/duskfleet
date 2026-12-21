@@ -13,7 +13,13 @@
  */
 import type { AccountDefinition, DuskFleetConfig } from "../config/types.js";
 import { envNameMatches } from "./child-env.js";
-import { type HarnessCapabilities, type HarnessLookup, harnessOf } from "./harness.js";
+import {
+  builtinHarnesses,
+  type HarnessCapabilities,
+  type HarnessLookup,
+  harnessBudgetRefusal,
+  harnessOf,
+} from "./harness.js";
 
 /** What an account changes in a run's environment, on top of the allow-list (`childEnv`). */
 export interface AccountEnv {
@@ -50,6 +56,38 @@ export function isEndpointAccount(account: AccountDefinition | null | undefined)
   baseUrl: string;
 } {
   return typeof account?.baseUrl === "string";
+}
+
+/**
+ * True when `agent` runs on an endpoint account: its runs cost nothing, so no dollar cap, monthly
+ * budget or vendor usage limit applies to them (issue #667).
+ */
+export function isEndpointAgent(
+  agent: { account?: string | undefined } | undefined,
+  accounts: DuskFleetConfig["accounts"],
+): boolean {
+  return agent?.account !== undefined && isEndpointAccount(accounts?.get(agent.account));
+}
+
+/**
+ * Why a dollar budget for one run (a gate's `budget_usd`, a schedule's `resume_budget_usd`) cannot be
+ * used with `agent`, or null: its harness cannot stop at one (`harnessBudgetRefusal`), or its account
+ * is an endpoint, where a run costs nothing. The same refusal as `RunManager.startRun`, for create /
+ * update of a schedule.
+ */
+export function runBudgetRefusal(
+  budget: unknown,
+  field: string,
+  agent: { id: string; harness?: string; account?: string },
+  accounts: DuskFleetConfig["accounts"],
+  harnesses: HarnessLookup = builtinHarnesses,
+): string | null {
+  const refusal = harnessBudgetRefusal(budget, field, agent, harnesses);
+  if (refusal !== null || budget === undefined || budget === null) return refusal;
+  const account = agent.account === undefined ? undefined : accounts?.get(agent.account);
+  return isEndpointAccount(account)
+    ? `agent "${agent.id}": ${field} is not supported on endpoint account "${account.id}" (${account.baseUrl}): a local run costs nothing`
+    : null;
 }
 
 /**
@@ -112,9 +150,15 @@ export function assertAgentAccount(
 /**
  * The environment changes of a run on `account` (already checked by `accountRefusal`): its `env`
  * names passed, the login directory set (or the inherited one removed, so the service's environment
- * never picks the login), the credential overrides it does not name removed.
+ * never picks the login), the credential overrides it does not name removed. `envPassthrough` (the
+ * global and the agent's lists) only matters on an endpoint account: a name listed there exactly
+ * keeps one of `accountBaseUrl.dropEnv`.
  */
-export function accountEnvFor(account: AccountDefinition, caps: HarnessCapabilities): AccountEnv {
+export function accountEnvFor(
+  account: AccountDefinition,
+  caps: HarnessCapabilities,
+  envPassthrough: readonly string[] = [],
+): AccountEnv {
   const passthrough = [...(account.env ?? [])];
   const set: Record<string, string> = {};
   const drop: string[] = [];
@@ -126,6 +170,7 @@ export function accountEnvFor(account: AccountDefinition, caps: HarnessCapabilit
   // An endpoint account (issue #667): every credential above is dropped (no `env`), then the server
   // and a placeholder token are set, so the CLI sends nothing of the vendor's and no login is read.
   if (isEndpointAccount(account) && caps.accountBaseUrl) {
+    for (const name of caps.accountBaseUrl.dropEnv) if (!envPassthrough.includes(name)) drop.push(name);
     set[caps.accountBaseUrl.urlEnv] = account.baseUrl;
     set[caps.accountBaseUrl.tokenEnv] = ENDPOINT_TOKEN_PLACEHOLDER;
   }

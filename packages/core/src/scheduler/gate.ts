@@ -16,8 +16,9 @@
 import { spawn } from "node:child_process";
 import { skippedAgentError } from "../config/loader.js";
 import type { DuskFleetConfig } from "../config/types.js";
+import { runBudgetRefusal } from "../execution/account-env.js";
 import { childEnv, mergeEnvPassthrough } from "../execution/child-env.js";
-import { effortRefusal, harnessBudgetRefusal } from "../execution/harness.js";
+import { effortRefusal } from "../execution/harness.js";
 import { BudgetError } from "../orchestration/budget.js";
 import { BusyError } from "../orchestration/busy.js";
 import { DailyCapError } from "../orchestration/daily-cap.js";
@@ -80,7 +81,7 @@ export function validateGate(config: DuskFleetConfig, gate: ScheduleGate, schedu
   if (a.marker !== undefined && !a.marker.trim()) throw new Error("gate.agent.marker is empty");
   const effortError = effortRefusal(a.effort, "gate.agent.effort", agent);
   if (effortError) throw new Error(effortError);
-  const budgetError = harnessBudgetRefusal(a.budgetUsd, "gate.agent.budget_usd", agent);
+  const budgetError = runBudgetRefusal(a.budgetUsd, "gate.agent.budget_usd", agent, config.accounts);
   if (budgetError) throw new Error(budgetError);
   if (agent.project && scheduleProjectId && agent.project !== scheduleProjectId) {
     throw new Error(

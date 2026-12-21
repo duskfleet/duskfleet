@@ -279,7 +279,9 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   An endpoint account (`base_url`, claude only, #667, `execution/endpoint.ts`) points the run at a local
   model server (Ollama): `billing_type = 'local'` set at insert, no cost stored, no `--max-budget-usd`,
   never in `unknownCostSince` (budgets, daily cost cap); `model:` required, `inherit_mcp` and dollar
-  fields refused; a failed run probes the server, `endpoint_unreachable` when it is down (never a text match).
+  fields refused, a schedule's and a gate's included (`runBudgetRefusal`); a failed run probes the server,
+  `endpoint_unreachable` when it is down (never a text match), never `provider_quota`. No budget refuses or
+  pauses an endpoint agent (`isEndpointAgent`), and local runs take no part in `skipped_quota`.
 - **Opt-in sandbox** (`sandbox: true`, `execution/sandbox.ts`, issue #447): the only `--settings`
   Duskfleet passes; agents without it keep today's argv. A host without the sandbox refuses the run
   in `startRun` (never unsandboxed). Only network blocks are detectable (`remedy.kind:

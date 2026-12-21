@@ -554,6 +554,8 @@ this way is `skipped_budget`. Each paused schedule stores why as its `pausedReas
 clears it. Paused schedules stay paused when the month turns or the budget
 is raised or deleted: resume them by hand. A run in progress is not stopped, but it counts while
 it runs (below), so parallel runs cannot overshoot a budget their stand-ins already fill.
+Agents on an [endpoint account](configuration.md#local-models-base_url) are outside every budget:
+their runs cost nothing, so they are neither counted nor refused, and their schedules are not paused.
 
 ### Unknown costs fail closed
 

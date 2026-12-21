@@ -768,11 +768,14 @@ if (resumeIdx >= 0) {
       usage: { input_tokens: 12, output_tokens: 8 },
     },
   });
-  const isError = prompt === "error" || prompt === "auth";
+  const isError = prompt === "error" || prompt === "auth" || prompt === "quota";
   const result = isError
     ? prompt === "auth"
       ? "Invalid API key · Please run /login"
-      : "API Error: something went wrong"
+      : prompt === "quota"
+        ? // The account's usage limit, reset in three hours.
+          `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + 3 * 3600}`
+        : "API Error: something went wrong"
     : prompt === "env"
       ? `CLAUDE_BIN ${process.env.CLAUDE_BIN === undefined ? "unset" : "set"}`
       : prompt === "env-secret"
@@ -782,7 +785,7 @@ if (resumeIdx >= 0) {
             `CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}`
           : prompt === "env-endpoint"
             ? // Endpoint accounts (#667): the server the run talks to, its token, and the budget flag.
-              `ANTHROPIC_BASE_URL ${process.env.ANTHROPIC_BASE_URL ?? "unset"}; ANTHROPIC_AUTH_TOKEN ${process.env.ANTHROPIC_AUTH_TOKEN ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}; CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; max-budget-usd ${budgetIdx >= 0 ? args[budgetIdx + 1] : "none"}`
+              `ANTHROPIC_BASE_URL ${process.env.ANTHROPIC_BASE_URL ?? "unset"}; ANTHROPIC_AUTH_TOKEN ${process.env.ANTHROPIC_AUTH_TOKEN ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}; CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; ANTHROPIC_CUSTOM_HEADERS ${process.env.ANTHROPIC_CUSTOM_HEADERS ? "set" : "unset"}; CLAUDE_CODE_USE_FOUNDRY ${process.env.CLAUDE_CODE_USE_FOUNDRY ? "set" : "unset"}; max-budget-usd ${budgetIdx >= 0 ? args[budgetIdx + 1] : "none"}`
             : prompt === "noop"
               ? "Nothing to do: no tickets in Ready."
               : prompt === "gate-nowork"

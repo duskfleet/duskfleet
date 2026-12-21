@@ -63,9 +63,9 @@ export async function endpointModels(baseUrl: string, timeoutMs = ENDPOINT_PROBE
 
 /**
  * A failed run on an endpoint account whose server does not answer now: the failure becomes
- * `endpoint_unreachable`, naming the account and the URL. Any other run, or a server that answers,
- * is returned as it is (`provider_quota` included: a local server has none, and a quota code must
- * never come from a local run).
+ * `endpoint_unreachable`, naming the account and the URL. When the server answers, a `provider_quota`
+ * reading becomes `transient_upstream`: a local server has no account limit, only a busy moment, and
+ * a quota code would hold back the hosted schedules. Any other run is returned as it is.
  */
 export async function withEndpointFailure(
   result: ExecutionResult,
@@ -74,7 +74,10 @@ export async function withEndpointFailure(
 ): Promise<ExecutionResult> {
   if (!endpoint || result.outcome !== "failed") return result;
   const { up } = await probe(endpoint.baseUrl);
-  if (up) return result;
+  if (up)
+    return result.failure?.code === "provider_quota"
+      ? { ...result, failure: { code: "transient_upstream", family: "transient", detail: null } }
+      : result;
   return {
     ...result,
     failure: {

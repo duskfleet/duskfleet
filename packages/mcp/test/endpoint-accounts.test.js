@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import "./helpers.js";
 import {
   accountRefusal,
+  agentBudget,
   baseUrlProblem,
   builtinHarnesses,
   ClaudeCodeExecutor,
@@ -26,6 +27,8 @@ import {
   openDatabase,
   RunManager,
   RunRepository,
+  ScheduleRepository,
+  Scheduler,
 } from "@duskfleet/core";
 import { accountsReport, probeEndpointAccounts, renderDoctor } from "../dist/render/index.js";
 
@@ -95,18 +98,38 @@ async function setup() {
     writeFileSync(path.join(configDir, "agents", `${id}.md`), `---\n${frontmatter}\n---\nBe brief.\n`);
   const project = path.join(root, "project");
   mkdirSync(project);
+  writeFileSync(
+    path.join(configDir, "projects.yaml"),
+    `projects:\n  demo:\n    path: ${JSON.stringify(realpathSync(project))}\n`,
+  );
   const config = loadConfig(configDir);
   const db = openDatabase(config.dataDir);
   const registry = new HarnessRegistry([
     new ClaudeCodeExecutor({ binary: fakeClaude, strictMcpConfig: true, allowBypassPermissions: false }),
   ]);
   const runs = new RunManager(config, new RunRepository(db), registry);
+  const repo = new ScheduleRepository(db);
+  const scheduler = new Scheduler(repo, runs, { tickMs: 1000, holder: "A" });
+  /** One scheduled tick of `id`, waiting for the run it started; the schedule row after it. */
+  const fire = async (id) => {
+    repo.update(id, { nextRunAt: new Date(Date.now() - 1000).toISOString() });
+    await scheduler.tick();
+    await scheduler.settled();
+    const s = repo.get(id);
+    if (s.lastOutcome === "started") await runs.waitForRun(s.lastRunId, 15_000);
+    return s;
+  };
+  const schedule = (agentId, extra = {}) =>
+    scheduler.create({ name: agentId, agentId, projectId: "demo", prompt: "ok", cron: "* * * * *", ...extra });
   const saved = { ...process.env };
-  // What the service's environment may hold: a key, a login directory and a base URL of its own.
+  // What the service's environment may hold: a key, a login directory, a base URL of its own, a
+  // proxy's headers and another provider.
   const inherited = {
     ANTHROPIC_API_KEY: "test-key-not-a-secret",
     CLAUDE_CONFIG_DIR: path.join(root, "inherited"),
     ANTHROPIC_BASE_URL: "http://inherited.invalid",
+    ANTHROPIC_CUSTOM_HEADERS: "Authorization: test-header-not-a-secret",
+    CLAUDE_CODE_USE_FOUNDRY: "1",
   };
   Object.assign(process.env, inherited);
   const cleanup = async () => {
@@ -114,6 +137,7 @@ async function setup() {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
+    scheduler.stop();
     runs.shutdown();
     db.close();
     rmSync(root, { recursive: true, force: true });
@@ -121,7 +145,23 @@ async function setup() {
   };
   const run = async (agentId, prompt = "env-endpoint") =>
     runs.waitForRun((await runs.startRun({ agentId, projectPath: realpathSync(project), prompt })).id, 15_000);
-  return { root, stub, down, config, configDir, db, runs, registry, run, project: realpathSync(project), cleanup };
+  return {
+    root,
+    stub,
+    down,
+    config,
+    configDir,
+    db,
+    runs,
+    registry,
+    repo,
+    scheduler,
+    schedule,
+    fire,
+    run,
+    project: realpathSync(project),
+    cleanup,
+  };
 }
 
 test("base_url loads as an endpoint account, trailing slash dropped; a bad one is refused at load", async () => {
@@ -166,7 +206,7 @@ test("an endpoint run talks to the server with a placeholder token, no vendor cr
     assert.equal(local.status, "completed");
     assert.equal(
       local.resultText,
-      `ANTHROPIC_BASE_URL ${t.stub.url}; ANTHROPIC_AUTH_TOKEN duskfleet-local; ANTHROPIC_API_KEY unset; CLAUDE_CONFIG_DIR unset; max-budget-usd none`,
+      `ANTHROPIC_BASE_URL ${t.stub.url}; ANTHROPIC_AUTH_TOKEN duskfleet-local; ANTHROPIC_API_KEY unset; CLAUDE_CONFIG_DIR unset; ANTHROPIC_CUSTOM_HEADERS unset; CLAUDE_CODE_USE_FOUNDRY unset; max-budget-usd none`,
     );
     assert.equal(local.account, "ollama-local");
 
@@ -174,7 +214,7 @@ test("an endpoint run talks to the server with a placeholder token, no vendor cr
     const plain = await t.run("plain");
     assert.equal(
       plain.resultText,
-      `ANTHROPIC_BASE_URL unset; ANTHROPIC_AUTH_TOKEN unset; ANTHROPIC_API_KEY set; CLAUDE_CONFIG_DIR ${path.join(t.root, "inherited")}; max-budget-usd 1.5`,
+      `ANTHROPIC_BASE_URL unset; ANTHROPIC_AUTH_TOKEN unset; ANTHROPIC_API_KEY set; CLAUDE_CONFIG_DIR ${path.join(t.root, "inherited")}; ANTHROPIC_CUSTOM_HEADERS set; CLAUDE_CODE_USE_FOUNDRY set; max-budget-usd 1.5`,
     );
     assert.equal(plain.billingType, "api");
   } finally {
@@ -182,14 +222,14 @@ test("an endpoint run talks to the server with a placeholder token, no vendor cr
   }
 });
 
-test("a base URL named in env_passthrough still reaches a run without an account", async () => {
+test("a base URL named in env_passthrough reaches a run without an account, a header an endpoint run", async () => {
   const t = await setup();
   try {
     const yaml = path.join(t.configDir, "duskfleet.yaml");
     writeFileSync(
       yaml,
       writeConfigText(t.root, [
-        '  env_passthrough: ["ANTHROPIC_BASE_URL"]',
+        '  env_passthrough: ["ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"]',
         "accounts:",
         `  ollama-local: { harness: claude, base_url: "${t.stub.url}" }`,
         `  ollama-down: { harness: claude, base_url: "${t.down}" }`,
@@ -197,6 +237,95 @@ test("a base URL named in env_passthrough still reaches a run without an account
     );
     const plain = await t.run("plain");
     assert.match(plain.resultText, /^ANTHROPIC_BASE_URL http:\/\/inherited\.invalid;/);
+    // On the endpoint account the URL stays the account's; only the named header variable is kept.
+    const local = await t.run("local");
+    assert.ok(local.resultText.startsWith(`ANTHROPIC_BASE_URL ${t.stub.url};`), local.resultText);
+    assert.match(local.resultText, /ANTHROPIC_CUSTOM_HEADERS set; CLAUDE_CODE_USE_FOUNDRY unset;/);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("local runs take no part in the usage-limit skip, in either direction", async () => {
+  const t = await setup();
+  try {
+    const local = t.schedule("local");
+    const plain = t.schedule("plain");
+
+    // A limit message from the local server is a busy moment, never the account's quota.
+    const busy = await t.run("local", "quota");
+    assert.equal(busy.status, "failed");
+    assert.equal(busy.errorCode, "transient_upstream");
+    assert.equal(busy.errorDetail, null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal((await t.fire(plain.id)).lastOutcome, "started", "hosted schedules are not held back");
+
+    // A hosted run on its usage limit: the local schedule still fires, and its completed run does not lift the skip.
+    const limited = await t.run("plain", "quota");
+    assert.equal(limited.errorCode, "provider_quota");
+    const reset = limited.errorDetail.retryNotBefore;
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    const fired = await t.fire(local.id);
+    assert.equal(fired.lastOutcome, "started");
+    assert.equal(t.runs.getRun(fired.lastRunId).status, "completed");
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal((await t.fire(plain.id)).lastOutcome, "skipped_quota");
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a spent hard-stop budget neither refuses a local run nor pauses its schedule", async () => {
+  const t = await setup();
+  try {
+    const local = t.schedule("local", { gate: { agent: { agentId: "local", prompt: "gate-work" } } });
+    const plain = t.schedule("plain");
+    assert.equal((await t.run("plain", "ok")).status, "completed");
+    t.runs.setBudget({ scope: "global", amountUsd: 0.01 });
+    assert.equal(t.runs.budgetStatuses()[0].state, "over");
+
+    assert.equal(t.runs.budgetReason({ agentId: "local", projectId: "demo" }), null);
+    assert.equal((await t.run("local", "ok")).status, "completed");
+    assert.equal(t.repo.get(plain.id).enabled, true, "a local run pauses nothing");
+
+    // The hosted agent is refused and its schedule paused; the local one keeps firing, gate included.
+    assert.equal((await t.fire(plain.id)).lastOutcome, "skipped_budget");
+    assert.equal(t.repo.get(plain.id).enabled, false);
+    assert.equal(t.repo.get(local.id).enabled, true);
+    assert.equal((await t.fire(local.id)).lastOutcome, "started");
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a schedule's dollar budgets are refused for an endpoint agent on create and update", async () => {
+  const t = await setup();
+  try {
+    const resume = /agent "local": resume_budget_usd is not supported on endpoint account "ollama-local"/;
+    const gateBudget = /agent "local": gate\.agent\.budget_usd is not supported on endpoint account "ollama-local"/;
+    const gate = { agent: { agentId: "local", prompt: "check", budgetUsd: 0.2 } };
+    assert.throws(() => t.schedule("local", { onFailure: "resume_once", resumeBudgetUsd: 1 }), resume);
+    assert.throws(() => t.schedule("plain", { gate }), gateBudget);
+    assert.equal(t.repo.list().length, 0, "nothing stored");
+
+    const local = t.schedule("local", { onFailure: "resume_once" });
+    assert.throws(() => t.scheduler.update(local.id, { resumeBudgetUsd: 1 }), resume);
+    const plain = t.schedule("plain", { onFailure: "resume_once", resumeBudgetUsd: 1 });
+    assert.throws(() => t.scheduler.update(plain.id, { gate }), gateBudget);
+    assert.equal(t.repo.get(local.id).resumeBudgetUsd, null);
+    assert.equal(t.repo.get(plain.id).resumeBudgetUsd, 1, "a hosted agent keeps its resume budget");
+    assert.equal(t.repo.get(plain.id).gate, null);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("agentBudget shows no cap and no reserve for an endpoint agent", async () => {
+  const t = await setup();
+  try {
+    const none = { maxBudgetUsd: null, wrapUpReserveUsd: null };
+    assert.deepEqual(agentBudget(t.config.agents.get("local"), t.config), none);
+    assert.deepEqual(agentBudget(t.config.agents.get("plain"), t.config), { maxBudgetUsd: 2, wrapUpReserveUsd: 0.5 });
   } finally {
     await t.cleanup();
   }

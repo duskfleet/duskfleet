@@ -150,7 +150,9 @@ accounts:
 A run on this account gets `ANTHROPIC_BASE_URL` set to the URL and `ANTHROPIC_AUTH_TOKEN` set to a
 fixed placeholder (`duskfleet-local`); `ANTHROPIC_API_KEY`, `CLAUDE_CONFIG_DIR` and the other
 credential variables of the table in [Who pays for a run](agents.md#who-pays-for-a-run-harness-account-model)
-never reach it. Its agents:
+never reach it. An inherited `ANTHROPIC_CUSTOM_HEADERS` (it may carry a proxy's `Authorization`) and
+`CLAUDE_CODE_USE_FOUNDRY` are removed too, unless `claude.env_passthrough` or the agent's
+`env_passthrough` names them. Its agents:
 
 - must set `model:` to a model the server has (`qwen3.5`, `qwen3-coder:30b`): a local server has no
   default model;
@@ -159,11 +161,14 @@ never reach it. Its agents:
   `max_daily_cost_usd`: nobody pays, so a dollar cap means nothing. `max_daily_runs` and
   `timeout_minutes` apply as usual; size the timeout for a local model, which is far slower.
 
-All of these are refused at create / update and at run start, with the field named. The run is
+All of these are refused at create / update and at run start, with the field named; so are a
+schedule's `resume_budget_usd` and a gate's `budget_usd` for an agent on this account. The run is
 recorded with billing type `local`, its tokens and no cost (`cost_status: unpriced`): Claude Code
 reports a dollar figure for a local model, which is never stored. A `local` run never counts in a
 monthly budget or a daily cost cap, not even under `unpriced_policy: count`, and adds nothing to the
-cost totals. `duskfleet doctor` asks each endpoint `GET /api/version` and `GET /api/tags` (no model
+cost totals. In return a spent hard-stop budget neither refuses it nor pauses its agent's schedule,
+and the usage limit of a hosted account (`skipped_quota`) neither holds it back nor is lifted by it.
+`duskfleet doctor` asks each endpoint `GET /api/version` and `GET /api/tags` (no model
 call) and warns when the server does not answer or lacks a model an agent names.
 
 Without an account, an `ANTHROPIC_BASE_URL` in the environment of the process that runs Duskfleet no

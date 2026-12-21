@@ -19,7 +19,13 @@ import {
   type EffortLevel,
   type ProjectDefinition,
 } from "../config/types.js";
-import { accountEnvFor, assertAgentAccount, baseUrlGuard, isEndpointAccount } from "../execution/account-env.js";
+import {
+  accountEnvFor,
+  assertAgentAccount,
+  baseUrlGuard,
+  isEndpointAccount,
+  isEndpointAgent,
+} from "../execution/account-env.js";
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
@@ -255,17 +261,19 @@ export function budgetPlan(
 
 /**
  * The per-run dollar cap and wrap-up reserve an agent shows (list_agents, the dashboard), or null for
- * both when its harness cannot stop a run at a budget (#559): a cap nothing enforces is never shown.
- * An unknown harness is left to `harnessRefusal`; it shows the plan, as a Claude agent does.
+ * both when its harness cannot stop a run at a budget (#559) or it runs on an endpoint account (#667):
+ * a cap nothing enforces is never shown. An unknown harness is left to `harnessRefusal`; it shows the
+ * plan, as a Claude agent does.
  */
 export function agentBudget(
-  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness">,
-  config: Pick<DuskFleetConfig, "claude">,
+  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness" | "account">,
+  config: Pick<DuskFleetConfig, "claude" | "accounts">,
   harnesses: HarnessLookup = builtinHarnesses,
 ): { maxBudgetUsd: number | null; wrapUpReserveUsd: number | null } {
   const name = harnessOf(agent);
   const caps = harnesses(name) ?? builtinHarnesses(name);
-  if (caps && !caps.hardBudgetUsd) return { maxBudgetUsd: null, wrapUpReserveUsd: null };
+  if ((caps && !caps.hardBudgetUsd) || isEndpointAgent(agent, config.accounts))
+    return { maxBudgetUsd: null, wrapUpReserveUsd: null };
   const plan = budgetPlan(agent, config);
   return { maxBudgetUsd: plan.total, wrapUpReserveUsd: plan.reserve };
 }
@@ -707,12 +715,9 @@ export class RunManager {
     if (bundle) addDirs.push(bundle.dir);
     if (addDirs.length) request.addDirs = addDirs;
     // An account's `env` names reach this run only, through the same allow-list path (issue #481).
-    const accountEnv = accountDef ? accountEnvFor(accountDef, caps) : undefined;
-    const envPassthrough = mergeEnvPassthrough(
-      this.config.claude.envPassthrough,
-      agent.envPassthrough,
-      accountEnv?.passthrough,
-    );
+    const listed = mergeEnvPassthrough(this.config.claude.envPassthrough, agent.envPassthrough);
+    const accountEnv = accountDef ? accountEnvFor(accountDef, caps, listed) : undefined;
+    const envPassthrough = mergeEnvPassthrough(listed, accountEnv?.passthrough);
     if (envPassthrough.length) request.envPassthrough = envPassthrough;
     // No account: an inherited base URL never redirects the run unless a passthrough list names it (#667).
     const runEnv = accountEnv ?? baseUrlGuard(caps, envPassthrough);
@@ -1306,9 +1311,11 @@ export class RunManager {
    * The budgets that cover a run of `agent` on this project (global, the agent's, the
    * project's): why one more run is refused (the first spent hard-stop budget), or null. A
    * refusal pauses every enabled schedule of that scope, unless the budget is over only by the
-   * stand-ins of runs still going (`overByRunning`); a budget past warn_percent is logged.
+   * stand-ins of runs still going (`overByRunning`); a budget past warn_percent is logged. A run on
+   * an endpoint account costs nothing (#667): no budget refuses it.
    */
   private budgetError(agent: AgentDefinition, projectId: string | null, projectPath: string): string | null {
+    if (isEndpointAgent(agent, this.config.accounts)) return null;
     const budgets = this.runs.budgets.list();
     if (!budgets.length) return null;
     const now = new Date();
@@ -1346,9 +1353,10 @@ export class RunManager {
     return null;
   }
 
-  /** Pause the enabled schedules a budget covers; returns their names. */
+  /** Pause the enabled schedules a budget covers, those of endpoint agents (free, #667) aside; returns their names. */
   private pauseSchedulesOf(b: Budget): string[] {
     const hit = this.runs.budgets.enabledSchedules().filter((s) => {
+      if (isEndpointAgent(this.config.agents.get(s.agentId), this.config.accounts)) return false;
       if (b.scope === "global") return true;
       if (b.scope === "agent") return s.agentId === b.scopeId;
       return scheduleProjectId(s, this.config.agents.get(s.agentId)) === b.scopeId;

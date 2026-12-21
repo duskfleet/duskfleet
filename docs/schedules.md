@@ -458,7 +458,9 @@ What to change when a schedule keeps skipping (`skipped_busy`, `skipped_daily_ca
   holds back a Claude Code schedule and the other way round. Not deferred: the first tick after
   the reset fires as usual. A manual
   trigger (**Run now**, `run_schedule_now`) is not held back. The dashboard shows "usage limit
-  until 15:40" on the schedule's card.
+  until 15:40" on the schedule's card. An agent on an
+  [endpoint account](configuration.md#local-models-base_url) uses no vendor account: neither this
+  check nor a monthly budget holds back its schedule, and its runs never lift another's limit.
 - Missed ticks (nobody running) are not caught up (`skip_missed`): the schedule fires once when
   it is next considered and its next tick is computed from then.
 - `scheduler.enabled: false` in `duskfleet.yaml` is the kill switch, re-read every tick. For a

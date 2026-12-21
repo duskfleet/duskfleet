@@ -478,7 +478,8 @@ export class RunRepository {
    * lifted by then). Other failures prove nothing either way and are skipped. The host is matched
    * in SQL on the owner `role@host:pid` (as `parseHolder` reads it), so other hosts' runs sharing
    * the DB cannot hide this one's. NULL owners (older builds) never match. Only runs of `harness`
-   * count (each agent CLI has its own account limit); it has no default on purpose (#615).
+   * count (each agent CLI has its own account limit); it has no default on purpose (#615). Runs on
+   * an endpoint account (`billing_type = 'local'`, #667) use no vendor account: they never count.
    */
   lastQuotaSignalOnHost(host: string, harness: string): Run | null {
     const row = this.db
@@ -487,6 +488,7 @@ export class RunRepository {
          WHERE owner IS NOT NULL
            AND substr(owner, instr(owner, '@') + 1, length(?) + 1) = ? || ':'
            AND harness = ?
+           AND COALESCE(billing_type, '') <> 'local'
            AND (status = 'completed' OR error_code = 'provider_quota')
          ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       )

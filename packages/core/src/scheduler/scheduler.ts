@@ -42,6 +42,7 @@
  */
 
 import { DEFAULT_HARNESS } from "../config/types.js";
+import { isEndpointAgent } from "../execution/account-env.js";
 import type { Run } from "../observability/run.js";
 import { BudgetError } from "../orchestration/budget.js";
 import { BusyError } from "../orchestration/busy.js";
@@ -405,9 +406,11 @@ export class Scheduler {
     // The account is on its usage limit until a known time: a run now would fail in seconds and
     // count as needs review. Skip this tick (not deferred: the next one after the reset fires).
     // A manual fire is the caller's explicit choice and is not held back.
-    if (!manual) {
+    // Nor is an agent on an endpoint account (#667): its runs use no vendor account.
+    const agent = this.runs.config.agents.get(s.agentId);
+    if (!manual && !isEndpointAgent(agent, this.runs.config.accounts)) {
       // An unknown agent (removed file) has no harness of its own: check the default CLI's limit.
-      const harness = this.runs.config.agents.get(s.agentId)?.harness ?? DEFAULT_HARNESS;
+      const harness = agent?.harness ?? DEFAULT_HARNESS;
       const resetAt = this.runs.quotaResetAt(this.now(), harness);
       if (resetAt) {
         const message = `usage limit until ${resetAt}`;
