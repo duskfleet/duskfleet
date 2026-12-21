@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { type EditableGlobalKey, type GlobalValue, readGlobalFile } from "@duskfleet/core";
+import { AccountsSection } from "@/components/AccountsSection";
 import { AppearanceSection, ConfigSection, DangerZone } from "@/components/Settings";
 import { TocSpy } from "@/components/TocSpy";
-import { config, homeDir, services } from "@/lib/data";
+import { accountsSection, config, homeDir, services } from "@/lib/data";
 import { fmtTime, tildePath } from "@/lib/format";
 import { SECTIONS, SETTINGS_MARKER } from "@/lib/settings";
 
@@ -36,7 +37,13 @@ export default function SettingsPage() {
     .filter((s) => s.enabled);
   const next = active.filter((s) => s.nextRunAt).sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))[0];
 
-  const toc = [{ id: "appearance", title: "Appearance" }, ...SECTIONS, { id: "danger", title: "Danger zone" }];
+  const toc = [
+    { id: "appearance", title: "Appearance" },
+    ...SECTIONS,
+    { id: "accounts", title: "Accounts" },
+    { id: "danger", title: "Danger zone" },
+  ];
+  const accounts = accountsSection(cfg);
 
   return (
     <>
@@ -84,6 +91,7 @@ export default function SettingsPage() {
               configPath={configPath}
             />
           ))}
+          <AccountsSection view={accounts} />
           <DangerZone
             enabled={cfg.scheduler.enabled}
             activeSchedules={active.length}

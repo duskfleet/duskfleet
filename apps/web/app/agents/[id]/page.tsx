@@ -155,6 +155,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
               info={a.harnessInfo}
               model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
               effort={a.effort}
+              account={a.accountInfo}
             >
               <span className="model-effort">
                 {a.effectiveModel ? (
@@ -338,6 +339,38 @@ export default async function AgentPage({ params, searchParams }: Params) {
             </div>
             <h3 className="ad-sub">Runs on</h3>
             <dl className="kv ad-kv">
+              <dt>runs on</dt>
+              <dd>
+                <RunsOn
+                  info={a.harnessInfo}
+                  model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
+                  account={a.accountInfo}
+                >
+                  <code>{a.effectiveModel ? shortModel(a.effectiveModel) : "default"}</code>
+                </RunsOn>
+              </dd>
+              <dt>harness</dt>
+              <dd className="mono">
+                {a.harnessInfo.name}
+                {!a.harness && <span className="muted"> · default: the agent file sets no harness</span>}
+              </dd>
+              <dt>account</dt>
+              <dd className="mono">
+                {a.accountInfo ? (
+                  <>
+                    <span className={a.accountInfo.missing ? "warn-text" : undefined}>{a.accountInfo.name}</span>
+                    <span className="muted">
+                      {" · "}
+                      {a.accountInfo.missing ? "credentials not found on this host" : "set in the agent file"}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    default login
+                    <span className="muted"> · the agent file sets no account</span>
+                  </>
+                )}
+              </dd>
               <dt>model</dt>
               <dd className="mono">
                 {a.effectiveModel ? shortModel(a.effectiveModel) : "default"}

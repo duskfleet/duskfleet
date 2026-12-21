@@ -2,12 +2,14 @@ import path from "node:path";
 import { isBudgetPause } from "@duskfleet/core";
 import Link from "next/link";
 import { AgentStatus } from "@/components/AgentStatus";
+import { CostCell } from "@/components/CostCell";
 import { EffortTag } from "@/components/EffortTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunsOn } from "@/components/RunsOn";
 import { Spark } from "@/components/Spark";
 import { type AgentState, agentState, cleanTone } from "@/lib/agents";
+import { sumCostStatus } from "@/lib/cost-cell";
 import {
   type AgentStats,
   type AgentWindow,
@@ -19,7 +21,7 @@ import {
   projectAgentsFor,
 } from "@/lib/data";
 import { effortView } from "@/lib/effort";
-import { fmtAgo, fmtCost, fmtPct, fmtTime, shortModel } from "@/lib/format";
+import { fmtAgo, fmtPct, fmtTime, shortModel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -375,6 +377,7 @@ function AgentRow({ row: r }: { row: Row }) {
           info={a.harnessInfo}
           model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
           effort={a.effort}
+          account={a.accountInfo}
         >
           <span className="model-effort">
             {a.effectiveModel ? (
@@ -406,7 +409,12 @@ function AgentRow({ row: r }: { row: Row }) {
       </td>
       <td className="ar-cost">
         <span className="ar-l">Cost 7d</span>
-        <span className="ar-v">{fmtCost(w?.costUsd ?? 0)}</span>
+        <span className="ar-v">
+          <CostCell
+            usd={w?.costUsd ?? 0}
+            status={sumCostStatus(w?.costStatus ?? { reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 })}
+          />
+        </span>
       </td>
       <td className="ar-last">
         <span className="ar-l">Last run</span>
