@@ -127,7 +127,11 @@ test("RunTable: a clean row, badge, title link, agent and project, model, durati
   );
   assert.match(html, /<span class="pill model" title="claude-haiku-4-5-20251001">haiku 4.5<\/span>/);
   assert.match(html, /<td class="num col-duration">1m 35s<\/td><td class="num col-turns">12<\/td>/);
-  assert.match(html, /<td class="num" title="[^"]*">\$0\.042<\/td>/);
+  // a subscription run: the Cost/Cell's estimated state (#499)
+  assert.match(
+    html,
+    /<td class="num" title="[^"]*"><span class="cost-cell cost-estimated" [^>]*><span class="cost-value">~\$0\.042<\/span><span class="cost-note">estimated<\/span><\/span><\/td>/,
+  );
   assert.deepEqual(flags(html), []);
 });
 

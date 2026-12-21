@@ -1097,6 +1097,59 @@ a.stat.tile-link:active,
 .runs-on-badge {
   white-space: nowrap;
 }
+/* the account (#499): ` · account` after the model, only when one is set; amber when its credentials
+   are not on this host (with the badge, never colour alone) */
+.runs-on-sep {
+  color: var(--faint);
+}
+.runs-on-account {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--muted);
+}
+.runs-on-account.warn-text {
+  color: var(--warn);
+}
+/* the run page: the agent's current label when it differs from the run's stored one */
+.runs-on-changed {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 21px;
+}
+.runs-on-changed .runs-on {
+  vertical-align: middle;
+}
+/* under 640 px nothing is dropped from the label: the problem badge moves to its own line under it */
+@media (max-width: 639px) {
+  .runs-on {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* DS-35 Cost/Cell (#499): the amount, then a faint note when it is not exact or not known */
+.cost-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: nowrap;
+}
+.cost-value {
+  font-family: var(--font-mono);
+}
+.cost-note {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--faint);
+  font-family: var(--font-sans);
+}
+.cost-unpriced .cost-value {
+  color: var(--faint);
+}
 /* reasoning effort, a suffix tag 6 px after the model (DS-36): set / override / default */
 .effort-tag {
   display: inline-block;
@@ -4181,6 +4234,142 @@ details.desc ul {
   margin-left: auto;
   font-size: 14px;
   line-height: 21px;
+}
+/* Settings › Accounts (DS-35, #499): read-only table, one card per account under 640 px */
+.flag.ok {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.acct-scroll {
+  margin: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.acct-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 21px;
+}
+.acct-table th {
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.acct-table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+.acct-id code {
+  font-weight: 600;
+}
+.acct-harness {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+.acct-cred {
+  display: inline-flex;
+  flex-direction: column;
+}
+.acct-cred-kind,
+.acct-more {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+.acct-used {
+  display: inline-flex;
+  flex-direction: column;
+}
+/* the card-only pieces: the location next to the source, the harness and kind under the id */
+.acct-from .flag,
+.acct-sub {
+  display: none;
+}
+.acct-foot {
+  margin: 0;
+  padding: 12px 16px 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+.acct-default + .acct-default {
+  margin-left: 12px;
+}
+.acct-empty {
+  padding: 0 16px 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+.acct-empty p {
+  margin: 10px 0 0;
+}
+.acct-snippet {
+  margin: 0;
+  max-width: 520px;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  overflow-x: auto;
+}
+@media (max-width: 639px) {
+  .acct-scroll {
+    border: 0;
+    margin: 0 12px;
+  }
+  .acct-table thead,
+  .acct-harness,
+  .acct-kind,
+  .acct-location {
+    display: none;
+  }
+  .acct-table,
+  .acct-table tbody,
+  .acct-row,
+  .acct-table td {
+    display: block;
+  }
+  .acct-row {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .acct-table td {
+    border: 0;
+    padding: 0;
+  }
+  .acct-table td + td {
+    margin-top: 8px;
+  }
+  .acct-sub {
+    display: inline;
+    margin-left: 8px;
+    color: var(--muted);
+  }
+  .acct-from .flag {
+    display: inline-flex;
+    margin-left: 8px;
+  }
+  .acct-agents,
+  .acct-month {
+    display: inline-block !important;
+    vertical-align: top;
+  }
+  .acct-month {
+    margin-left: 16px;
+  }
 }
 .warn-text {
   color: var(--warn);

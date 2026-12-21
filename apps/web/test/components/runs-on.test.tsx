@@ -60,6 +60,37 @@ test("RunsOn: claude missing on this host draws the monochrome mark, never the c
   assert.match(html, /<span class="flag bad runs-on-badge">not registered<\/span>/);
 });
 
+test("RunsOn: no account, no account segment (the CLI's default login)", () => {
+  const html = renderToStaticMarkup(<RunsOn info={harnessInfo("claude", host)} model="sonnet" account={null} />);
+  assert.doesNotMatch(html, /runs-on-sep|runs-on-account|account/);
+});
+
+test("RunsOn: an explicit account, ` · account` after the model, in the accessible name", () => {
+  const html = renderToStaticMarkup(
+    <RunsOn info={harnessInfo("claude", host)} model="sonnet" account={{ name: "work", missing: null }}>
+      {model}
+    </RunsOn>,
+  );
+  assert.match(html, /aria-label="Runs on claude, model sonnet, account work"/);
+  assert.match(
+    html,
+    /<span class="model">sonnet<\/span><span class="runs-on-sep" aria-hidden="true">·<\/span><span class="runs-on-account">work<\/span><\/span><\/span>$/,
+  );
+});
+
+test("RunsOn: credentials missing, the account in amber and the badge, the reason on hover", () => {
+  const html = renderToStaticMarkup(
+    <RunsOn
+      info={harnessInfo("claude", host)}
+      model="sonnet"
+      account={{ name: "work", missing: "account work: its login directory does not exist" }}
+    />,
+  );
+  assert.match(html, /title="Runs on claude, model sonnet, account work\. account work: its login directory/);
+  assert.match(html, /<span class="runs-on-account warn-text">work<\/span>/);
+  assert.match(html, /<span class="flag warn runs-on-badge">credentials not found<\/span><\/span>$/);
+});
+
 test("RunsOn: an unknown harness, the dashed ring and its name", () => {
   const html = renderToStaticMarkup(<RunsOn info={{ name: "gemini", missing: null }} model="pro" />);
   assert.match(html, /<svg class="harness-mark mark-unknown" .*<\/svg><span class="runs-on-harness">gemini<\/span>/);

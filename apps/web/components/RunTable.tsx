@@ -1,5 +1,6 @@
 import { costLabels, runLabel, runSilence, wrapUpPhase } from "@duskfleet/core";
 import Link from "next/link";
+import { runCostStatus } from "@/lib/cost-cell";
 import type { RunWithProject } from "@/lib/data";
 import { deniedLabel } from "@/lib/denied";
 import { effortView } from "@/lib/effort";
@@ -7,7 +8,6 @@ import {
   billingNote,
   elapsedSince,
   fmtClock,
-  fmtCost,
   fmtDuration,
   fmtInt,
   fmtRelative,
@@ -17,6 +17,7 @@ import {
 import { DEFAULT_HARNESS_NAME } from "@/lib/harness";
 import { type MarkLookup, markFor } from "@/lib/marks";
 import { AgentNamed } from "./AgentMark";
+import { CostCell } from "./CostCell";
 import { EffortTag } from "./EffortTag";
 import { LinkMark } from "./LinkMark";
 import { RunRow } from "./RunRow";
@@ -113,6 +114,7 @@ export function RunTable({
             const orphaned = reasons.includes("orphaned");
             const wrapUp = budget ? wrapUpPhase(r) : null;
             const silence = runSilence(r);
+            const costStatus = runCostStatus(r);
             return (
               <RunRow key={r.id} href={href}>
                 <td className="status col-status">
@@ -255,12 +257,13 @@ export function RunTable({
                   </div>
                 </td>
                 <td className="col-model">
-                  {/* the harness the run was recorded with (runs.harness), then the model and the effort
-                      it used (runs.effort), never split; no level = no tag */}
+                  {/* the harness and account the run was recorded with (runs.harness, runs.account), then
+                      the model and the effort it used (runs.effort), never split; no level = no tag */}
                   <RunsOn
                     info={{ name: r.harness || DEFAULT_HARNESS_NAME, missing: null }}
                     model={shortModel(r.modelUsed ?? r.modelRequested)}
                     effort={r.effort}
+                    account={r.account ? { name: r.account, missing: null } : null}
                   >
                     <span className="model-effort">
                       <span className="pill model" title={r.modelUsed ?? r.modelRequested ?? "CLI default"}>
@@ -273,7 +276,8 @@ export function RunTable({
                 <td className="num col-duration">{fmtDuration(duration)}</td>
                 <td className="num col-turns">{fmtInt(r.numTurns)}</td>
                 <td className="num" title={billingNote(r.billingType) ?? undefined}>
-                  {running ? "–" : fmtCost(r.costUsd)}
+                  {/* DS-35 Cost/Cell from runs.cost_status: a run that reported no cost is a dash, never $0 */}
+                  {costStatus ? <CostCell usd={r.costUsd} status={costStatus} /> : "–"}
                 </td>
                 {ended ? (
                   <td className="when col-started" title={fmtTime(finished)}>

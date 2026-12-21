@@ -4,12 +4,14 @@ import Link from "next/link";
 import { AgentMark, ProjectSwatch } from "@/components/AgentMark";
 import { AgentStatus } from "@/components/AgentStatus";
 import { ColourPicker } from "@/components/ColourPicker";
+import { CostCell } from "@/components/CostCell";
 import { EffortTag } from "@/components/EffortTag";
 import { LinkMark } from "@/components/LinkMark";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunsOn } from "@/components/RunsOn";
 import { Spark } from "@/components/Spark";
 import { type AgentState, agentState, cleanTone } from "@/lib/agents";
+import { sumCostStatus } from "@/lib/cost-cell";
 import {
   type AgentStats,
   type AgentWindow,
@@ -23,7 +25,7 @@ import {
   projectColourPicker,
 } from "@/lib/data";
 import { effortView } from "@/lib/effort";
-import { fmtAgo, fmtCost, fmtPct, fmtTime, shortModel } from "@/lib/format";
+import { fmtAgo, fmtPct, fmtTime, shortModel } from "@/lib/format";
 import { type MarkView, markFor } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
@@ -300,7 +302,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       {groups.map((g) => (
         <section key={g.key} className="agent-section">
           <h2 className="agent-group-head">
-            {g.id && marks.projects[g.id] && <ProjectSwatch ground={marks.projects[g.id] as string} />}
+            {g.id && Object.hasOwn(marks.projects, g.id) && <ProjectSwatch ground={marks.projects[g.id] as string} />}
             {g.label}
             {g.id && <code className="h2-id">{g.id}</code>}
             <span className="count">{g.rows.length}</span>
@@ -394,6 +396,7 @@ function AgentRow({ row: r, mark }: { row: Row; mark: MarkView }) {
           info={a.harnessInfo}
           model={a.effectiveModel ? shortModel(a.effectiveModel) : "default"}
           effort={a.effort}
+          account={a.accountInfo}
         >
           <span className="model-effort">
             {a.effectiveModel ? (
@@ -425,7 +428,12 @@ function AgentRow({ row: r, mark }: { row: Row; mark: MarkView }) {
       </td>
       <td className="ar-cost">
         <span className="ar-l">Cost 7d</span>
-        <span className="ar-v">{fmtCost(w?.costUsd ?? 0)}</span>
+        <span className="ar-v">
+          <CostCell
+            usd={w?.costUsd ?? 0}
+            status={sumCostStatus(w?.costStatus ?? { reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 })}
+          />
+        </span>
       </td>
       <td className="ar-last">
         <span className="ar-l">Last run</span>
