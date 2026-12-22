@@ -172,8 +172,10 @@ export * from "./evals/types.js";
 export {
   type AccountEnv,
   accountEnvFor,
+  accountEnvRefusal,
   accountRefusal,
   assertAgentAccount,
+  missingAccountEnv,
   withAccountEnv,
 } from "./execution/account-env.js";
 export {

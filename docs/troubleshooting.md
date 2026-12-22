@@ -202,9 +202,10 @@ outcome is recorded on the firing: `lastOutcome` / `lastError` in `list_schedule
   ([unknown costs fail closed](agents.md#unknown-costs-fail-closed)).
 - **`skipped_quota`**: the account is on its usage limit (`usage limit until <reset time>`):
   the last `provider_quota` run on this host said when the limit resets, and that time is still
-  ahead. Per harness: only runs of the schedule's agent's harness count, so another harness's
-  limit never skips it. Nothing to fix: the first tick after the reset fires as usual, and so
-  does every tick once a run of that harness on this host (a Run now, say) has completed since. Runs that failed on the limit
+  ahead. Per harness and per account: only runs of the schedule's agent's harness and `account:`
+  (the default login when it has none) count, so another harness's or another account's limit
+  never skips it. Nothing to fix: the first tick after the reset fires as usual, and so
+  does every tick once a run of that harness and account on this host (a Run now, say) has completed since. Runs that failed on the limit
   with a reset time do not count towards [auto-pause](schedules.md#auto-pause); without one
   they do.
 - **`skipped_gate`**: the schedule's gate found no work; its reason is `lastError`

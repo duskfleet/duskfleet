@@ -110,8 +110,9 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   account outage is not the agent's fault, and `skipped_quota` covers them; every other failure
   counts (nothing else stops it). A scheduled fire while the last `provider_quota` run on this host
   has a `retryNotBefore` still ahead, with no completed run on this host after it, is `skipped_quota`
-  (`RunManager.quotaResetAt`, host and harness matched in SQL: only runs of the schedule's agent's
-  harness count, #590), not deferred.
+  (`RunManager.quotaResetAt`, host, harness and account matched in SQL: only runs of the schedule's
+  agent's harness, #590, and of its `account` (NULL = the default login, `account IS ?`), #645, count),
+  not deferred.
   `scheduler.auto_pause: false` (read every tick) skips the check and keeps the threshold.
   Continuing a session (`run_agent { resume_run_id }`, a schedule's `continue`, migration 23) is
   `continued_from_run_id`, never `resumed_from_run_id` (that one is the single `resume_once` retry,
@@ -280,7 +281,8 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
 - **Named accounts** (`accounts:` in duskfleet.yaml, `account:` in frontmatter, #481,
   `execution/account-env.ts`, `runs.account` migration 36): names and paths only, never a value. The
   adapter's `accountHomeEnv` / `accountEnv` / `credentialOverrideEnv` decide; `accountRefusal` refuses
-  at create / update and `startRun`. With an account the account decides the env (login dir set or
+  at create / update and `startRun`; `startRun` also refuses an account whose `env` name is unset or
+  empty in the process (`accountEnvRefusal`, #646), never a run on the default login instead. With an account the account decides the env (login dir set or
   removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's, byte for byte.
 - **Opt-in sandbox** (`sandbox: true`, `execution/sandbox.ts`, issue #447): the only `--settings`
   Duskfleet passes; agents without it keep today's argv. A host without the sandbox refuses the run
