@@ -67,6 +67,16 @@ An agent on the Cursor harness is started the same way: `shell: false`, the prom
 - The agent body goes on stdin ahead of the task (not in argv), as user-turn text: a prompt in the task can argue with it more easily than with a system prompt.
 - No dollar budget is enforced by the CLI: `max_budget_usd` is refused, every run is `unpriced`, and monthly budgets count each run as its cap.
 
+## Freehand agents (`harness: freehand`)
+
+**A Freehand agent has no fence.** Freehand gives the model one `bash` tool and has no allow-list, no read-only mode, no sandbox and no approval prompt. Every command of a run can do anything the user who runs Duskfleet can: read and write any file, use the network, push with the `gh` login and SSH keys. Nothing in Duskfleet limits that ([`FreehandExecutor`](../packages/core/src/execution/freehand.ts), [Freehand agents](agents.md#freehand-agents)):
+
+- `allowed_tools`, `disallowed_tools`, `sandbox` and any `permission_mode` but `acceptEdits` are refused by name, so an agent file never claims a limit that does not exist. Creating or updating the agent warns, `doctor` lists such agents, and every run records a note.
+- **A `pre_bash` hook is not a permission system**, so Duskfleet does not offer one. In a test, a hook refused `rm`; in the same run the model deleted the file with `python3 -c "import os; os.remove(...)"`. A filter on command text cannot fence a shell.
+- The environment allow-list still applies (`FREEHAND_BIN` never passes), but it hides variables only: a command can read any credential file the user can.
+- There is no dollar budget: `max_budget_usd` is refused. The run timeout is the only stop, and a process an earlier command left in the background may survive it.
+- Run these agents as a dedicated machine user, in a container or in a VM, with credentials scoped to what they need. Do not give them untrusted input (public issues, web pages) under your own user.
+
 ## Opt-in sandbox (`sandbox: true`)
 
 The allow-list checks a command's name, not what it does: an allowed `Bash(node:*)` or `Bash(npm test:*)` runs arbitrary code with your privileges. An agent with `sandbox: true` runs its Bash commands inside Claude Code's native sandbox (Seatbelt on macOS, bubblewrap on Linux). Duskfleet passes `--settings '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"network":{"allowedDomains":[...]}}}'`; an agent without the switch gets no `--settings` at all, today's argv. Off by default. ([`sandboxSettings()`](../packages/core/src/execution/sandbox.ts), [`buildArgv()`](../packages/core/src/execution/claude-code.ts))

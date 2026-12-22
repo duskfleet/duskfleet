@@ -190,6 +190,8 @@ export interface HarnessReport {
   notInstalled?: string[];
   /** Agents with `codex_network: true` (#488): their runs reach every host; absent in older reports. */
   networked?: string[];
+  /** Agents on a harness with no fence (Freehand, #668); absent in older reports. */
+  unfenced?: string[];
 }
 
 /**
@@ -212,13 +214,18 @@ function harnessCheck(h: HarnessReport): Check {
         : `agent ${u.agentId} sets harness: ${u.harness}, which is not registered: its runs are refused`,
     ),
   ];
-  // Not a problem to fix, a grant to keep in view: an ok check still shows it.
+  // Not problems to fix, grants to keep in view: an ok check still shows them.
   const networked = h.networked ?? [];
   const grant = networked.length
     ? [
         `codex_network: ${networked.join(", ")}: every host, with the credentials of the user who runs Duskfleet (gh login, SSH keys); see docs/security.md`,
       ]
     : [];
+  const unfenced = h.unfenced ?? [];
+  if (unfenced.length)
+    grant.push(
+      `unfenced (harness freehand): ${unfenced.join(", ")}: no allow-list, no read-only mode, no sandbox; their runs can do anything the user who runs Duskfleet can; see docs/security.md`,
+    );
   return advice.length ? warn("harnesses", value, [...advice, ...grant]) : ok("harnesses", value, grant);
 }
 

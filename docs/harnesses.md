@@ -2,8 +2,10 @@
 
 A *harness* is an agent CLI that Duskfleet can spawn unattended. Claude Code (`claude`, the
 default), GitHub Copilot CLI (`copilot`, [#446](https://github.com/duskfleet/duskfleet/issues/446))
-Codex CLI (`codex`, [#50](https://github.com/duskfleet/duskfleet/issues/50)) and Cursor Agent CLI
-(`cursor`, [#467](https://github.com/duskfleet/duskfleet/issues/467), [below](#the-cursor-adapter)) ship.
+Codex CLI (`codex`, [#50](https://github.com/duskfleet/duskfleet/issues/50)), Cursor Agent CLI
+(`cursor`, [#467](https://github.com/duskfleet/duskfleet/issues/467), [below](#the-cursor-adapter)) and
+Freehand (`freehand`, [#668](https://github.com/duskfleet/duskfleet/issues/668),
+[below](#the-freehand-adapter)) ship. **Freehand is unfenced**: it has no permission system at all.
 
 ## The idea in one paragraph
 
@@ -41,6 +43,7 @@ flowchart TB
         a2["Codex adapter<br/>shipped, issue 50"]
         a3["Copilot adapter<br/>shipped, issue 446"]
         a4["Cursor adapter<br/>shipped, issue 467"]
+        a5["Freehand adapter<br/>shipped, issue 668, unfenced"]
     end
 
     subgraph clis ["5 · Agent CLIs, spawned in the project directory"]
@@ -48,6 +51,7 @@ flowchart TB
         c2["codex exec, prompt on stdin<br/>JSONL"]
         c3["copilot, prompt on stdin<br/>JSONL"]
         c4["cursor-agent -p, prompt on stdin<br/>stream-json"]
+        c5["freehand -p -, prompt on stdin<br/>JSONL"]
     end
 
     store["SQLite and logs<br/>read by the dashboard, the CLI and the MCP tools"]
@@ -61,14 +65,17 @@ flowchart TB
     registry --> a2
     registry --> a3
     registry --> a4
+    registry --> a5
     a1 --> c1
     a2 --> c2
     a3 --> c3
     a4 --> c4
+    a5 --> c5
     a1 --> life
     a2 --> life
     a3 --> life
     a4 --> life
+    a5 --> life
     life --> store
 ```
 
@@ -167,7 +174,9 @@ tool rules are never mapped onto Copilot's `--allow-tool`: Copilot matches a she
 first subcommand only (`shell(gh pr)` covers `gh pr merge`), so `Bash(gh pr create:*)` has no
 equivalent. A Copilot agent writes Copilot's own rules instead (`toolRule` below).
 
-The capability set, as the shipped adapters declare it:
+The capability set, as the adapters with a permission system declare it (Freehand, which has none,
+is in [its own section](#the-freehand-adapter); it alone sets `unfenced`, which makes create / update
+warn and `doctor` list its agents):
 
 | Capability | Meaning | claude | codex | copilot | cursor |
 |---|---|---|---|---|---|
@@ -376,6 +385,52 @@ What it does and does not do:
   the final text is the last `assistant` line. The run's model is the one asked for, else the
   display name `init` reports (`Auto`). The stream carries no CLI version: the run records the
   CLI's own `cursor-agent --version`, asked when the run starts.
+
+## The Freehand adapter
+
+The Freehand adapter (`core/src/execution/freehand.ts`, parser `freehand-jsonl.ts`, process cleanup
+`process-tree.ts`) is registered only when its binary resolves: `FREEHAND_BIN`, then
+`freehand.binary` in `duskfleet.yaml`, then `freehand` on PATH. It was verified on Freehand 0.1.6;
+the captured runs are in `packages/mcp/test/fixtures/freehand/` and `fake-freehand.js` replays them.
+
+**It is unfenced.** Freehand has one `bash` tool and no allow-list, read-only mode, sandbox or
+approval prompt: a run can do anything the user who runs Duskfleet can. Duskfleet says so when the
+agent is created or updated, in `doctor` and in a note on every run, and refuses the fields that
+would promise less. Read [Security](security.md#freehand-agents-harness-freehand) before using it.
+
+| | freehand |
+|---|---|
+| Unattended command | `freehand -p - --json`, prompt on stdin; `--model`, `--effort`, `--resume <id>` |
+| `toolAllowList`, `sandbox` | no: refused by name |
+| `permissionModes` | `acceptEdits` only; `dontAsk` and `plan` would promise a limit nothing enforces |
+| `resumeSession` | yes, after a check that the session exists |
+| `hardBudgetUsd` | no: `max_budget_usd` is refused, the run timeout is the only stop |
+| `reportsCostUsd` | yes, Freehand's own price-table estimate; `0`, or a total that misses a call, is stored as unknown (`unpriced`), never as free |
+| `effort` | yes |
+| `subagents`, `mcpInherit`, `projectAgents`, `addDirs`, `skills` | no: refused by name (own agents only) |
+| Accounts | the default login only |
+| Session id | chosen by Freehand (`session` event) |
+
+- **One home per agent**, `<data>/freehand/<agent id>/`, passed as `FREEHAND_HOME`. Duskfleet writes
+  one file in it, `AGENTS.md`, with the agent's body (at most 40,000 characters: Freehand cuts a
+  longer one, so it is refused). `config.json` (provider, endpoint) and `auth.json` (login) in that
+  directory are yours and never touched. Its sessions stay there and grow with use.
+- **Login is per agent home**: `FREEHAND_HOME=<data>/freehand/<agent id> freehand login`, or a
+  provider key through `env_passthrough`.
+- **A new home trusts no folder**, so the project's own `AGENTS.md` and skills are left out of the run.
+- **The `result` status decides the outcome**, not the exit code: Freehand exits 0 on some stops
+  (`stopped_max_turns`, `context_full`). Only `done` and `replied` complete a run.
+- **Usage is cumulative over a session**, so a resumed run records the difference.
+- **An unknown session** is `sessionNotFound` without spawning: a continued run starts fresh, with a note.
+- **Cancel and timeout end the whole process tree.** Freehand starts each command in a session of its
+  own, so ending its process group leaves the command running. The adapter stops Freehand, lists its
+  descendants with `ps`, ends them all (SIGTERM, then SIGKILL) and settles the run once they are gone.
+  When Duskfleet itself stops (the MCP host closes, `serve` restarts) they get SIGKILL at once,
+  before it exits.
+  Not reached: a process an earlier command left in the background, whose parent has already exited;
+  and any descendant when `ps` cannot be read (a warning is logged). Windows has no such cleanup.
+
+Not verified: a real run on a provider with prices, and Freehand's `writable_roots` setting.
 
 ## What is *not* a harness
 

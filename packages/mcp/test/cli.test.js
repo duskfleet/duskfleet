@@ -798,7 +798,7 @@ test("agents create refuses an existing id without --force, home paths, secrets 
   }
 });
 
-for (const harness of ["copilot", "codex", "cursor"]) {
+for (const harness of ["copilot", "codex", "cursor", "freehand"]) {
   test(`agents create --harness ${harness} (#489): defaults that harness honours, the agent loads and runs through the fake CLI`, () => {
     const { root, configDir, project } = makeFreshRoot();
     const env = { CLAUDE_BIN: fakeBinary };
@@ -820,6 +820,9 @@ for (const harness of ["copilot", "codex", "cursor"]) {
       } else if (harness === "cursor") {
         assert.equal(agent.permissionMode, "dontAsk", "Write(**) denied: reads only");
         assert.equal(agent.allowedTools, undefined, "no rule guessed, never Claude's");
+      } else if (harness === "freehand") {
+        assert.equal(agent.permissionMode, "acceptEdits", "the only mode it can honour");
+        assert.match(created.stderr, /warning: harness freehand has no fence/, "said when the agent is created (#668)");
       } else {
         assert.equal(agent.permissionMode, "acceptEdits", "the workspace-write sandbox");
         assert.equal(agent.allowedTools, undefined, "Codex takes no tool rules");
@@ -849,6 +852,12 @@ test("agents create --harness refuses a flag the harness cannot honour by name, 
         /"Bash\(npm test:\*\)" is not a Copilot tool rule/,
       ],
       [["--harness", "cursor", "--budget", "1"], /max_budget_usd is not supported by harness cursor/],
+      [["--harness", "freehand", "--budget", "1"], /max_budget_usd is not supported by harness freehand/],
+      [["--harness", "freehand", "--allowed-tools", "bash"], /allowed_tools is not supported by harness freehand/],
+      [
+        ["--harness", "freehand", "--permission-mode", "dontAsk"],
+        /permission_mode dontAsk is not supported by harness freehand/,
+      ],
     ];
     for (const [flags, message] of cases) {
       const res = cli(configDir, ["agents", "create", "x", ...flags, "--", "Hi."], env);
@@ -857,12 +866,15 @@ test("agents create --harness refuses a flag the harness cannot honour by name, 
     }
     const unknown = cli(configDir, ["agents", "create", "x", "--harness", "gemini", "--", "Hi."], env);
     assert.equal(unknown.status, 2);
-    assert.match(unknown.stderr, /--harness must be one of claude, copilot, codex, cursor, got "gemini"/);
+    assert.match(unknown.stderr, /--harness must be one of claude, copilot, codex, cursor, freehand, got "gemini"/);
     // Object prototype keys are not harnesses either (#490).
     for (const name of ["toString", "constructor", "__proto__"]) {
       const res = cli(configDir, ["agents", "create", "x", "--harness", name, "--", "Hi."], env);
       assert.equal(res.status, 2, name);
-      assert.match(res.stderr, new RegExp(`--harness must be one of claude, copilot, codex, cursor, got "${name}"`));
+      assert.match(
+        res.stderr,
+        new RegExp(`--harness must be one of claude, copilot, codex, cursor, freehand, got "${name}"`),
+      );
     }
     assert.equal(existsSync(agentsDir) ? readdirSync(agentsDir).length : 0, 0, "no file left behind");
   } finally {

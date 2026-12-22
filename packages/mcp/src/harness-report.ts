@@ -3,7 +3,13 @@
  * why it could not be read), the agents that run on it, and the agents whose `harness:` names no
  * registered executor. A missing binary of a harness no agent uses is not a problem.
  */
-import { type DuskFleetConfig, type HarnessRegistry, harnessOf, SHIPPED_HARNESSES } from "@duskfleet/core";
+import {
+  builtinHarnesses,
+  type DuskFleetConfig,
+  type HarnessRegistry,
+  harnessOf,
+  SHIPPED_HARNESSES,
+} from "@duskfleet/core";
 import type { HarnessReport } from "./render/index.js";
 
 export async function harnessReport(
@@ -39,5 +45,7 @@ export async function harnessReport(
   const notInstalled = SHIPPED_HARNESSES.filter((name) => !known.has(name));
   // Codex agents whose runs have the network, every host (#488): listed so the owner sees the grant.
   const networked = agents.filter((a) => a.codexNetwork === true).map((a) => a.id);
-  return { registered, unknown, notInstalled, networked };
+  // Agents on a harness with no fence at all (#668), its CLI installed or not: same reason.
+  const unfenced = agents.filter((a) => builtinHarnesses(harnessOf(a))?.unfenced).map((a) => a.id);
+  return { registered, unknown, notInstalled, networked, unfenced };
 }

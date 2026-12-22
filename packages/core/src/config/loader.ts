@@ -181,6 +181,12 @@ const globalSchema = z
       })
       .strict()
       .prefault({}),
+    freehand: z
+      .object({
+        binary: z.string().nullable().default(null),
+      })
+      .strict()
+      .prefault({}),
     scheduler: z
       .object({
         enabled: z.boolean().default(true),
@@ -421,6 +427,9 @@ export function loadConfig(configDir: string): DuskFleetConfig {
     },
     cursor: {
       binary: g.cursor.binary ? expandHome(g.cursor.binary) : null,
+    },
+    freehand: {
+      binary: g.freehand.binary ? expandHome(g.freehand.binary) : null,
     },
     scheduler: {
       enabled: g.scheduler.enabled,

@@ -14,6 +14,7 @@ import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 import {
   type AgentDefinition,
+  builtinHarnesses,
   CODEX_HARNESS,
   COPILOT_HARNESS,
   CURSOR_HARNESS,
@@ -56,6 +57,9 @@ export function firstRunCostNote(harness: string): string {
   }
   return FIRST_RUN_COST_NOTE;
 }
+
+/** The step promises a read-only agent: a harness without any fence (Freehand, #668) cannot keep it. */
+const canReadOnly = (harness: string): boolean => !builtinHarnesses(harness)?.unfenced;
 
 /** The model the step asks for: haiku on Claude Code, the CLI's own default elsewhere. */
 export function firstRunModel(harness: string): string | undefined {
@@ -292,6 +296,11 @@ async function chooseHarness(
     if (!SHIPPED_HARNESSES.includes(options.harness)) {
       return { refused: `--harness must be one of ${SHIPPED_HARNESSES.join(", ")}, got "${options.harness}"` };
     }
+    if (!canReadOnly(options.harness)) {
+      return {
+        refused: `${harnessLabel(options.harness)} has no read-only mode, and the first run promises a read-only agent; create one yourself with: duskfleet agents create <id> --harness ${options.harness} -- "<system prompt>"`,
+      };
+    }
     if (!usable.includes(options.harness)) {
       const line = clis?.find((c) => c.harness === options.harness)?.line;
       return {
@@ -373,9 +382,17 @@ export async function runFirstRun(app: App, options: FirstRunOptions, prompter: 
       copilotBinary: config.copilot?.binary ?? null,
       codexBinary: config.codex?.binary ?? null,
       cursorBinary: config.cursor?.binary ?? null,
+      freehandBinary: config.freehand?.binary ?? null,
       envPassthrough: config.claude.envPassthrough,
     });
     usable = clis.filter((c) => c.usable).map((c) => c.harness);
+  }
+  // A CLI without any fence cannot keep the read-only promise (#668): never offered, never a default.
+  const unfenced = usable.filter((h) => !canReadOnly(h));
+  usable = usable.filter(canReadOnly);
+  if (options.askToStart && !options.harness && usable.length === 0 && unfenced.length > 0) {
+    out(`First run: skipped (${unfenced.map(harnessLabel).join(", ")} has no read-only mode to run it in)`);
+    return 0;
   }
   // Without --harness, an existing first-run agent on a usable CLI keeps its harness (#490): init
   // may have made it on Codex, and a later plain run --first must not refuse the agent it wrote.

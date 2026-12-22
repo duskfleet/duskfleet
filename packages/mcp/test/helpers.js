@@ -24,6 +24,10 @@ process.env.CODEX_BIN = fakeCodex;
 const fakeCursor = fileURLToPath(new URL("./fake-cursor.js", import.meta.url));
 chmodSync(fakeCursor, 0o755);
 process.env.CURSOR_BIN = fakeCursor;
+// Same for FREEHAND_BIN: fake-freehand.js, never a real `freehand`.
+const fakeFreehand = fileURLToPath(new URL("./fake-freehand.js", import.meta.url));
+chmodSync(fakeFreehand, 0o755);
+process.env.FREEHAND_BIN = fakeFreehand;
 
 /** Environment for spawned CLI / MCP processes: ours without CLAUDE_BIN / DUSKFLEET_DATA, plus `extra`. */
 export function testEnv(extra = {}) {

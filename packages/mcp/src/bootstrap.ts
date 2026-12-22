@@ -10,6 +10,7 @@ import {
   CodexExecutor,
   CopilotExecutor,
   CursorExecutor,
+  FreehandExecutor,
   HarnessRegistry,
   loadConfig,
   locateConfig,
@@ -21,6 +22,7 @@ import {
   resolveCodexBinary,
   resolveCopilotBinary,
   resolveCursorBinary,
+  resolveFreehandBinary,
   ScheduleRepository,
   Scheduler,
 } from "@duskfleet/core";
@@ -118,6 +120,18 @@ export async function bootstrap(entryFileUrl: string, options: BootstrapOptions 
       }),
     );
     log.info("cursor executor ready", { binary: cursorBinary });
+  }
+  // Freehand (#668), same rule. Its per-agent homes live under the data directory.
+  const freehandBinary = resolveFreehandBinary(config.freehand?.binary ?? null);
+  if (freehandBinary) {
+    executors.push(
+      new FreehandExecutor({
+        binary: freehandBinary,
+        homeRoot: path.join(config.dataDir, "freehand"),
+        envPassthrough: config.claude.envPassthrough,
+      }),
+    );
+    log.info("freehand executor ready", { binary: freehandBinary });
   }
   // Claude Code follows the same rule since #489 (any one agent CLI is enough), as long as another
   // CLI is there: with none at all, the Claude Code lookup error stays the start-up error (unless

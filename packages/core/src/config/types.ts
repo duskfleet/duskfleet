@@ -197,6 +197,12 @@ export interface CursorConfig {
   binary: string | null;
 }
 
+/** `freehand:` in duskfleet.yaml: the Freehand CLI harness (issue #668). */
+export interface FreehandConfig {
+  /** Path of the `freehand` binary; null = `freehand` on PATH. Without one the harness is not registered. */
+  binary: string | null;
+}
+
 /**
  * One of `accounts:` in duskfleet.yaml (issue #481): which login or key of a harness pays for the
  * runs of the agents that name it. It says only where the credentials are, never a value.
@@ -270,6 +276,8 @@ export interface DuskFleetConfig {
   codex?: CodexConfig;
   /** Optional for configs built by hand (tests): absent = `cursor-agent` on PATH. */
   cursor?: CursorConfig;
+  /** Optional for configs built by hand (tests): absent = `freehand` on PATH. */
+  freehand?: FreehandConfig;
   scheduler: SchedulerConfig;
   agents: Map<string, AgentDefinition>;
   projects: Map<string, ProjectDefinition>;

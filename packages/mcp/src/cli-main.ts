@@ -51,6 +51,7 @@ import {
   type EffortLevel,
   effectiveAgentFields,
   effectivePath,
+  FREEHAND_HARNESS,
   findRepoRoot,
   harnessGrantWarnings,
   harnessOf,
@@ -296,6 +297,8 @@ const AGENT_CREATE_DEFAULTS: Readonly<Record<string, AgentCreateDefaults>> = {
   // rejected, so the default agent reads only; only a bare command name (`Shell(git)`) was ever
   // verified as a rule, so no test-runner rule is guessed here (add them with --allowed-tools).
   [CURSOR_HARNESS]: { permissionMode: "dontAsk", timeoutMinutes: 10 },
+  // Freehand: unfenced (#668), the only mode it takes; the timeout is the only stop.
+  [FREEHAND_HARNESS]: { permissionMode: "acceptEdits", timeoutMinutes: 10 },
 };
 
 const CLOSER: Record<string, string> = { "(": ")", "{": "}" };
@@ -817,6 +820,7 @@ async function main(): Promise<void> {
         copilotBin: app.harnesses.get("copilot")?.binary ?? null,
         codexBin: app.harnesses.get("codex")?.binary ?? null,
         cursorBin: app.harnesses.get(CURSOR_HARNESS)?.binary ?? null,
+        freehandBin: app.harnesses.get(FREEHAND_HARNESS)?.binary ?? null,
         // macOS only, default on: serve runs under caffeinate -i -s
         keepAwake: !values["no-keep-awake"],
       };
@@ -900,7 +904,8 @@ async function main(): Promise<void> {
           );
         }
         print({ created: true, overrode: existing?.source ?? null, agent: shown }, renderAgentCreated);
-        // What a Codex agent's codex_network / env_passthrough grant (#488): on stderr, never a refusal.
+        // What a Codex agent's codex_network / env_passthrough grant (#488), and that a Freehand agent
+        // has no fence (#668): on stderr, never a refusal.
         for (const w of harnessGrantWarnings(agent)) process.stderr.write(`warning: ${w}\n`);
         return done();
       }
@@ -1205,7 +1210,7 @@ async function main(): Promise<void> {
       if (values.title !== undefined) input.title = values.title;
 
       let run = await app.runs.startRun(input);
-      // Codex and Cursor pick a fresh session's id themselves: no session shown until the run has it (#554).
+      // Codex, Cursor and Freehand pick a fresh session's id themselves: none shown until the run has it (#554).
       const session = startedSessionId(run, app.harnesses.lookup);
       process.stderr.write(`run ${run.id} started${session ? ` (session ${session})` : ""}\nlog: ${run.logPath}\n`);
       run = await app.runs.waitForRun(run.id, 24 * 60 * 60 * 1000);

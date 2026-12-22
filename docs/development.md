@@ -393,6 +393,12 @@ local run-data handling, and recommended configuration.
   exits 1), `--model <id>`, `--resume <session id>`, `--add-dir <dir>`, the prompt on stdin, and
   `CURSOR_CONFIG_DIR=<dir>` (where `cli-config.json` and the sessions live). Never used: `--force`
   / `--yolo`, `--approve-mcps`, `--sandbox`, `--mode`.
+- **Freehand flags** (`harness: freehand`, `core/src/execution/freehand.ts`): verified version
+  **0.1.6**, by hand on real runs (fixtures in `packages/mcp/test/fixtures/freehand/`; their README
+  says what was read in the source instead). It is a young CLI: check the flags and the stream again
+  before relying on a newer one. Tests point `FREEHAND_BIN` at `fake-freehand.js`; `childEnv()` never
+  passes it to a run. Used: `-p -` (the prompt on stdin), `--json`, `--model <id>`,
+  `--effort <level>`, `--resume <session id>`, and `FREEHAND_HOME=<dir>`.
 - **Codex CLI flags** (`harness: codex`, `core/src/execution/codex.ts`): verified by hand against
   `codex exec --help` and real runs of codex-cli 0.167.1 (fixtures in
   `packages/mcp/test/fixtures/codex/`, their README lists the command of each). Tests point

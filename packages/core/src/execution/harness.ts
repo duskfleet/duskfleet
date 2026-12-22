@@ -88,6 +88,13 @@ export interface HarnessCapabilities {
    */
   cliPicksSessionId?: boolean;
   /**
+   * The CLI has no fence at all: no allow-list, no read-only mode, no sandbox (issue #668, Freehand).
+   * Its agents can do anything the user can: create / update warn, `doctor` lists them, and the
+   * read-only guided first run is not offered on it. No agent field depends on it (each one that
+   * would promise a limit is refused by the capability it needs), so not in `HARNESS_CAPABILITY_KEYS`.
+   */
+  unfenced?: boolean;
+  /**
    * Named accounts (issue #481): the variable that points the CLI at a login directory, set from an
    * account's `home` (Claude Code `CLAUDE_CONFIG_DIR`, Copilot `COPILOT_HOME`, Codex `CODEX_HOME`).
    * Absent = an account with `home` is refused on this harness.
@@ -250,6 +257,37 @@ export const CURSOR_CAPABILITIES: HarnessCapabilities = Object.freeze({
   cliPicksSessionId: true,
 });
 
+/** Name of the Freehand CLI harness (issue #668). */
+export const FREEHAND_HARNESS = "freehand";
+
+/**
+ * Freehand (0.1.6, docs/harnesses.md), unfenced by owner decision: one `bash` tool, no tool rules, no
+ * read-only mode, no sandbox. `acceptEdits` is the only `permission_mode` taken; the restrictive ones
+ * (`dontAsk`, `plan`, ...) are refused. Resumable sessions, efforts, dollars from its own price table
+ * (a model it does not know = `unpriced`), no hard budget (its `max_cost_usd` is dropped for a new
+ * session), no option for extra directories.
+ */
+export const FREEHAND_CAPABILITIES: HarnessCapabilities = Object.freeze({
+  toolAllowList: false,
+  permissionModes: ["acceptEdits"] as const,
+  resumeSession: true,
+  hardBudgetUsd: false,
+  reportsCostUsd: true,
+  subagents: false,
+  mcpInherit: false,
+  projectAgents: false,
+  addDirs: false,
+  skills: false,
+  effort: true,
+  sandbox: false,
+  cliPicksSessionId: true,
+  unfenced: true,
+});
+
+/** What choosing `harness: freehand` grants (issue #668, docs/security.md "Freehand agents"). */
+export const FREEHAND_UNFENCED_GRANT =
+  "harness freehand has no fence: no allow-list, no read-only mode, no sandbox, no approval prompt. Every command of this agent's runs can do anything the user who runs Duskfleet can: read and write any file, use the network, push with the gh login and SSH keys. Only the run timeout stops it (no dollar budget). Prefer a dedicated machine user, a container or a VM (docs/security.md)";
+
 /**
  * What `codex_network: true` grants (issue #488), verified by hand on codex-cli 0.167.1
  * (docs/security.md "Codex agents and the network").
@@ -266,11 +304,13 @@ const CODEX_DROPPED_ENV = /KEY|SECRET|TOKEN/i;
 
 /**
  * Advice that never refuses the write, for create / update and `agents create`: what a Codex
- * agent's `codex_network` grants, and the `env_passthrough` names Codex does not hand to commands.
+ * agent's `codex_network` grants, the `env_passthrough` names Codex does not hand to commands, and
+ * that a Freehand agent has no fence at all.
  */
 export function harnessGrantWarnings(
   agent: Pick<AgentDefinition, "harness" | "codexNetwork" | "envPassthrough">,
 ): string[] {
+  if (harnessOf(agent) === FREEHAND_HARNESS) return [FREEHAND_UNFENCED_GRANT];
   if (harnessOf(agent) !== CODEX_HARNESS) return [];
   const warnings: string[] = [];
   if (agent.codexNetwork) warnings.push(CODEX_NETWORK_GRANT);
@@ -283,7 +323,13 @@ export function harnessGrantWarnings(
 }
 
 /** The harnesses Duskfleet ships an adapter for, in the order `doctor` lists them. */
-export const SHIPPED_HARNESSES: readonly string[] = [DEFAULT_HARNESS, COPILOT_HARNESS, CODEX_HARNESS, CURSOR_HARNESS];
+export const SHIPPED_HARNESSES: readonly string[] = [
+  DEFAULT_HARNESS,
+  COPILOT_HARNESS,
+  CODEX_HARNESS,
+  CURSOR_HARNESS,
+  FREEHAND_HARNESS,
+];
 
 /** The capabilities of a harness by name; undefined = no executor registered under that name. */
 export type HarnessLookup = (name: string) => HarnessCapabilities | undefined;
@@ -298,7 +344,9 @@ export const builtinHarnesses: HarnessLookup = (name) =>
         ? CODEX_CAPABILITIES
         : name === CURSOR_HARNESS
           ? CURSOR_CAPABILITIES
-          : undefined;
+          : name === FREEHAND_HARNESS
+            ? FREEHAND_CAPABILITIES
+            : undefined;
 
 /**
  * Why an effort override (`run_agent { effort }`, a schedule's `effort`, `gate.agent.effort`;

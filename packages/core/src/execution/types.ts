@@ -22,8 +22,8 @@ export interface ExecutionRequest {
   resumeSessionId?: string;
   permissionMode: PermissionMode;
   /**
-   * The agent that runs. Cursor keeps one configuration directory (sessions, permissions) per
-   * agent; the other adapters ignore it.
+   * The agent that runs. Cursor and Freehand keep one directory of their own (sessions, settings)
+   * per agent; the other adapters ignore it.
    */
   agentId?: string;
   model?: string;
@@ -263,6 +263,11 @@ export interface ExecutionHandle {
   billingType?: BillingType;
   done: Promise<ExecutionResult>;
   cancel(): void;
+  /**
+   * Ends the run before returning, for a process about to exit: nothing after an `await` would run.
+   * Also called after `cancel()`. Left out when `cancel()` already signals synchronously.
+   */
+  endNow?(): void;
 }
 
 /** What `RunManager` hands an adapter's `prepare` besides the request. */

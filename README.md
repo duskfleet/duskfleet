@@ -39,7 +39,7 @@ Website: [duskfleet.com](https://duskfleet.com/?utm_source=github&utm_medium=rea
 </div>
 
 **Who it is for:** people who already run an agent CLI on their own projects (Claude Code, the
-default, or GitHub Copilot CLI, Codex CLI or Cursor Agent CLI: any one of the four is enough) and
+default, or GitHub Copilot CLI, Codex CLI, Cursor Agent CLI or Freehand: any one of the five is enough) and
 want those runs unattended, scheduled and recorded, on their own machine. Duskfleet starts the
 agent's CLI headless against a project on your disk and keeps a record of what happened.
 
@@ -64,7 +64,8 @@ Requirements: a supported platform (below), Node.js **24+** (built-in `node:sqli
 addons; `.nvmrc` pins it, and an older Node gets `Duskfleet needs Node 24 or newer; you have
 vX.Y.Z`), and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and
 **logged in** for the user that runs Duskfleet (Duskfleet does not manage authentication).
-GitHub Copilot CLI, Codex CLI or Cursor Agent CLI works too: **any one of the four is enough** (`init` lists
+GitHub Copilot CLI, Codex CLI, Cursor Agent CLI or Freehand (which has
+[no permission limits](docs/security.md#freehand-agents-harness-freehand)) works too: **any one of the five is enough** (`init` lists
 what it found; the steps below use Claude Code, see [Harnesses](docs/harnesses.md) and
 [`agents create --harness`](docs/cli.md#agents-create) for the others).
 Only runs need the login: before it, `init`, `doctor`, `agents create`, the other read-only
@@ -83,7 +84,7 @@ This table is the one place that states platform support; other pages link here.
 Nothing to clone: the CLI comes from npm.
 
 ```bash
-npx duskfleet init             # checks Node and the agent CLIs (Claude Code, Copilot, Codex, Cursor), creates the config and data directories
+npx duskfleet init             # checks Node and the agent CLIs (Claude Code, Copilot, Codex, Cursor, Freehand), creates the config and data directories
 npx duskfleet doctor           # each agent CLI's binary and version, where config and data live
 ```
 
@@ -206,7 +207,7 @@ agent by default): a busy guard refuses, nothing is ever queued, and a schedule 
 one pending fire until the next cron occurrence. When the guards pass the run row is recorded and the
 adapter of the agent's [harness](docs/harnesses.md) spawns its CLI in the target project with the
 agent's model, no permission prompts and the CLI's own permissions: tool rules for Claude Code,
-Copilot and Cursor, a sandbox mode for Codex. For Claude Code that is
+Copilot and Cursor, a sandbox mode for Codex, none at all for Freehand. For Claude Code that is
 `claude -p --output-format stream-json` with the agent's allow-lists and budget, and no MCP servers
 unless the agent opts in. A field the harness cannot honour refuses the run, never approximated.
 Every JSON event the child prints is parsed as it arrives: the row in SQLite holds status, timings,
@@ -249,7 +250,7 @@ with diagrams: [How it works](docs/how-it-works.md).
 | **Dashboard** | Runs with cost, timeline and issues; a run that hit a permission denial is "needs review", never green. [Dashboard](docs/dashboard.md) |
 | **MCP tools** | 19 tools to create agents, start and inspect runs and manage schedules from a chat. [MCP server](docs/mcp-server.md) |
 | **CLI** | The same operations from a terminal, plus `serve` and `install-service` for the scheduler. [CLI](docs/cli.md) |
-| **Harnesses** | One run path, one adapter per agent CLI: Claude Code (the default), GitHub Copilot CLI, Codex CLI and Cursor Agent CLI; an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
+| **Harnesses** | One run path, one adapter per agent CLI: Claude Code (the default), GitHub Copilot CLI, Codex CLI, Cursor Agent CLI and Freehand (unfenced); an agent field a CLI cannot honour is refused, never approximated. [Harnesses](docs/harnesses.md) |
 
 ## Commands
 
@@ -282,7 +283,8 @@ and nothing in between. [How it works](docs/how-it-works.md)
 
 **What does a night of agents cost?** Whatever each CLI's provider bills for the runs. Duskfleet
 records tokens per run. Only Claude Code reports a cost in dollars (`costUsd`, subscription costs
-marked "reported, not billed") and stops at the agent's `max_budget_usd`; Copilot, Codex and Cursor
+marked "reported, not billed") and stops at the agent's `max_budget_usd` (Freehand gives its own
+estimate when it knows the price, and has no budget stop); Copilot, Codex and Cursor
 runs are recorded with tokens only, as `unpriced`, and a monthly budget counts each of them at a
 stand-in amount by default ([unknown costs fail closed](docs/agents.md#unknown-costs-fail-closed)). An agent without a `model` uses its CLI's default: set a cheap one (`haiku` or
 `sonnet` on Claude Code) while experimenting.

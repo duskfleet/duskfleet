@@ -1,18 +1,19 @@
 /**
  * The command a human types to open a run's session again (issue #547): `get_run`'s
  * `resumeCommand` and the dashboard's run page. One form per harness, each the resume form its
- * adapter uses (claude-code.ts, copilot.ts, codex.ts, cursor.ts); null for a run without a session
- * id or of a harness Duskfleet ships no adapter for. Run it inside the run's project.
+ * adapter uses (claude-code.ts, copilot.ts, codex.ts, cursor.ts, freehand.ts); null for a run without a
+ * session id or of a harness Duskfleet ships no adapter for. Run it inside the run's project.
  */
 import path from "node:path";
 import { DEFAULT_HARNESS } from "../config/types.js";
 import type { Run } from "../observability/run.js";
 import { CODEX_SANDBOX_BY_MODE, tomlString } from "./codex.js";
 import { cursorConfigDir } from "./cursor.js";
-import { CODEX_HARNESS, COPILOT_HARNESS, CURSOR_HARNESS } from "./harness.js";
+import { freehandHome } from "./freehand.js";
+import { CODEX_HARNESS, COPILOT_HARNESS, CURSOR_HARNESS, FREEHAND_HARNESS } from "./harness.js";
 
 export interface ResumeCommandContext {
-  /** The data directory: a cursor session only exists in `<dataDir>/cursor/<agent id>`. */
+  /** The data directory: a cursor or freehand session only exists in `<dataDir>/<harness>/<agent id>`. */
   dataDir: string;
 }
 
@@ -44,6 +45,11 @@ export function resumeCommand(
       // The CLI keeps its sessions in the agent's own configuration directory (cursor.ts).
       const dir = cursorConfigDir(path.join(ctx.dataDir, "cursor"), run.agentId);
       return `CURSOR_CONFIG_DIR=${shellArg(dir)} cursor-agent --resume ${session}`;
+    }
+    case FREEHAND_HARNESS: {
+      // The sessions are in the agent's own home (freehand.ts).
+      const home = freehandHome(path.join(ctx.dataDir, "freehand"), run.agentId);
+      return `FREEHAND_HOME=${shellArg(home)} freehand --resume ${session}`;
     }
     default:
       return null;

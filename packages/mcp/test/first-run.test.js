@@ -72,7 +72,14 @@ function onlyCodexEnv(root) {
   const home = path.join(root, "home");
   mkdirSync(home, { recursive: true });
   const missing = path.join(root, "no-such-binary");
-  return { CLAUDE_BIN: undefined, COPILOT_BIN: missing, CURSOR_BIN: missing, PATH: bin, HOME: home };
+  return {
+    CLAUDE_BIN: undefined,
+    COPILOT_BIN: missing,
+    CURSOR_BIN: missing,
+    FREEHAND_BIN: missing,
+    PATH: bin,
+    HOME: home,
+  };
 }
 
 test("run --first end to end: registers the project, creates the agent, runs haiku, prints the summary, deletes on n", () => {
@@ -389,7 +396,11 @@ test("run --first with only Codex CLI found (#489): defaults to it", () => {
     assert.match(refused.stderr, /GitHub Copilot CLI is not usable here \(GitHub Copilot CLI: not found/);
     const unknown = cli(configDir, ["run", "--first", "--harness", "gemini", "--project", project]);
     assert.equal(unknown.status, 1);
-    assert.match(unknown.stderr, /--harness must be one of claude, copilot, codex, cursor, got "gemini"/);
+    assert.match(unknown.stderr, /--harness must be one of claude, copilot, codex, cursor, freehand, got "gemini"/);
+    // The first run promises a read-only agent; Freehand has no such mode (#668).
+    const unfenced = cli(configDir, ["run", "--first", "--harness", "freehand", "--project", project]);
+    assert.equal(unfenced.status, 1);
+    assert.match(unfenced.stderr, /Freehand CLI has no read-only mode/);
     assert.equal(JSON.parse(cli(configDir, ["runs", "--json"]).stdout).length, 1, "nothing else run");
   } finally {
     rmSync(root, { recursive: true, force: true });

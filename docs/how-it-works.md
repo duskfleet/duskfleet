@@ -1,7 +1,7 @@
 # How it works
 
 Duskfleet is a local orchestrator for unattended runs of agent CLIs: Claude Code (the default),
-GitHub Copilot CLI, Codex CLI and Cursor Agent CLI ([Harnesses](harnesses.md)). Three deliverables — the
+GitHub Copilot CLI, Codex CLI, Cursor Agent CLI and Freehand ([Harnesses](harnesses.md)). Three deliverables — the
 MCP server, the CLI and the dashboard — share one `config/` directory and one SQLite
 database. This page follows a run end to end; the other pages go deeper on each part.
 
@@ -15,7 +15,7 @@ flowchart TB
 
     subgraph core ["@duskfleet/core"]
         rm[RunManager]
-        exec["Harness adapter<br/>(Claude Code, Copilot, Codex, Cursor)"]
+        exec["Harness adapter<br/>(Claude Code, Copilot, Codex, Cursor, Freehand)"]
         parser["the adapter's stream parser"]
     end
 
@@ -61,15 +61,17 @@ claude -p --output-format stream-json ...   # cwd = the target project
 ```
 
 The other harnesses have their own command lines (`copilot --output-format json`,
-`codex exec --json ... -`, `cursor-agent -p --output-format stream-json`; the table in
+`codex exec --json ... -`, `cursor-agent -p --output-format stream-json`, `freehand -p - --json`; the table in
 [Harnesses](harnesses.md#what-claude-codex-and-copilot-look-like-through-the-seam)).
 
 The [agent](agents.md) decides the rest of the command line: its permission mode, its model,
 and what its harness supports of the rest. On Claude Code that is its tool allow-list, its
 budget and — for a *link* agent — the `--agent <name>` of a persona the project itself defines
-in `.claude/agents/` (Copilot links use `.github/agents/`; Codex and Cursor have no links).
+in `.claude/agents/` (Copilot links use `.github/agents/`; Codex, Cursor and Freehand have no links).
 Copilot and Cursor take their own tool rules, Codex has a sandbox mode and no tool rules. Runs
 are unattended: there are no permission prompts, so anything not allowed is denied and recorded.
+Freehand is the exception: it has no permission system, so nothing is denied
+([Security](security.md#freehand-agents-harness-freehand)).
 Children never see the caller's MCP servers (Duskfleet cannot recurse into itself): Claude Code
 runs get `--strict-mcp-config` unless the agent or project opts into `inherit_mcp`, which the
 other harnesses refuse.

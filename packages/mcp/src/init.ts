@@ -57,6 +57,7 @@ function existingSettings(location: ConfigLocation): CliSettings {
       copilotBinary: config.copilot?.binary ?? null,
       codexBinary: config.codex?.binary ?? null,
       cursorBinary: config.cursor?.binary ?? null,
+      freehandBinary: config.freehand?.binary ?? null,
       envPassthrough: config.claude.envPassthrough,
     };
   } catch {
