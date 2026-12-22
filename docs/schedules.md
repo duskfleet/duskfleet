@@ -54,8 +54,9 @@ compares the plain approach with what a schedule here adds.
 `clear_effort` remove them) apply to every run it fires, over the agent's `model:` and
 `effort:`; without them the agent's apply. `effort` is one of `low`, `medium`, `high`,
 `xhigh`, `max` and is refused, by name, when the agent's harness cannot take one. A gate
-agent takes its own `model` and `effort` (`gate.agent.effort`). Each run records the effort it
-was started with (`effort` in `get_run`).
+agent takes its own `model` and `effort` (`gate.agent.effort`). A blank `model` or
+`gate.agent.model` (only spaces) is refused, naming the field: omit it to use the agent's model.
+Each run records the effort it was started with (`effort` in `get_run`).
 
 ## One schedule per agent
 

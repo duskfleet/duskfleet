@@ -78,6 +78,9 @@ export function validateScheduleInput(
       `agent "${input.agentId}" belongs to project "${agent.project}", cannot schedule it on "${input.projectId}"`,
     );
   }
+  // A blank model is dropped at run time (#604): stored, it would look pinned to a model it never
+  // uses and willResume would never match the run (#660). Refused, naming the field.
+  if (input.model != null && !input.model.trim()) throw new Error("model is blank; omit it to use the agent's model");
   const effortError = effortRefusal(input.effort, "effort", agent);
   if (effortError) throw new Error(effortError);
   if (input.onFailure != null && !(ON_FAILURE_POLICIES as readonly string[]).includes(input.onFailure)) {
@@ -223,7 +226,8 @@ export function willResume(
     lastRun.agentId === schedule.agentId &&
     lastRun.projectId === scheduleProjectId(schedule, agent) &&
     lastRun.prompt === schedule.prompt.trim() &&
-    lastRun.modelRequested === (schedule.model ?? null) &&
+    // Compared as startRun records it (#604): trimmed, blank = no model. Older rows may hold a blank one (#660).
+    lastRun.modelRequested === (schedule.model?.trim() || null) &&
     (lastRun.effort ?? null) === (schedule.effort ?? agent?.effort ?? null)
   );
 }

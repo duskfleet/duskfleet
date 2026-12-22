@@ -241,6 +241,38 @@ test("schedules over MCP: create, list, update, run now, delete; validation erro
       }),
       /unknown agent/,
     );
+    // A blank model is dropped at run time (#604), so it is refused rather than stored (#660).
+    fails(
+      await client.callTool({
+        name: "create_schedule",
+        arguments: { name: "blank model", agent_id: "coder2", prompt: "ok", cron: "0 * * * *", model: "   " },
+      }),
+      /model is blank/,
+    );
+    fails(
+      await client.callTool({
+        name: "create_schedule",
+        arguments: {
+          name: "blank gate model",
+          agent_id: "coder2",
+          prompt: "ok",
+          cron: "0 * * * *",
+          gate: { agent: { agent_id: "gatekeeper", prompt: "x", model: "   " } },
+        },
+      }),
+      /gate\.agent\.model is blank/,
+    );
+    fails(
+      await client.callTool({ name: "update_schedule", arguments: { id: created.schedule.id, model: " " } }),
+      /model is blank/,
+    );
+    fails(
+      await client.callTool({
+        name: "update_schedule",
+        arguments: { id: created.schedule.id, gate: { agent: { agent_id: "gatekeeper", prompt: "x", model: " " } } },
+      }),
+      /gate\.agent\.model is blank/,
+    );
 
     const listed = ok(await client.callTool({ name: "list_schedules", arguments: {} }));
     assert.equal(listed.schedules.length, 1);
