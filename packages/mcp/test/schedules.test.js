@@ -1220,7 +1220,7 @@ test("auto-pause: quota runs without a reset time and max_turns runs still count
   try {
     const s = t.scheduler.create({ name: "doomed", agentId: "coder", prompt: "denied", cron: "* * * * *" });
     markQuota(t.db, (await t.fireAndWait(s.id)).id);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null, "no reset time: nothing to skip until");
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null, "no reset time: nothing to skip until");
     const turns = await t.fireAndWait(s.id);
     t.db
       .prepare(
@@ -1246,7 +1246,7 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
     const first = await t.fireAndWait(s.id);
     const reset = new Date(Date.now() + 3600_000).toISOString();
     markQuota(t.db, first.id, reset);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
 
     t.due(s.id);
     await t.tickAll();
@@ -1264,14 +1264,14 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
     await t.runs.waitForRun(t.repo.get(s.id).lastRunId, 15_000);
     // The manual run started a newer row; its own failure is not a quota one, but the last
     // provider_quota run still decides.
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
     const manualId = t.repo.get(s.id).lastRunId;
     const { owner } = t.db.prepare("SELECT owner FROM runs WHERE id = ?").get(first.id);
 
     // A newer quota run of another host neither hides this host's (host filtered in SQL) nor counts.
     markQuota(t.db, manualId, new Date(Date.now() + 7200_000).toISOString());
     t.db.prepare("UPDATE runs SET owner = 'serve@another-host:1' WHERE id = ?").run(manualId);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
 
     // A run on this host that completed after the quota run: the limit lifted early.
     t.db
@@ -1279,18 +1279,18 @@ test("usage limit: a scheduled tick before retryNotBefore of this host's last pr
         "UPDATE runs SET status = 'completed', error_code = NULL, error_family = NULL, error_detail_json = NULL, owner = ? WHERE id = ?",
       )
       .run(owner, manualId);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null);
     t.db.prepare("UPDATE runs SET status = 'failed', owner = 'serve@another-host:1' WHERE id = ?").run(manualId);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
 
     // Another host's quota run says nothing about this one.
     t.db.prepare("UPDATE runs SET owner = 'serve@another-host:1' WHERE id = ?").run(first.id);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null);
     t.db.prepare("UPDATE runs SET owner = ? WHERE id = ?").run(owner, first.id);
 
     // Past the reset time the tick fires as usual.
     markQuota(t.db, first.id, new Date(Date.now() - 1000).toISOString());
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null);
     t.due(s.id);
     await t.tickAll();
     assert.equal(t.repo.get(s.id).lastOutcome, "started");
@@ -1332,8 +1332,8 @@ test("usage limit is scoped per harness: a Codex quota or completion does not af
     const codexRun = await runs.startRun({ agentId: "codexy", prompt: "fixture:edit" });
     await runs.waitForRun(codexRun.id, 15_000);
     markQuota(db, codexRun.id, reset);
-    assert.equal(runs.quotaResetAt(new Date(), "codex"), reset);
-    assert.equal(runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal(runs.quotaResetAt(new Date(), "codex", null), reset);
+    assert.equal(runs.quotaResetAt(new Date(), "claude", null), null);
 
     const claudeSched = scheduler.create({ name: "nightly", agentId: "coder", prompt: "ok", cron: "* * * * *" });
     due(claudeSched.id);
@@ -1344,12 +1344,12 @@ test("usage limit is scoped per harness: a Codex quota or completion does not af
 
     // 2. A completed Codex run must not lift a Claude Code usage-limit skip.
     markQuota(db, afterCodexQuota.lastRunId, reset);
-    assert.equal(runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(runs.quotaResetAt(new Date(), "claude", null), reset);
 
     const codexOk = await runs.startRun({ agentId: "codexy", prompt: "fixture:edit" });
     await runs.waitForRun(codexOk.id, 15_000);
-    assert.equal(runs.quotaResetAt(new Date(), "codex"), null);
-    assert.equal(runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(runs.quotaResetAt(new Date(), "codex", null), null);
+    assert.equal(runs.quotaResetAt(new Date(), "claude", null), reset);
 
     due(claudeSched.id);
     await tickAll();
@@ -1362,6 +1362,54 @@ test("usage limit is scoped per harness: a Codex quota or completion does not af
     await new Promise((r) => setTimeout(r, 300));
     db.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("usage limit is scoped per account: another account of the same harness neither is skipped nor lifts the skip (#645)", async () => {
+  const { root, configDir } = makeRoot();
+  for (const name of ["personal", "work"]) mkdirSync(path.join(root, `login-${name}`));
+  writeFileSync(
+    path.join(configDir, "duskfleet.yaml"),
+    `${globalYaml()}accounts:\n  personal:\n    harness: claude\n    home: ../login-personal\n  work:\n    harness: claude\n    home: ../login-work\n`,
+  );
+  writeFileSync(path.join(configDir, "agents", "sub.md"), `---\nproject: demo\naccount: personal\n---\nBe brief.\n`);
+  writeFileSync(path.join(configDir, "agents", "paid.md"), `---\nproject: demo\naccount: work\n---\nBe brief.\n`);
+  const t = makeScheduler(configDir);
+  try {
+    // 1. A run of account "personal" ends on its usage limit, reset ahead.
+    const limited = await t.runs.startRun({ agentId: "sub", prompt: "ok" });
+    await t.runs.waitForRun(limited.id, 15_000);
+    const reset = new Date(Date.now() + 3600_000).toISOString();
+    markQuota(t.db, limited.id, reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", "personal"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", "work"), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null, "the default login has its own limit");
+
+    // 2. The schedules of account "work" and of the default login still fire.
+    const paid = t.scheduler.create({ name: "paid", agentId: "paid", prompt: "ok", cron: "* * * * *" });
+    const paidRun = await t.fireAndWait(paid.id);
+    assert.equal(t.repo.get(paid.id).lastOutcome, "started");
+    assert.equal(paidRun.account, "work");
+    assert.equal(paidRun.status, "completed");
+    const coder = t.scheduler.create({ name: "default", agentId: "coder", prompt: "ok", cron: "* * * * *" });
+    await t.fireAndWait(coder.id);
+    assert.equal(t.repo.get(coder.id).lastOutcome, "started");
+
+    // 3. Those completed runs did not lift "personal"'s limit: its schedule is skipped.
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", "personal"), reset);
+    const sub = t.scheduler.create({ name: "sub", agentId: "sub", prompt: "ok", cron: "* * * * *" });
+    t.due(sub.id);
+    await t.tickAll();
+    const skipped = t.repo.get(sub.id);
+    assert.equal(skipped.lastOutcome, "skipped_quota");
+    assert.equal(skipped.lastError, `usage limit until ${reset}`);
+
+    // 4. A completed run of "personal" itself does lift it.
+    const own = await t.runs.startRun({ agentId: "sub", prompt: "ok" });
+    assert.equal((await t.runs.waitForRun(own.id, 15_000)).status, "completed");
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", "personal"), null);
+  } finally {
+    await t.close(root);
   }
 });
 

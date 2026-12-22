@@ -130,7 +130,9 @@ accounts:
 - `home`: a login directory of that CLI (`~` expanded, relative paths from `config/`). Passed to the
   run as the harness's variable (`CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `CODEX_HOME`). Not on `cursor`.
 - `env`: names of variables passed to this account's runs only, from the environment of the process
-  that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor`.
+  that runs Duskfleet. Exact names, no `PREFIX_*`. Not on `cursor`. Every name must be set (not
+  empty) when a run starts, or the run is refused with the name given, never started on the default
+  login.
 - `base_url` (`claude` only): an endpoint account, a model server on your machine instead of the
   vendor's API, such as [Ollama](https://ollama.com) since 0.14. `http` or `https`, no
   `user:pass@`, no query; not combined with `home` or `env`. See below.

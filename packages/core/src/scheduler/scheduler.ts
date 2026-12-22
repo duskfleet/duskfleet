@@ -411,8 +411,10 @@ export class Scheduler {
     const quotaSkip = (agentId: string): FireResult | null => {
       const agent = this.runs.config.agents.get(agentId);
       if (manual || isEndpointAgent(agent, this.runs.config.accounts)) return null;
-      // An unknown agent (removed file) has no harness of its own: check the default CLI's limit.
-      const resetAt = this.runs.quotaResetAt(this.now(), agent?.harness ?? DEFAULT_HARNESS);
+      // An unknown agent (removed file) has no harness or account of its own: check the default
+      // CLI's default login. A named account has its own limit (#645).
+      const harness = agent?.harness ?? DEFAULT_HARNESS;
+      const resetAt = this.runs.quotaResetAt(this.now(), harness, agent?.account ?? null);
       if (!resetAt) return null;
       const message = `usage limit until ${resetAt}`;
       this.repo.recordFiring(s.id, "skipped_quota", null, message, nextAt());

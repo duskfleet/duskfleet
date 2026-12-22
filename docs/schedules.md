@@ -455,13 +455,16 @@ What to change when a schedule keeps skipping (`skipped_busy`, `skipped_daily_ca
   last `provider_quota` run started on this host gave a reset time (`errorDetail.retryNotBefore`)
   that is still ahead. The check is per harness: only a `provider_quota` run, or a completed
   run that lifts it, of the schedule's agent's harness counts, so a Codex usage limit never
-  holds back a Claude Code schedule and the other way round. Not deferred: the first tick after
+  holds back a Claude Code schedule and the other way round. It is per
+  [named account](agents.md#who-pays-for-a-run-harness-account-model) too: only runs of the agent's `account:` (or of
+  the default login, for an agent without one) count, so a limit on one account neither skips the
+  schedules of another nor is lifted by a run that completed on another. Not deferred: the first tick after
   the reset fires as usual. A manual
   trigger (**Run now**, `run_schedule_now`) is not held back. The dashboard shows "usage limit
   until 15:40" on the schedule's card. An agent on an
   [endpoint account](configuration.md#local-models-base_url) uses no vendor account: neither this
   check nor a monthly budget holds back its schedule, and its runs never lift another's limit.
-  A gate agent is checked the same way, on its own harness, before the gate starts: a local agent
+  A gate agent is checked the same way, on its own harness and account, before the gate starts: a local agent
   behind a hosted gate agent is `skipped_quota` while the gate's account is on its limit.
 - Missed ticks (nobody running) are not caught up (`skip_missed`): the schedule fires once when
   it is next considered and its next tick is computed from then.

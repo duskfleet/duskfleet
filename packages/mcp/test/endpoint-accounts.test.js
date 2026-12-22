@@ -257,19 +257,26 @@ test("local runs take no part in the usage-limit skip, in either direction", asy
     assert.equal(busy.status, "failed");
     assert.equal(busy.errorCode, "transient_upstream");
     assert.equal(busy.errorDetail, null);
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), null);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), null);
     assert.equal((await t.fire(plain.id)).lastOutcome, "started", "hosted schedules are not held back");
 
     // A hosted run on its usage limit: the local schedule still fires, and its completed run does not lift the skip.
     const limited = await t.run("plain", "quota");
     assert.equal(limited.errorCode, "provider_quota");
     const reset = limited.errorDetail.retryNotBefore;
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
     const fired = await t.fire(local.id);
     assert.equal(fired.lastOutcome, "started");
     assert.equal(t.runs.getRun(fired.lastRunId).status, "completed");
-    assert.equal(t.runs.quotaResetAt(new Date(), "claude"), reset);
+    assert.equal(t.runs.quotaResetAt(new Date(), "claude", null), reset);
     assert.equal((await t.fire(plain.id)).lastOutcome, "skipped_quota");
+
+    // Not a signal for its own account name either: that name may become a hosted account later.
+    const { owner } = t.db.prepare("SELECT owner FROM runs WHERE id = ?").get(fired.lastRunId);
+    const host = owner.slice(owner.indexOf("@") + 1, owner.lastIndexOf(":"));
+    const signal = (account) => new RunRepository(t.db).lastQuotaSignalOnHost(host, "claude", account);
+    assert.equal(signal(null).id, limited.id);
+    assert.equal(signal("ollama-local"), null);
   } finally {
     await t.cleanup();
   }

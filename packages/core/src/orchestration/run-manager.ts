@@ -21,6 +21,7 @@ import {
 } from "../config/types.js";
 import {
   accountEnvFor,
+  accountEnvRefusal,
   assertAgentAccount,
   baseUrlGuard,
   isEndpointAccount,
@@ -573,6 +574,10 @@ export class RunManager {
     // The named account (issue #481): unknown, of another harness, or one the harness cannot honour = refused.
     assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup);
     const account = agent.account ?? null;
+    // An account whose `env` credential is not set would run on the default login (#646): refused.
+    const accountDef = account ? this.config.accounts?.get(account) : undefined;
+    const missingCredential = accountDef ? accountEnvRefusal(accountDef) : null;
+    if (missingCredential) throw new Error(`agent "${agent.id}": ${missingCredential}`);
     // An effort for this run only is refused like the agent's own effort: never dropped.
     const effortError = effortRefusal(
       input.effort,
@@ -582,7 +587,6 @@ export class RunManager {
     );
     if (effortError) throw new Error(effortError);
     const executor = this.harnesses.get(harness) as Executor;
-    const accountDef = account ? this.config.accounts?.get(account) : undefined;
     // An endpoint account (issue #667) runs on a local model server: nobody pays, so the run gets no
     // dollar cap, no wrap-up reserve and no reported cost, whatever the harness could do elsewhere.
     const endpoint = isEndpointAccount(accountDef) ? accountDef : null;
@@ -1162,10 +1166,12 @@ export class RunManager {
    * completed after it: the limit lifted early (plan change, a manual run that went through).
    * Lets the scheduler skip a tick (`skipped_quota`) instead of starting a run that fails in seconds.
    * `harness` has no default on purpose (#615): each agent CLI has its own account limit, and a
-   * caller that forgot it would silently check Claude Code's only (#590).
+   * caller that forgot it would silently check Claude Code's only (#590). `account` (the agent's
+   * `account:`, null = the default login) has none either (#645): a named account has its own limit,
+   * so only its runs, failed or completed, say anything about it.
    */
-  quotaResetAt(now: Date, harness: string): string | null {
-    const last = this.runs.lastQuotaSignalOnHost(parseHolder(this.owner).host, harness);
+  quotaResetAt(now: Date, harness: string, account: string | null): string | null {
+    const last = this.runs.lastQuotaSignalOnHost(parseHolder(this.owner).host, harness, account);
     if (last?.errorCode !== "provider_quota") return null;
     const at = last.errorDetail?.retryNotBefore;
     if (!at) return null;

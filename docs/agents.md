@@ -224,7 +224,11 @@ cost. Such an agent needs `model:` and cannot set `inherit_mcp` or a dollar fiel
 ([Local models](configuration.md#local-models-base_url)).
 
 An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
-refused at create / update and when a run starts, with the field named. The run records its account
+refused at create / update and when a run starts, with the field named. A run is also refused at
+start, with the variable named and nothing recorded, when a name in the account's `env` is not set
+(or is empty) in the environment of the Duskfleet process: it would otherwise run on the CLI's
+default login, which the account excludes. A service (`serve` under launchd or systemd) does not
+read your shell profile, so set the variable where the service runs. The run records its account
 (`account` in `get_run`, `list_runs`, `run-info`; `agent@account` in `duskfleet runs`). A session
 lives in its account's login directory, so a continued run under another account starts a fresh
 session (with a note), and `on_failure: resume_once` across accounts starts fresh too.

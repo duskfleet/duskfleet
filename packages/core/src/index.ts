@@ -173,12 +173,14 @@ export * from "./evals/types.js";
 export {
   type AccountEnv,
   accountEnvFor,
+  accountEnvRefusal,
   accountRefusal,
   assertAgentAccount,
   baseUrlGuard,
   ENDPOINT_TOKEN_PLACEHOLDER,
   isEndpointAccount,
   isEndpointAgent,
+  missingAccountEnv,
   runBudgetRefusal,
   withAccountEnv,
 } from "./execution/account-env.js";
