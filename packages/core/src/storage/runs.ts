@@ -475,19 +475,22 @@ export class RunRepository {
    * lifted by then). Other failures prove nothing either way and are skipped. The host is matched
    * in SQL on the owner `role@host:pid` (as `parseHolder` reads it), so other hosts' runs sharing
    * the DB cannot hide this one's. NULL owners (older builds) never match. Only runs of `harness`
-   * count (each agent CLI has its own account limit); it has no default on purpose (#615).
+   * count (each agent CLI has its own account limit); it has no default on purpose (#615). Only
+   * runs of `account` count too (#645: a named account is its own login or key, so its own limit;
+   * null = the harness's default login, matched with `IS` so NULL equals NULL); no default either.
    */
-  lastQuotaSignalOnHost(host: string, harness: string): Run | null {
+  lastQuotaSignalOnHost(host: string, harness: string, account: string | null): Run | null {
     const row = this.db
       .prepare(
         `SELECT * FROM runs
          WHERE owner IS NOT NULL
            AND substr(owner, instr(owner, '@') + 1, length(?) + 1) = ? || ':'
            AND harness = ?
+           AND account IS ?
            AND (status = 'completed' OR error_code = 'provider_quota')
          ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       )
-      .get(host, host, harness) as unknown as RunRow | undefined;
+      .get(host, host, harness, account) as unknown as RunRow | undefined;
     return row ? rowToRun(row) : null;
   }
 
