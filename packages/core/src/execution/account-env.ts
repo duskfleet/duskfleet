@@ -63,6 +63,38 @@ export function assertAgentAccount(
 }
 
 /**
+ * The account's `env` names that `env` (the environment of the process that runs Duskfleet) does not
+ * set, or sets to an empty string (#646). Such a run would fall back to the CLI's default login,
+ * since `accountEnvFor` drops the other credentials, so `startRun` refuses it. Exact names; matched
+ * without case on Windows, like the allow-list.
+ */
+export function missingAccountEnv(
+  account: AccountDefinition,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const present = Object.entries(env)
+    .filter(([, value]) => value !== undefined && value !== "")
+    .map(([key]) => key);
+  return (account.env ?? []).filter((name) => !present.some((key) => envNameMatches(key, name, platform)));
+}
+
+/**
+ * Why a run on `account` cannot start in `env`, or null: an `env` name it lists is not set. The
+ * run is refused rather than started on another credential (#646).
+ */
+export function accountEnvRefusal(
+  account: AccountDefinition,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  const missing = missingAccountEnv(account, env, platform);
+  if (!missing.length) return null;
+  const names = missing.join(", ");
+  return `account "${account.id}": ${names} ${missing.length > 1 ? "are" : "is"} not set in the environment of this Duskfleet process; the run was refused, not started on the CLI's default login (set ${missing.length > 1 ? "them" : "it"} where Duskfleet runs: a service does not read your shell profile)`;
+}
+
+/**
  * The environment changes of a run on `account` (already checked by `accountRefusal`): its `env`
  * names passed, the login directory set (or the inherited one removed, so the service's environment
  * never picks the login), the credential overrides it does not name removed.

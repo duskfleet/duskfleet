@@ -287,7 +287,9 @@ function accountsCheck(r: AccountsReport): Check | null {
       .filter((a) => a.homeExists === false)
       .map((a) => `account ${a.id}: ${a.home} does not exist: log in once with that directory as the CLI's home`),
     ...r.accounts.flatMap((a) =>
-      a.env.filter((e) => !e.set).map((e) => `account ${a.id}: ${e.name} is not set in this environment`),
+      a.env
+        .filter((e) => !e.set)
+        .map((e) => `account ${a.id}: ${e.name} is not set in this environment: its runs are refused`),
     ),
     ...r.refused.map((x) => `agent ${x.agentId}: ${x.reason}: its runs are refused`),
   ];
