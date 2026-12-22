@@ -406,9 +406,11 @@ export class Scheduler {
     // count as needs review. Skip this tick (not deferred: the next one after the reset fires).
     // A manual fire is the caller's explicit choice and is not held back.
     if (!manual) {
-      // An unknown agent (removed file) has no harness of its own: check the default CLI's limit.
-      const harness = this.runs.config.agents.get(s.agentId)?.harness ?? DEFAULT_HARNESS;
-      const resetAt = this.runs.quotaResetAt(this.now(), harness);
+      // An unknown agent (removed file) has no harness or account of its own: check the default
+      // CLI's default login. A named account has its own limit (#645).
+      const agent = this.runs.config.agents.get(s.agentId);
+      const harness = agent?.harness ?? DEFAULT_HARNESS;
+      const resetAt = this.runs.quotaResetAt(this.now(), harness, agent?.account ?? null);
       if (resetAt) {
         const message = `usage limit until ${resetAt}`;
         this.repo.recordFiring(s.id, "skipped_quota", null, message, nextAt());
