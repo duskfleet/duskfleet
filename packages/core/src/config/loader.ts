@@ -134,14 +134,21 @@ export function expandHome(p: string): string {
   return p;
 }
 
+/**
+ * A path setting: an empty or blank string is refused (#649), never resolved. `path.resolve(dir, "")`
+ * is `dir` itself, so `data_dir: ""` made config/ the data directory and a project `path: ""` the
+ * directory of its projects.yaml. Leave the key out (or null, where allowed) for the default.
+ */
+const pathSettingSchema = z.string().refine((p) => p.trim() !== "", "must not be empty");
+
 const globalSchema = z
   .object({
     // null = the default: ../data next to a repo-local or DUSKFLEET_CONFIG config, the user-level
     // data directory next to the user-level config (see dataDirFor).
-    data_dir: z.string().nullable().default(null),
+    data_dir: pathSettingSchema.nullable().default(null),
     user_agents_dir: z.string().nullable().default(null),
     user_projects_file: z.string().nullable().default(null),
-    allowed_project_roots: z.array(z.string()).default([]),
+    allowed_project_roots: z.array(pathSettingSchema).default([]),
     default_agent: z.string().nullable().default(null),
     max_concurrent_runs: z.number().int().positive().default(2),
     max_concurrent_per_project: z.number().int().positive().default(1),
@@ -324,10 +331,10 @@ const projectsSchema = z.object({
     .record(
       z.string(),
       z.object({
-        path: z.string(),
+        path: pathSettingSchema,
         description: z.string().optional(),
         inherit_mcp: z.boolean().optional(),
-        add_dirs: z.array(z.string()).optional(),
+        add_dirs: z.array(pathSettingSchema).optional(),
       }),
     )
     .default({}),
