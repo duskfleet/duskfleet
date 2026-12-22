@@ -126,6 +126,31 @@ test("a schema error in duskfleet.yaml names that file and the key (#527)", () =
   );
 });
 
+test("a YAML syntax error in data/projects.yaml or duskfleet.yaml names that file, in one line (#650)", () => {
+  const { configDir, dataDir } = makeConfig({
+    projects: "projects:\n  fine:\n    path: ../fine\n",
+    userProjects: "projects:\n  scratch:\n    path: ../scratch\n   broken: [\n",
+  });
+  const check = (file) =>
+    assert.throws(
+      () => loadConfig(configDir),
+      (err) => {
+        assert.ok(err instanceof ConfigFileError);
+        assert.equal(err.file, file);
+        assert.ok(err.message.startsWith(`invalid config file ${file}: YAML syntax: `), err.message);
+        assert.match(err.message, /line \d+, column \d+/);
+        assert.ok(!err.message.includes("\n"), "one line");
+        return true;
+      },
+    );
+  check(path.join(dataDir, "projects.yaml"));
+
+  rmSync(path.join(dataDir, "projects.yaml"));
+  const global = path.join(configDir, "duskfleet.yaml");
+  writeFileSync(global, "data_dir: ../data\nmax_concurrent_runs: [8\nmax_concurrent_per_project: 4\n");
+  check(global);
+});
+
 test("a malformed agent file is skipped by name, the other agents load", () => {
   const { configDir, dataDir } = makeConfig({ agents: { good: agentFile("fine") } });
   const bad = path.join(dataDir, "agents", "bad.md");
