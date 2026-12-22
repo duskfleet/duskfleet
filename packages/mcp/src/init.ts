@@ -219,7 +219,9 @@ export async function runInit(options: InitOptions): Promise<number> {
     out("Guided first run: skipped until an agent CLI is usable (then: duskfleet run --first)");
   } else if (offersFirstRun(options.yes, process.stdin.isTTY === true)) {
     try {
-      await options.firstRun(usable);
+      // 128 + n: a stop signal cancelled the run (#611); the user asked to stop, so does init.
+      const code = await options.firstRun(usable);
+      if (code > 128) return code;
     } catch (err) {
       fail(`First run: ${err instanceof Error ? err.message : String(err)} (try again: duskfleet run --first)`);
     }

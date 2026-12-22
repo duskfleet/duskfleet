@@ -317,6 +317,14 @@ binary not found is only the executor's own spawn error, never a `spawn ... ENOE
 CLI ran. A permission denial names the denied tools. The exit code is 0 for
 `completed`, 1 otherwise.
 
+Ctrl-C (or SIGTERM, or SIGHUP when the terminal closes) while `run` waits cancels the run: the
+agent CLI gets SIGTERM, then SIGKILL after the grace period, `run` waits for it to be gone, prints
+the record as usual (status `cancelled`, with whatever cost it reported) and exits with the
+signal's code (130 for Ctrl-C, 143 for SIGTERM, 129 for SIGHUP). A second Ctrl-C does not cut
+that short. A signal while the run is still starting cancels it as soon as it has started.
+`run --first` (and the first run of `init`) cancels the same way, then asks nothing: the
+`first-run` agent is kept, and the exit code is the signal's.
+
 `run --json` prints the run record as JSON on stdout for scripts, and the status / cause / fix /
 more block on stderr as before. The record leaves out `command.argv` (the full spawned command
 line, system prompt included) and `rawResultJson`; `run --full` (it implies `--json`) prints the
@@ -430,7 +438,8 @@ are listed under Artifacts, `artifacts` in `--json`, the same field as `get_run`
 ## Firing an agent from a script or a git hook
 
 `run` waits for the run to end: the run's stream-json is read by the process that spawned it, and
-the run lives only as long as that process. (`run --no-wait` was removed for that reason: the
+the run lives only as long as that process (stopping it cancels the run, see
+[What run prints](#what-run-prints)). (`run --no-wait` was removed for that reason: the
 CLI's exit stopped the run it had just started; it is now a usage error pointing here.)
 
 For a hook or any script that must return at once, trigger a schedule instead:
