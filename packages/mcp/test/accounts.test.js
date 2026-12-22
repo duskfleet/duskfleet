@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import "./helpers.js";
 import {
   accountEnvFor,
+  accountEnvRefusal,
   accountRefusal,
   agentDefinitionHash,
   builtinHarnesses,
@@ -29,6 +30,7 @@ import {
   createAgentFromFields,
   HarnessRegistry,
   loadConfig,
+  missingAccountEnv,
   openDatabase,
   RunManager,
   RunRepository,
@@ -323,6 +325,40 @@ test("an account of another harness or an unknown one is refused at run start, n
   } finally {
     t.cleanup();
   }
+});
+
+test("an account whose env credential is not set is refused at run start, the variable named, nothing recorded (#646)", async () => {
+  const t = setup();
+  try {
+    for (const value of [undefined, ""]) {
+      if (value === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = value;
+      await assert.rejects(
+        t.runs.startRun({ agentId: "claude-api", projectPath: t.project, prompt: "env-account" }),
+        /agent "claude-api": account "claude-api": ANTHROPIC_API_KEY is not set .*the run was refused, not started on the CLI's default login/,
+      );
+    }
+    assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 0);
+    // Accounts without env and agents without an account are unaffected.
+    assert.equal((await run(t, "claude-default")).status, "completed");
+    assert.equal((await run(t, "claude-none")).status, "completed");
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("missingAccountEnv / accountEnvRefusal: every name must be set, case folded on Windows only", () => {
+  const account = { id: "a", harness: "codex", env: ["CODEX_API_KEY", "OPENAI_API_KEY"] };
+  assert.deepEqual(missingAccountEnv(account, { CODEX_API_KEY: "v", OPENAI_API_KEY: "v" }, "linux"), []);
+  assert.deepEqual(missingAccountEnv(account, { CODEX_API_KEY: "v" }, "linux"), ["OPENAI_API_KEY"]);
+  assert.deepEqual(missingAccountEnv(account, { codex_api_key: "v", openai_api_key: "v" }, "linux"), [
+    "CODEX_API_KEY",
+    "OPENAI_API_KEY",
+  ]);
+  assert.deepEqual(missingAccountEnv(account, { codex_api_key: "v", openai_api_key: "v" }, "win32"), []);
+  assert.deepEqual(missingAccountEnv({ id: "b", harness: "claude" }, {}, "linux"), []);
+  assert.equal(accountEnvRefusal(account, { CODEX_API_KEY: "v", OPENAI_API_KEY: "v" }, "linux"), null);
+  assert.match(accountEnvRefusal(account, {}, "linux"), /CODEX_API_KEY, OPENAI_API_KEY are not set/);
 });
 
 test("create refuses an unknown account or one of another harness, with the field named", () => {
