@@ -242,6 +242,8 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * How a run's budget is split: the main pass gets `main`, the wrap-up pass (only after
  * a budget exhaustion) gets `reserve`. Default reserve: 10% of the budget, at least $0.50,
  * never more than half of it. An explicit `wrap_up_reserve_usd` is capped the same way; 0 disables.
+ * The reserve is rounded down to the cent, so it never exceeds half and the main pass is never 0
+ * (#659): a budget below $0.02 has no reserve and its main pass gets the whole budget, unrounded.
  */
 export function budgetPlan(
   agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd">,
@@ -249,8 +251,8 @@ export function budgetPlan(
 ): { total: number; main: number; reserve: number } {
   const total = agent.maxBudgetUsd ?? config.claude.defaultMaxBudgetUsd;
   const wanted = agent.wrapUpReserveUsd ?? Math.max(0.5, total * 0.1);
-  const reserve = wanted <= 0 ? 0 : round(Math.min(wanted, total / 2));
-  return { total, main: round(total - reserve), reserve };
+  const reserve = wanted <= 0 ? 0 : floorCents(Math.min(wanted, total / 2));
+  return { total, main: reserve === 0 ? total : round(total - reserve), reserve };
 }
 
 /**
@@ -272,6 +274,11 @@ export function agentBudget(
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/** Down to the cent; the epsilon keeps 0.29 (28.999... cents in floating point) at 0.29. */
+function floorCents(n: number): number {
+  return Math.floor(n * 100 + 1e-6) / 100;
 }
 
 /** Event payload for a subagent start/end: enough to read the timeline without the row. */

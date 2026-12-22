@@ -330,13 +330,13 @@ test("the stand-in is the cap the run ran with, else the agent's max_budget_usd,
 test("an unpriced run counts as the cap it ran with; allow ignores it", async () => {
   const t = setup();
   try {
-    // capped: max_budget_usd 0.25 = main pass 0.12 + wrap-up reserve 0.13; a crash recorded the
+    // capped: max_budget_usd 0.25 = main pass 0.13 + wrap-up reserve 0.12 (never above half, #659); a crash recorded the
     // main pass only, so the reserve is added back: the run may have died in its wrap-up.
     const capped = await t.run("capped", "crash");
     assert.equal(capped.costStatus, "unpriced");
     assert.deepEqual(
       capped.phases.map((p) => [p.phase, p.budgetUsd, p.reserveUsd]),
-      [["main", 0.12, 0.13]],
+      [["main", 0.13, 0.12]],
     );
     t.runs.setBudget({ scope: "project", scopeId: "side", amountUsd: 1 });
     let [s] = t.runs.budgetStatuses();

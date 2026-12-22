@@ -976,6 +976,28 @@ test("the budget is split: main pass gets budget minus reserve, reserve defaults
   );
 });
 
+test("a budget too small to split never launches the main pass at 0 and never reserves more than half (#659)", () => {
+  const claude = { defaultMaxBudgetUsd: 5 };
+  for (const [maxBudgetUsd, main, reserve] of [
+    [0.001, 0.001, 0],
+    [0.004, 0.004, 0],
+    [0.01, 0.01, 0],
+    [0.012, 0.012, 0],
+    [0.02, 0.01, 0.01],
+    [0.29, 0.15, 0.14],
+  ]) {
+    const plan = budgetPlan({ maxBudgetUsd }, { claude });
+    assert.deepEqual(plan, { total: maxBudgetUsd, main, reserve }, `max_budget_usd ${maxBudgetUsd}`);
+    assert.ok(plan.main > 0, `main > 0 for ${maxBudgetUsd}`);
+    assert.ok(plan.reserve <= maxBudgetUsd / 2, `reserve <= half for ${maxBudgetUsd}`);
+  }
+  assert.deepEqual(
+    budgetPlan({ maxBudgetUsd: 0.03, wrapUpReserveUsd: 0.02 }, { claude }),
+    { total: 0.03, main: 0.02, reserve: 0.01 },
+    "an explicit reserve is capped at half, rounded down",
+  );
+});
+
 test("a budget-exhausted main pass is followed by a wrap-up pass on the same session, recorded on the same run", async () => {
   const app = makeApp();
   try {
@@ -1125,6 +1147,22 @@ test("wrap_up_reserve_usd: 0 disables the wrap-up pass; the whole budget goes to
       app.runs.events(run.id).filter((e) => e.type === "phase").length,
       0,
       "no phase events for single-pass runs",
+    );
+  } finally {
+    await app.cleanup();
+  }
+});
+
+test("a one-cent budget launches the main pass with the whole cent, not 0, and no wrap-up reserve (#659)", async () => {
+  const app = makeApp({ agents: { cent: `---\nmax_budget_usd: 0.01\n---\nOne cent.\n` } });
+  try {
+    const started = await app.runs.startRun({ prompt: "budget", projectPath: app.project, agentId: "cent" });
+    assert.equal(started.command.argv[started.command.argv.indexOf("--max-budget-usd") + 1], "0.01");
+    const run = await app.runs.waitForRun(started.id, 15_000);
+    assert.equal(run.maxBudgetUsd, 0.01);
+    assert.deepEqual(
+      run.phases.map((p) => [p.phase, p.budgetUsd, p.reserveUsd]),
+      [["main", 0.01, 0]],
     );
   } finally {
     await app.cleanup();

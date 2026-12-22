@@ -749,7 +749,7 @@ export function assertWrapUpReserve(
   const total = spec.max_budget_usd ?? defaultMaxBudgetUsd;
   if (spec.wrap_up_reserve_usd > total / 2) {
     throw new Error(
-      `wrap_up_reserve_usd (${spec.wrap_up_reserve_usd}) cannot exceed half of the budget (${spec.max_budget_usd !== undefined ? "max_budget_usd" : "default max budget"} ${total}, so at most ${Math.round((total / 2) * 100) / 100}). Lower it, raise max_budget_usd, or use 0 to disable the wrap-up pass.`,
+      `wrap_up_reserve_usd (${spec.wrap_up_reserve_usd}) cannot exceed half of the budget (${spec.max_budget_usd !== undefined ? "max_budget_usd" : "default max budget"} ${total}, so at most ${Math.floor((total / 2) * 100 + 1e-6) / 100}). Lower it, raise max_budget_usd, or use 0 to disable the wrap-up pass.`,
     );
   }
 }
