@@ -19,6 +19,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { onSigterm } from "./fake-sigterm.js";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "codex");
 const argv = process.argv.slice(2);
@@ -134,7 +135,7 @@ function main() {
   if (resumeId) out = out.replace(/"thread_id":"[^"]+"/, `"thread_id":"${resumeId}"`);
   if (name === "killed") {
     // The handler first: a SIGTERM that arrives as soon as the first line is read must find it.
-    process.on("SIGTERM", () => process.exit(143));
+    onSigterm(() => process.exit(143));
     setInterval(() => {}, 1000); // wait for the signal
     process.stdout.write(out);
     return;

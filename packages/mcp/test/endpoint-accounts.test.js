@@ -119,8 +119,10 @@ async function setup() {
     if (s.lastOutcome === "started") await runs.waitForRun(s.lastRunId, 15_000);
     return s;
   };
+  // Yearly, so only `fire` makes a schedule due: with a minutely cron, a minute passing during a test
+  // made the other schedule due in the same tick, and the project busy ("deferred").
   const schedule = (agentId, extra = {}) =>
-    scheduler.create({ name: agentId, agentId, projectId: "demo", prompt: "ok", cron: "* * * * *", ...extra });
+    scheduler.create({ name: agentId, agentId, projectId: "demo", prompt: "ok", cron: "0 0 1 1 *", ...extra });
   const saved = { ...process.env };
   // What the service's environment may hold: a key, a login directory, a base URL of its own, a
   // proxy's headers and another provider.
