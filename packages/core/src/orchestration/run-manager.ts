@@ -19,7 +19,7 @@ import {
   type EffortLevel,
   type ProjectDefinition,
 } from "../config/types.js";
-import { accountEnvFor, assertAgentAccount } from "../execution/account-env.js";
+import { accountEnvFor, accountEnvRefusal, assertAgentAccount } from "../execution/account-env.js";
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
@@ -572,6 +572,10 @@ export class RunManager {
     // The named account (issue #481): unknown, of another harness, or one the harness cannot honour = refused.
     assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup);
     const account = agent.account ?? null;
+    // An account whose `env` credential is not set would run on the default login (#646): refused.
+    const accountDef = account ? this.config.accounts?.get(account) : undefined;
+    const missingCredential = accountDef ? accountEnvRefusal(accountDef) : null;
+    if (missingCredential) throw new Error(`agent "${agent.id}": ${missingCredential}`);
     // An effort for this run only is refused like the agent's own effort: never dropped.
     const effortError = effortRefusal(
       input.effort,
@@ -697,7 +701,6 @@ export class RunManager {
     if (bundle) addDirs.push(bundle.dir);
     if (addDirs.length) request.addDirs = addDirs;
     // An account's `env` names reach this run only, through the same allow-list path (issue #481).
-    const accountDef = account ? this.config.accounts?.get(account) : undefined;
     const accountEnv = accountDef ? accountEnvFor(accountDef, caps) : undefined;
     const envPassthrough = mergeEnvPassthrough(
       this.config.claude.envPassthrough,
