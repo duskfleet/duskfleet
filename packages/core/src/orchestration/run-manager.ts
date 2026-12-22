@@ -571,8 +571,9 @@ export class RunManager {
     // honour, is refused here (no row, no spawn), as it was at create time.
     const harness = harnessOf(agent);
     assertAgentFitsHarness(agent, this.harnesses.lookup, project);
-    // The named account (issue #481): unknown, of another harness, or one the harness cannot honour = refused.
-    assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup);
+    // The named account (issue #481): unknown, of another harness, or one the harness or the run's
+    // project cannot honour = refused.
+    assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup, project);
     const account = agent.account ?? null;
     // An account whose `env` credential is not set would run on the default login (#646): refused.
     const accountDef = account ? this.config.accounts?.get(account) : undefined;
@@ -594,10 +595,6 @@ export class RunManager {
     const caps: HarnessCapabilities = endpoint
       ? { ...harnessCaps, hardBudgetUsd: false, reportsCostUsd: false }
       : harnessCaps;
-    if (endpoint && (agent.inheritMcp || project?.inheritMcp))
-      throw new Error(
-        `agent "${agent.id}": inherit_mcp${agent.inheritMcp ? "" : ` (set by project ${project?.id})`} is not supported on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): Claude Code disables the claude.ai connectors when an auth token is set`,
-      );
     if (endpoint && !(input.model?.trim() || agent.model?.trim()))
       throw new Error(
         `agent "${agent.id}": model is required on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): a local model server has no default model`,

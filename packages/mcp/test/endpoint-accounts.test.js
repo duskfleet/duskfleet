@@ -6,7 +6,7 @@
  * and the doctor entry against a local HTTP stub. Fake CLIs only, no real Ollama.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,10 +25,12 @@ import {
   HarnessRegistry,
   loadConfig,
   openDatabase,
+  probeEndpoint,
   RunManager,
   RunRepository,
   ScheduleRepository,
   Scheduler,
+  withEndpointFailure,
 } from "@duskfleet/core";
 import { accountsReport, probeEndpointAccounts, renderDoctor } from "../dist/render/index.js";
 
@@ -36,8 +38,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeClaude = path.join(here, "fake-claude.js");
 
 /** A stand-in for `ollama serve`: its version and its models, nothing else. */
-async function startStub(models = ["qwen3.5:latest"]) {
+async function startStub(models = ["qwen3.5:latest"], status = 200) {
   const server = createServer((req, res) => {
+    // Another status: a gateway that has none of Ollama's own endpoints.
+    if (status !== 200) {
+      res.statusCode = status;
+      return res.end("{}");
+    }
     res.setHeader("content-type", "application/json");
     if (req.url === "/api/version") return res.end(JSON.stringify({ version: "0.40.15" }));
     if (req.url === "/api/tags") return res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
@@ -98,9 +105,12 @@ async function setup() {
     writeFileSync(path.join(configDir, "agents", `${id}.md`), `---\n${frontmatter}\n---\nBe brief.\n`);
   const project = path.join(root, "project");
   mkdirSync(project);
+  // Its runs inherit the user's MCP servers: no endpoint agent can run there.
+  const connected = path.join(root, "connected");
+  mkdirSync(connected);
   writeFileSync(
     path.join(configDir, "projects.yaml"),
-    `projects:\n  demo:\n    path: ${JSON.stringify(realpathSync(project))}\n`,
+    `projects:\n  demo:\n    path: ${JSON.stringify(realpathSync(project))}\n  connected:\n    path: ${JSON.stringify(realpathSync(connected))}\n    inherit_mcp: true\n`,
   );
   const config = loadConfig(configDir);
   const db = openDatabase(config.dataDir);
@@ -437,6 +447,50 @@ test("refusals on an endpoint account, by name, before anything is recorded", as
   } finally {
     await t.cleanup();
   }
+});
+
+test("a project's inherit_mcp is refused for an endpoint agent at create, in doctor and at run start", async () => {
+  const t = await setup();
+  try {
+    const refused = /inherit_mcp \(set by project connected\) is not supported on endpoint account "ollama-local"/;
+    const fields = { id: "bound", account: "ollama-local", model: "qwen3.5", system_prompt: "Hi." };
+    const reload = () => loadConfig(t.configDir);
+    const create = (project) =>
+      createAgentFromFields("own", { ...fields, project }, reload(), reload, builtinHarnesses);
+    const file = path.join(t.config.userAgentsDir, "bound.md");
+    assert.throws(() => create("connected"), refused);
+    assert.equal(existsSync(file), false, "nothing written");
+    assert.equal(create("demo").project, "demo", "a project without inherit_mcp is fine");
+
+    // A hand-edited file still loads: doctor lists it, and its run is refused.
+    writeFileSync(file, readFileSync(file, "utf8").replace("project: demo", "project: connected"));
+    const report = accountsReport(reload(), t.registry.lookup, existsSync);
+    assert.match(report.refused.find((r) => r.agentId === "bound").reason, refused);
+    await assert.rejects(t.runs.startRun({ agentId: "bound", prompt: "x" }), refused);
+    // An unbound agent is refused by the project of the run.
+    await assert.rejects(t.runs.startRun({ agentId: "local", projectId: "connected", prompt: "x" }), refused);
+    assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 0);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a server that answers with an HTTP error is reachable: the run keeps its own failure", async () => {
+  const failed = { outcome: "failed", failure: { code: "max_turns_exhausted", family: "limit", detail: null } };
+  for (const status of [401, 404, 500]) {
+    const gateway = await startStub([], status);
+    try {
+      const probe = await probeEndpoint(gateway.url);
+      assert.deepEqual(probe, { up: false, responded: true, version: null, error: `HTTP ${status}` });
+      assert.equal(await withEndpointFailure(failed, { account: "gw", baseUrl: gateway.url }), failed);
+    } finally {
+      await gateway.close();
+    }
+  }
+  const down = await deadUrl();
+  assert.equal((await probeEndpoint(down)).responded, false);
+  const unreachable = await withEndpointFailure(failed, { account: "gw", baseUrl: down });
+  assert.equal(unreachable.failure.code, "endpoint_unreachable");
 });
 
 test("a failed run whose server does not answer is endpoint_unreachable, naming the account and the URL", async () => {

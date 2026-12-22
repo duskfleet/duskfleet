@@ -158,10 +158,11 @@ never reach it. An inherited `ANTHROPIC_CUSTOM_HEADERS` (it may carry a proxy's 
 
 - must set `model:` to a model the server has (`qwen3.5`, `qwen3-coder:30b`): a local server has no
   default model;
-- cannot set `inherit_mcp: true` (Claude Code turns the claude.ai connectors off when an auth token
-  is set), nor `max_budget_usd`, `wrap_up_reserve_usd`, `resume_budget_usd` or
-  `max_daily_cost_usd`: nobody pays, so a dollar cap means nothing. `max_daily_runs` and
-  `timeout_minutes` apply as usual; size the timeout for a local model, which is far slower.
+- cannot set `inherit_mcp: true` or run on a project that sets it (Claude Code turns the claude.ai
+  connectors off when an auth token is set), nor set `max_budget_usd`, `wrap_up_reserve_usd`,
+  `resume_budget_usd` or `max_daily_cost_usd`: nobody pays, so a dollar cap means nothing.
+  `max_daily_runs` and `timeout_minutes` apply as usual; size the timeout for a local model, which
+  is far slower.
 
 All of these are refused at create / update and at run start, with the field named; so are a
 schedule's `resume_budget_usd` and a gate's `budget_usd` for an agent on this account. The run is

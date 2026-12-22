@@ -221,10 +221,10 @@ placeholder. Verified on 2026-12-21 with Claude Code 2.1.353 against Ollama 0.40
    environment of `ollama serve`.
 
 Claude Code does not fall back to the hosted API when the server does not answer. A failed run on an
-endpoint account probes `GET <base_url>/api/version` once: when nothing answers, the failure code is
-`endpoint_unreachable` (family `setup`), with a fix line naming the account and the URL. It is never
-`provider_quota`: a limit message from a server that answers is `transient_upstream`. Claude
-Code's own message for a refused connection was not captured, so it is not matched as text.
+endpoint account probes `GET <base_url>/api/version` once: when nothing answers (a network error or a
+timeout; any HTTP status is an answer), the failure code is `endpoint_unreachable` (family `setup`),
+with a fix line naming the account and the URL. It is never `provider_quota`: a limit message from a
+server that answers is `transient_upstream`. Claude Code's own message for a refused connection was not captured, so it is not matched as text.
 Codex (`--oss`), Copilot (`COPILOT_PROVIDER_BASE_URL`) and Cursor are not covered.
 
 A harness without `hardBudgetUsd` gets no `--max-budget-usd`-style cap and no wrap-up reserve,

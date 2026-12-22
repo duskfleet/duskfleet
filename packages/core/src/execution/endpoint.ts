@@ -13,6 +13,8 @@ export const ENDPOINT_PROBE_TIMEOUT_MS = 3000;
 export interface EndpointProbe {
   /** The server answered `GET <base_url>/api/version` with a 2xx. */
   up: boolean;
+  /** The server sent an HTTP response, whatever its status: a proxy may have no `/api/version`. */
+  responded: boolean;
   /** The version it reported, when it did. */
   version: string | null;
   /** Why it is not up: the network error or the HTTP status. Null when up. */
@@ -22,23 +24,23 @@ export interface EndpointProbe {
 async function getJson(
   url: string,
   timeoutMs: number,
-): Promise<{ ok: true; body: unknown } | { ok: false; error: string }> {
+): Promise<{ ok: true; body: unknown } | { ok: false; responded: boolean; error: string }> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, responded: true, error: `HTTP ${res.status}` };
     return { ok: true, body: await res.json().catch(() => null) };
   } catch (err) {
     const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
-    return { ok: false, error: `${err instanceof Error ? err.message : String(err)}${cause}` };
+    return { ok: false, responded: false, error: `${err instanceof Error ? err.message : String(err)}${cause}` };
   }
 }
 
 /** Whether the server at `baseUrl` answers (`GET /api/version`). Never throws. */
 export async function probeEndpoint(baseUrl: string, timeoutMs = ENDPOINT_PROBE_TIMEOUT_MS): Promise<EndpointProbe> {
   const r = await getJson(`${baseUrl}/api/version`, timeoutMs);
-  if (!r.ok) return { up: false, version: null, error: r.error };
+  if (!r.ok) return { up: false, responded: r.responded, version: null, error: r.error };
   const v = (r.body as { version?: unknown } | null)?.version;
-  return { up: true, version: typeof v === "string" ? v : null, error: null };
+  return { up: true, responded: true, version: typeof v === "string" ? v : null, error: null };
 }
 
 /**
@@ -63,7 +65,8 @@ export async function endpointModels(baseUrl: string, timeoutMs = ENDPOINT_PROBE
 
 /**
  * A failed run on an endpoint account whose server does not answer now: the failure becomes
- * `endpoint_unreachable`, naming the account and the URL. When the server answers, a `provider_quota`
+ * `endpoint_unreachable`, naming the account and the URL. Any HTTP response is an answer, an error
+ * status included; only a network error or a timeout is not. When it answers, a `provider_quota`
  * reading becomes `transient_upstream`: a local server has no account limit, only a busy moment, and
  * a quota code would hold back the hosted schedules. Any other run is returned as it is.
  */
@@ -73,8 +76,8 @@ export async function withEndpointFailure(
   probe: (baseUrl: string) => Promise<EndpointProbe> = probeEndpoint,
 ): Promise<ExecutionResult> {
   if (!endpoint || result.outcome !== "failed") return result;
-  const { up } = await probe(endpoint.baseUrl);
-  if (up)
+  const { responded } = await probe(endpoint.baseUrl);
+  if (responded)
     return result.failure?.code === "provider_quota"
       ? { ...result, failure: { code: "transient_upstream", family: "transient", detail: null } }
       : result;

@@ -11,7 +11,7 @@
  * (`baseUrlGuard`). An endpoint account (`base_url`, issue #667) is a local model server: no login,
  * no key, the URL and a placeholder token set instead.
  */
-import type { AccountDefinition, DuskFleetConfig } from "../config/types.js";
+import type { AccountDefinition, DuskFleetConfig, ProjectDefinition } from "../config/types.js";
 import { envNameMatches } from "./child-env.js";
 import {
   builtinHarnesses,
@@ -94,14 +94,16 @@ export function runBudgetRefusal(
  * Why `agent.account` cannot be used, or null when it can or is not set: an account that is not in
  * `accounts:`, one of another harness, or a `home` / `env` / `base_url` the harness cannot honour.
  * On an endpoint account (`base_url`): no `model:` (a local server has no default model),
- * `inherit_mcp` (Claude Code disables the claude.ai connectors when an auth token is set), and the
- * dollar fields (a local run costs nothing, so a dollar cap would be fiction). An unknown harness is
- * left to `harnessRefusal`, which names it.
+ * `inherit_mcp` on the agent or on `project` (Claude Code disables the claude.ai connectors when an
+ * auth token is set), and the dollar fields (a local run costs nothing, so a dollar cap would be
+ * fiction). `project` is the one the agent is bound to, or the run's at run start. An unknown harness
+ * is left to `harnessRefusal`, which names it.
  */
 export function accountRefusal(
   agent: AccountFields,
   accounts: DuskFleetConfig["accounts"],
   harnesses: HarnessLookup,
+  project?: Pick<ProjectDefinition, "id" | "inheritMcp"> | null,
 ): string | null {
   if (agent.account === undefined) return null;
   const account = accounts?.get(agent.account);
@@ -122,8 +124,9 @@ export function accountRefusal(
     const on = `on endpoint account "${account.id}" (${account.baseUrl})`;
     if (!agent.model?.trim())
       return `model is required ${on}: a local model server has no default model, name one it serves (e.g. qwen3.5)`;
-    if (agent.inheritMcp === true || agent.inherit_mcp === true)
-      return `inherit_mcp is not supported ${on}: Claude Code disables the claude.ai connectors when an auth token is set`;
+    const ownMcp = agent.inheritMcp === true || agent.inherit_mcp === true;
+    if (ownMcp || project?.inheritMcp)
+      return `inherit_mcp${ownMcp ? "" : ` (set by project ${project?.id})`} is not supported ${on}: Claude Code disables the claude.ai connectors when an auth token is set`;
     const dollars: [string, unknown][] = [
       ["max_budget_usd", agent.maxBudgetUsd ?? agent.max_budget_usd],
       ["wrap_up_reserve_usd", agent.wrapUpReserveUsd ?? agent.wrap_up_reserve_usd],
@@ -142,8 +145,9 @@ export function assertAgentAccount(
   agent: AccountFields & { id: string },
   accounts: DuskFleetConfig["accounts"],
   harnesses: HarnessLookup,
+  project?: Pick<ProjectDefinition, "id" | "inheritMcp"> | null,
 ): void {
-  const reason = accountRefusal(agent, accounts, harnesses);
+  const reason = accountRefusal(agent, accounts, harnesses, project);
   if (reason) throw new Error(`agent "${agent.id}": ${reason}`);
 }
 

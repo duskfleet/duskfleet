@@ -288,7 +288,7 @@ export async function probeEndpointAccounts(
  * are injected so the report stays testable; an endpoint account with no probe reads as down.
  */
 export function accountsReport(
-  config: Pick<DuskFleetConfig, "accounts" | "agents">,
+  config: Pick<DuskFleetConfig, "accounts" | "agents" | "projects">,
   harnesses: HarnessLookup,
   exists: (p: string) => boolean,
   env: NodeJS.ProcessEnv = process.env,
@@ -331,7 +331,8 @@ export function accountsReport(
     };
   });
   const refused = agents.flatMap((g) => {
-    const reason = accountRefusal(g, config.accounts, harnesses);
+    const project = g.project ? config.projects.get(g.project) : null;
+    const reason = accountRefusal(g, config.accounts, harnesses, project);
     return reason ? [{ agentId: g.id, reason }] : [];
   });
   return { accounts, refused };
