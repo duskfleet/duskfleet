@@ -21,6 +21,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { onSigterm } from "./fake-sigterm.js";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "copilot");
 const argv = process.argv.slice(2);
@@ -225,7 +226,7 @@ function main() {
   if (name === "killed") {
     const cut = out.findIndex((l) => l.includes('"infoType":"cancellation"'));
     // The handler first: a SIGTERM that arrives as soon as the first line is read must find it.
-    process.on("SIGTERM", () => {
+    onSigterm(() => {
       process.stdout.write(`${out.slice(cut).join("\n")}\n`, () => {
         finish();
         process.exit(143);

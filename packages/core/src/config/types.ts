@@ -209,6 +209,12 @@ export interface AccountDefinition {
   home?: string;
   /** Names of variables passed to the run for this account only (e.g. ANTHROPIC_API_KEY). */
   env?: string[];
+  /**
+   * A model server the harness talks to instead of the vendor's API (issue #667: Ollama's
+   * Anthropic-compatible API for Claude Code): an endpoint account. `http` or `https`, no
+   * credentials, no trailing slash. Its runs are billed to nobody (`billing_type = 'local'`).
+   */
+  baseUrl?: string;
 }
 
 export interface SchedulerConfig {

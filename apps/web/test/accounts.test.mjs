@@ -82,6 +82,25 @@ test("sumCostStatus: estimated wins, then reported, then unpriced; no runs is a 
   assert.equal(sumCostStatus({ reportedRuns: 0, estimatedRuns: 0, unpricedRuns: 0 }), "reported");
 });
 
+test("accountsView: an endpoint account (base_url) is local, a login is not (#667)", () => {
+  const { rows } = accountsView({
+    accounts: [
+      { id: "ollama", harness: "claude", baseUrl: "http://localhost:11434" },
+      { id: "work", harness: "claude", home: "/h/.claude-work" },
+    ],
+    agents: [],
+    exists,
+    env: {},
+    displayPath: (p) => p,
+    month: new Map(),
+    defaultHarness: "claude",
+  });
+  assert.deepEqual(
+    rows.map((r) => r.local),
+    [true, false],
+  );
+});
+
 test("costCellView: an unpriced cost is a dash, never $0", () => {
   assert.equal(costCellView("$0", "unpriced").value, "—");
   assert.equal(costCellView("$0", "unpriced").note, "no cost reported");

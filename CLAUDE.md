@@ -112,7 +112,7 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   has a `retryNotBefore` still ahead, with no completed run on this host after it, is `skipped_quota`
   (`RunManager.quotaResetAt`, host, harness and account matched in SQL: only runs of the schedule's
   agent's harness, #590, and of its `account` (NULL = the default login, `account IS ?`), #645, count),
-  not deferred.
+  not deferred. A gate agent's harness and account are checked too, before its gate starts.
   `scheduler.auto_pause: false` (read every tick) skips the check and keeps the threshold.
   Continuing a session (`run_agent { resume_run_id }`, a schedule's `continue`, migration 23) is
   `continued_from_run_id`, never `resumed_from_run_id` (that one is the single `resume_once` retry,
@@ -275,8 +275,16 @@ npm workspaces, one `config/` and one SQLite database shared by three deliverabl
   `execution/account-env.ts`, `runs.account` migration 36): names and paths only, never a value. The
   adapter's `accountHomeEnv` / `accountEnv` / `credentialOverrideEnv` decide; `accountRefusal` refuses
   at create / update and `startRun`; `startRun` also refuses an account whose `env` name is unset or
-  empty in the process (`accountEnvRefusal`, #646), never a run on the default login instead. With an account the account decides the env (login dir set or
-  removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's, byte for byte.
+  empty in the process (`accountEnvRefusal`, #646), never a run on the default login instead.
+  With an account the account decides the env (login dir set or
+  removed, `ANTHROPIC_API_KEY` dropped unless listed); without one the env is today's except an
+  inherited `ANTHROPIC_BASE_URL`, dropped unless a passthrough list names it (`baseUrlGuard`, #667).
+  An endpoint account (`base_url`, claude only, #667, `execution/endpoint.ts`) points the run at a local
+  model server (Ollama): `billing_type = 'local'` set at insert, no cost stored, no `--max-budget-usd`,
+  never in `unknownCostSince` (budgets, daily cost cap); `model:` required, `inherit_mcp` and dollar
+  fields refused, a schedule's and a gate's included (`runBudgetRefusal`); a failed run probes the server,
+  `endpoint_unreachable` when it is down (never a text match), never `provider_quota`. No budget refuses or
+  pauses an endpoint agent (`isEndpointAgent`), and local runs take no part in `skipped_quota`.
 - **Opt-in sandbox** (`sandbox: true`, `execution/sandbox.ts`, issue #447): the only `--settings`
   Duskfleet passes; agents without it keep today's argv. A host without the sandbox refuses the run
   in `startRun` (never unsandboxed). Only network blocks are detectable (`remedy.kind:

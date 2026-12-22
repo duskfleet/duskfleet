@@ -14,6 +14,8 @@
  *   transient  transient_upstream (429 / 503 / 529 / overloaded): retrying later may work
  *   refusal    refusal (`stop_reason: refusal`), even on a run that exited 0 (never on a
  *              cancelled or timed-out one)
+ *   setup      endpoint_unreachable (issue #667): a failed run on an endpoint account whose server
+ *              did not answer a probe after the run (`execution/endpoint.ts`), never read from text
  */
 
 import { CLAUDE_FAILURES, type HarnessFailureTexts } from "../execution/harness-failures.js";
@@ -25,6 +27,7 @@ export const FAILURE_CODES = [
   "provider_quota",
   "transient_upstream",
   "refusal",
+  "endpoint_unreachable",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 
@@ -37,6 +40,7 @@ export const FAILURE_FAMILY: Record<FailureCode, FailureFamily> = {
   provider_quota: "limit",
   transient_upstream: "transient",
   refusal: "refusal",
+  endpoint_unreachable: "setup",
 };
 
 /** Claude Code's labels (the default harness); `failureLabel` gives a run's own harness's. */
@@ -47,6 +51,7 @@ export const FAILURE_LABELS: Record<FailureCode, string> = {
   provider_quota: "usage limit reached",
   transient_upstream: "API overloaded or unavailable",
   refusal: "the model refused",
+  endpoint_unreachable: "model server not reachable",
 };
 
 /** The label of one code on a run of harness `texts` (`harnessFailures(run.harness)`). */
@@ -66,6 +71,8 @@ export const FAILURE_FIXES: Record<FailureCode, string> = {
   provider_quota: "the account's usage limit is reached: run again after it resets",
   transient_upstream: "the API was overloaded or unavailable: run again later",
   refusal: "the model refused: read the result before relying on it",
+  endpoint_unreachable:
+    "the account's model server did not answer: start it (e.g. `ollama serve`), check accounts.<name>.base_url, then run again",
 };
 
 /** A run whose `claude` binary could not be spawned (no failure code: the process never started). */
@@ -90,6 +97,8 @@ export function failureFix(
   const fix = code === "auth_required" || code === "model_not_found" ? texts.fixes[code] : FAILURE_FIXES[code];
   if (code === "auth_required" && detail?.loginUrl) return `${fix}, or open ${detail.loginUrl}`;
   if (code === "provider_quota" && detail?.retryNotBefore) return `${fix} (${detail.retryNotBefore})`;
+  if (code === "endpoint_unreachable" && detail?.account && detail.baseUrl)
+    return `the model server of account "${detail.account}" did not answer at ${detail.baseUrl}: start it (e.g. \`ollama serve\`) or fix accounts.${detail.account}.base_url, then run again`;
   return fix;
 }
 
@@ -99,6 +108,9 @@ export interface FailureDetail {
   loginUrl?: string;
   /** provider_quota: ISO time the quota resets, parsed from "resets at ..." / "limit reached|<epoch>". */
   retryNotBefore?: string;
+  /** endpoint_unreachable: the endpoint account and the URL that did not answer. */
+  account?: string;
+  baseUrl?: string;
 }
 
 export interface FailureClassification {

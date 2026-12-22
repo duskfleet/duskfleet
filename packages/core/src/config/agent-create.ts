@@ -56,8 +56,10 @@ export function assertAgentWritable(
 ): void {
   // The harness first: an unknown one, or a field it cannot honour, is refused with the field named.
   assertAgentFitsHarness(spec, harnesses);
-  // The account (issue #481): one of `accounts:`, of the same harness, honoured by it.
-  if (spec.account !== undefined) assertAgentAccount(spec, config.accounts, harnesses);
+  // The account (issue #481): one of `accounts:`, of the same harness, honoured by it and by the
+  // project the agent is bound to (its `inherit_mcp`, #667).
+  const project = spec.project ? config.projects.get(spec.project) : null;
+  if (spec.account !== undefined) assertAgentAccount(spec, config.accounts, harnesses, project);
   // A link is checked against its own harness's folder (#494), never another harness's.
   assertAgentKind(
     kind,

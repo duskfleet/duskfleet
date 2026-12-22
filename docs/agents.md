@@ -218,6 +218,11 @@ CLI's default login, as before: same command, same agent hash.
 | `codex` | `CODEX_HOME` | yes, e.g. `CODEX_API_KEY` | `OPENAI_API_KEY`, `CODEX_API_KEY` unless the account lists them; `CODEX_HOME` unless the account sets `home` |
 | `cursor` | refused | refused | the default login only |
 
+Nobody pays when the account is an endpoint (`base_url`, `claude` only): the run goes to a model
+server on your machine, such as Ollama, and is recorded as billing type `local`, with tokens and no
+cost. Such an agent needs `model:` and cannot set `inherit_mcp` or a dollar field
+([Local models](configuration.md#local-models-base_url)).
+
 An account of another harness, an unknown one, or a `home` / `env` the harness cannot honour is
 refused at create / update and when a run starts, with the field named. A run is also refused at
 start, with the variable named and nothing recorded, when a name in the account's `env` is not set
@@ -553,6 +558,8 @@ this way is `skipped_budget`. Each paused schedule stores why as its `pausedReas
 clears it. Paused schedules stay paused when the month turns or the budget
 is raised or deleted: resume them by hand. A run in progress is not stopped, but it counts while
 it runs (below), so parallel runs cannot overshoot a budget their stand-ins already fill.
+Agents on an [endpoint account](configuration.md#local-models-base_url) are outside every budget:
+their runs cost nothing, so they are neither counted nor refused, and their schedules are not paused.
 
 ### Unknown costs fail closed
 

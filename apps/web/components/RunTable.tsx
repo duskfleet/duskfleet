@@ -277,7 +277,7 @@ export function RunTable({
                 <td className="num col-turns">{fmtInt(r.numTurns)}</td>
                 <td className="num" title={billingNote(r.billingType) ?? undefined}>
                   {/* DS-35 Cost/Cell from runs.cost_status: a run that reported no cost is a dash, never $0 */}
-                  {costStatus ? <CostCell usd={r.costUsd} status={costStatus} /> : "–"}
+                  {costStatus ? <CostCell usd={r.costUsd} status={costStatus} billingType={r.billingType} /> : "–"}
                 </td>
                 {ended ? (
                   <td className="when col-started" title={fmtTime(finished)}>

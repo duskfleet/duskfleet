@@ -200,6 +200,33 @@ empty `COPILOT_HOME` used that directory, but a prompt under a second login was 
 a premium request). Codex's `CODEX_HOME` is verified by the `codex-home-patch` fixture. Cursor's
 accounts are the default login only: no mechanism was looked at.
 
+### Local models (endpoint accounts)
+
+An account with `base_url` (`accountBaseUrl` capability, `claude` only; issue #667) sends Claude
+Code to another model server: `ANTHROPIC_BASE_URL` = the URL, `ANTHROPIC_AUTH_TOKEN` = a fixed
+placeholder. Verified on 2026-12-21 with Claude Code 2.1.353 against Ollama 0.40.15 on
+`http://localhost:11434`, model `qwen3.5`, nothing billed:
+
+1. The argv Duskfleet builds works unchanged, a tool call included; `modelUsage` names the Ollama model.
+2. Claude Code reports a `total_cost_usd` (about 0.05 USD per run) for a model that cost nothing. It
+   is never stored: the run is billing type `local`, no cost, and no budget or cap counts it. No
+   `--max-budget-usd` is passed, so a fictitious cost cannot stop the run.
+3. It prints `[claude-code:unrecognized_model]` on stderr and carries on: not a failure.
+4. With an auth token set, the claude.ai connectors are disabled: `inherit_mcp` is refused.
+5. It is slow next to a hosted model (46 s for a one-word answer: Claude Code's own system prompt is
+   about 12k tokens). Size `timeout_minutes` for it.
+6. Context length: `ollama ps` showed 32768 tokens. Ollama recommends at least 32K for coding tools
+   and its default can be far lower on a machine with less memory; a context too small makes the
+   agent fail in ways that look like model errors. Set `OLLAMA_CONTEXT_LENGTH` (e.g. `32768`) in the
+   environment of `ollama serve`.
+
+Claude Code does not fall back to the hosted API when the server does not answer. A failed run on an
+endpoint account probes `GET <base_url>/api/version` once: when nothing answers (a network error or a
+timeout; any HTTP status is an answer), the failure code is `endpoint_unreachable` (family `setup`),
+with a fix line naming the account and the URL. It is never `provider_quota`: a limit message from a
+server that answers is `transient_upstream`. Claude Code's own message for a refused connection was not captured, so it is not matched as text.
+Codex (`--oss`), Copilot (`COPILOT_PROVIDER_BASE_URL`) and Cursor are not covered.
+
 A harness without `hardBudgetUsd` gets no `--max-budget-usd`-style cap and no wrap-up reserve,
 and refuses a budget set for one run as well as the agent's own: a gate's `budget_usd`, a resume
 budget (the agent's or the schedule's `resume_budget_usd`), with the field named, before

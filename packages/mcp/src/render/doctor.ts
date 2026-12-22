@@ -13,10 +13,13 @@ import {
   type ConfigSource,
   type DataSource,
   type DuskFleetConfig,
+  type EndpointProbe,
   effectiveAgentFields,
+  endpointModels,
   type HarnessLookup,
   linkFolder,
   linkProjectPath,
+  probeEndpoint,
   type SandboxSupport,
 } from "@duskfleet/core";
 import type { ProbeReport } from "../probe.js";
@@ -236,17 +239,60 @@ export interface AccountsReport {
     /** The `env` names and whether this process has each (the value is never read out). */
     env: { name: string; set: boolean }[];
     agents: string[];
+    /**
+     * An endpoint account (`base_url`, issue #667): the server, whether it answered, and the models
+     * its agents name that it does not have. Null for any other account.
+     */
+    endpoint: {
+      baseUrl: string;
+      up: boolean;
+      version: string | null;
+      error: string | null;
+      /** Agents' models the server does not list (`/api/tags`); empty when it is down. */
+      missingModels: { agentId: string; model: string }[];
+    } | null;
   }[];
   /** Agents whose `account:` is refused (`accountRefusal`): every run of them is refused. */
   refused: { agentId: string; reason: string }[];
 }
 
-/** The doctor's accounts entry. `exists` and `env` are injected so the report stays testable. */
+/** What `probeEndpointAccounts` found for one endpoint account. */
+export interface EndpointStatus {
+  up: boolean;
+  version: string | null;
+  error: string | null;
+  /** The models the server lists; null when it did not answer. */
+  models: string[] | null;
+}
+
+/**
+ * Probes every endpoint account's server (issue #667): `/api/version`, then `/api/tags` when it
+ * answers. No model call, never throws. `probe` / `models` are injected for tests.
+ */
+export async function probeEndpointAccounts(
+  config: Pick<DuskFleetConfig, "accounts">,
+  probe: (baseUrl: string) => Promise<EndpointProbe> = probeEndpoint,
+  models: (baseUrl: string) => Promise<string[] | null> = endpointModels,
+): Promise<Map<string, EndpointStatus>> {
+  const out = new Map<string, EndpointStatus>();
+  for (const a of config.accounts?.values() ?? []) {
+    if (!a.baseUrl) continue;
+    const p = await probe(a.baseUrl);
+    out.set(a.id, { ...p, models: p.up ? await models(a.baseUrl) : null });
+  }
+  return out;
+}
+
+/**
+ * The doctor's accounts entry. `exists`, `env` and the endpoint probes (`probeEndpointAccounts`)
+ * are injected so the report stays testable; an endpoint account with no probe reads as down.
+ */
 export function accountsReport(
-  config: Pick<DuskFleetConfig, "accounts" | "agents">,
+  config: Pick<DuskFleetConfig, "accounts" | "agents" | "projects">,
   harnesses: HarnessLookup,
   exists: (p: string) => boolean,
   env: NodeJS.ProcessEnv = process.env,
+  endpoints: ReadonlyMap<string, EndpointStatus> = new Map(),
 ): AccountsReport {
   const agents = [...config.agents.values()];
   const accounts = [...(config.accounts?.values() ?? [])].map((a) => {
@@ -254,7 +300,25 @@ export function accountsReport(
     const parts = [
       a.home ? `home ${a.home}${homeEnv ? ` (${homeEnv})` : ""}` : null,
       a.env?.length ? `env ${a.env.join(", ")}` : null,
+      a.baseUrl ? `local model server ${a.baseUrl}` : null,
     ].filter((p): p is string => p !== null);
+    const onIt = agents.filter((g) => g.account === a.id);
+    let endpoint: AccountsReport["accounts"][number]["endpoint"] = null;
+    if (a.baseUrl) {
+      const s = endpoints.get(a.id) ?? { up: false, version: null, error: "not probed", models: null };
+      const have = s.models;
+      endpoint = {
+        baseUrl: a.baseUrl,
+        up: s.up,
+        version: s.version,
+        error: s.error,
+        missingModels: have
+          ? onIt
+              .filter((g) => g.model && !have.includes(g.model))
+              .map((g) => ({ agentId: g.id, model: g.model as string }))
+          : [],
+      };
+    }
     return {
       id: a.id,
       harness: a.harness,
@@ -262,11 +326,13 @@ export function accountsReport(
       home: a.home ?? null,
       homeExists: a.home ? exists(a.home) : null,
       env: (a.env ?? []).map((name) => ({ name, set: env[name] !== undefined && env[name] !== "" })),
-      agents: agents.filter((g) => g.account === a.id).map((g) => g.id),
+      agents: onIt.map((g) => g.id),
+      endpoint,
     };
   });
   const refused = agents.flatMap((g) => {
-    const reason = accountRefusal(g, config.accounts, harnesses);
+    const project = g.project ? config.projects.get(g.project) : null;
+    const reason = accountRefusal(g, config.accounts, harnesses, project);
     return reason ? [{ agentId: g.id, reason }] : [];
   });
   return { accounts, refused };
@@ -280,9 +346,24 @@ function accountsCheck(r: AccountsReport): Check | null {
         .join(" · ")
     : "none defined";
   const lines = r.accounts.map(
-    (a) => `${a.id}: ${a.credentials}${a.agents.length ? ` · agents ${a.agents.join(", ")}` : ""}`,
+    (a) =>
+      `${a.id}: ${a.credentials}${a.endpoint?.up ? ` · up${a.endpoint.version ? ` (${a.endpoint.version})` : ""}` : ""}${a.agents.length ? ` · agents ${a.agents.join(", ")}` : ""}`,
   );
   const advice = [
+    // A local model server down or missing a model is advice: other harnesses and accounts still run.
+    ...r.accounts.flatMap((a) =>
+      a.endpoint && !a.endpoint.up
+        ? [
+            `account ${a.id}: the model server at ${a.endpoint.baseUrl} does not answer (${a.endpoint.error ?? "no answer"}): start it (e.g. \`ollama serve\`), its runs fail until then`,
+          ]
+        : [],
+    ),
+    ...r.accounts.flatMap((a) =>
+      (a.endpoint?.missingModels ?? []).map(
+        (m) =>
+          `account ${a.id}: agent ${m.agentId} names model ${m.model}, which the server at ${a.endpoint?.baseUrl} does not have (e.g. \`ollama pull ${m.model}\`)`,
+      ),
+    ),
     ...r.accounts
       .filter((a) => a.homeExists === false)
       .map((a) => `account ${a.id}: ${a.home} does not exist: log in once with that directory as the CLI's home`),

@@ -221,6 +221,8 @@ const globalSchema = z
             env: z
               .array(z.string().regex(ACCOUNT_ENV_PATTERN, "accounts.<name>.env entries are exact variable names"))
               .optional(),
+            // An endpoint account (issue #667): a local model server, e.g. Ollama.
+            base_url: z.string().min(1).optional(),
           })
           .strict(),
       )
@@ -444,7 +446,10 @@ export function loadConfig(configDir: string): DuskFleetConfig {
  * in an agent file (`lintSecrets`): an account says where the credentials are, never what they are.
  */
 function loadAccounts(
-  raw: Record<string, { harness: string; home?: string | undefined; env?: string[] | undefined }>,
+  raw: Record<
+    string,
+    { harness: string; home?: string | undefined; env?: string[] | undefined; base_url?: string | undefined }
+  >,
   file: string,
 ): Map<string, AccountDefinition> {
   const accounts = new Map<string, AccountDefinition>();
@@ -463,10 +468,37 @@ function loadAccounts(
     // Relative to the config directory, like data_dir.
     if (a.home !== undefined) def.home = path.resolve(path.dirname(file), expandHome(a.home));
     if (a.env !== undefined) def.env = a.env;
+    if (a.base_url !== undefined) {
+      const why = baseUrlProblem(a.base_url);
+      if (why) issues.push(`accounts.${id}.base_url: ${why}`);
+      // Nobody's login and nobody's key: the server is the whole account.
+      if (a.home !== undefined || a.env !== undefined)
+        issues.push(
+          `accounts.${id}: base_url cannot be combined with home or env (an endpoint account runs on no login and no key)`,
+        );
+      def.baseUrl = a.base_url.trim().replace(/\/+$/, "");
+    }
     accounts.set(id, def);
   }
   if (issues.length) throw new ConfigFileError(file, issues);
   return accounts;
+}
+
+/**
+ * Why an account's `base_url` is refused, or null: not a URL, not `http` / `https`, or one that
+ * carries credentials (`user:pass@`) or a query. A URL is not a secret, a password in it is.
+ */
+export function baseUrlProblem(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return `"${raw}" is not a URL (e.g. http://localhost:11434)`;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return `must be http or https, not ${url.protocol}`;
+  if (url.username || url.password) return "must not carry credentials (user:pass@)";
+  if (url.search || url.hash) return "must not carry a query or a fragment";
+  return null;
 }
 
 /**

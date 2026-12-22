@@ -16,6 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { onSigterm } from "./fake-sigterm.js";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "cursor");
 const argv = process.argv.slice(2);
@@ -60,7 +61,7 @@ function main() {
   const session = resumeId ?? /"session_id":"([^"]+)"/.exec(out)?.[1];
   if (configDir && session) mkdirSync(path.join(configDir, "chats", "fake", session), { recursive: true });
   if (name === "killed") {
-    process.on("SIGTERM", () => process.exit(143));
+    onSigterm(() => process.exit(143));
     setInterval(() => {}, 1000); // wait for the signal
     process.stdout.write(out);
     return;

@@ -12,7 +12,7 @@ import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { RunsOn } from "@/components/RunsOn";
 import { RunTable } from "@/components/RunTable";
 import { Spark } from "@/components/Spark";
-import { agentState, cleanTone } from "@/lib/agents";
+import { agentState, cleanTone, noBudgetReason } from "@/lib/agents";
 import {
   agentColourPicker,
   agentDetail,
@@ -476,7 +476,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
                 <dt>budget per run</dt>
                 {a.maxBudgetUsd === null ? (
                   <dd>
-                    none <span className="muted">({a.harnessInfo.name} cannot stop a run at a dollar budget)</span>
+                    none <span className="muted">({noBudgetReason(a.harnessInfo.name, a.onEndpoint)})</span>
                   </dd>
                 ) : (
                   <dd>

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentState, cleanTone } from "../lib/agents.ts";
+import { agentState, cleanTone, noBudgetReason } from "../lib/agents.ts";
+
+test("noBudgetReason: a free local model, or a CLI without a dollar cap", () => {
+  assert.equal(noBudgetReason("claude", true), "local model server: runs cost nothing");
+  assert.equal(noBudgetReason("codex", false), "codex cannot stop a run at a dollar budget");
+});
 
 test("agentState: running beats an auto-pause, an auto-pause beats needs review", () => {
   assert.equal(agentState({ running: true, autoPaused: true, lastNeedsReview: true }), "running");

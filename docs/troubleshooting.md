@@ -100,6 +100,17 @@ the guide [Run Claude Code on a schedule on your own machine](guides/run-claude-
   passed as `--disable-mcp-server` (or appeared after the listing). Copilot runs have no MCP, so the
   run is stopped. Check that `copilot mcp list --json` in the project folder names that server; if it
   does, the CLI ignored the disable, so report it with the CLI version.
+- **A run on a local model fails with `endpoint_unreachable`** ("model server not reachable"): the
+  account's `base_url` did not answer after the run failed. Start the server (`ollama serve`), check
+  `accounts.<name>.base_url`, and run again; `duskfleet doctor` shows whether each endpoint answers
+  and which agents name a model it does not have (`ollama pull <model>`). Claude Code never falls
+  back to the hosted API. A local run that fails in odd ways while the server is up is often a
+  context too small for Claude Code's prompt: set `OLLAMA_CONTEXT_LENGTH` (32768 or more) for
+  `ollama serve` ([Local models](harnesses.md#local-models-endpoint-accounts)). The
+  `[claude-code:unrecognized_model]` line on stderr is harmless.
+- **Claude Code runs stopped using a proxy set in `ANTHROPIC_BASE_URL`**: without an account an
+  inherited base URL no longer reaches a run unless `claude.env_passthrough` or the agent's
+  `env_passthrough` names `ANTHROPIC_BASE_URL` ([Local models](configuration.md#local-models-base_url)).
 
 ## Unattended runs
 

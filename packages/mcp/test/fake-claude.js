@@ -64,21 +64,7 @@
  */
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import v8 from "node:v8";
-
-// SIGTERM (cancel, timeout, grace kill, MCP restart) without a handler can land while Node writes
-// its NODE_V8_COVERAGE file at exit and leave it empty, which fails the whole `test:coverage`
-// report ("coverage file is empty"). With a handler a SIGTERM during that write waits for it; one
-// that arrives earlier writes the coverage now, then dies of the signal as a real claude does
-// (exit code null, never a 143 that would read as nonzero_exit).
-process.on("SIGTERM", () => {
-  if (process.env.NODE_V8_COVERAGE) {
-    v8.takeCoverage();
-    v8.stopCoverage();
-  }
-  process.removeAllListeners("SIGTERM");
-  process.kill(process.pid, "SIGTERM");
-});
+import "./fake-sigterm.js";
 
 const args = process.argv.slice(2);
 const sessionIdx = args.indexOf("--session-id");
@@ -768,11 +754,14 @@ if (resumeIdx >= 0) {
       usage: { input_tokens: 12, output_tokens: 8 },
     },
   });
-  const isError = prompt === "error" || prompt === "auth";
+  const isError = prompt === "error" || prompt === "auth" || prompt === "quota";
   const result = isError
     ? prompt === "auth"
       ? "Invalid API key · Please run /login"
-      : "API Error: something went wrong"
+      : prompt === "quota"
+        ? // The account's usage limit, reset in three hours.
+          `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + 3 * 3600}`
+        : "API Error: something went wrong"
     : prompt === "env"
       ? `CLAUDE_BIN ${process.env.CLAUDE_BIN === undefined ? "unset" : "set"}`
       : prompt === "env-secret"
@@ -780,23 +769,26 @@ if (resumeIdx >= 0) {
         : prompt === "env-account"
           ? // Named accounts (#481): the login directory and whether an API key reached the run, never its value.
             `CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}`
-          : prompt === "noop"
-            ? "Nothing to do: no tickets in Ready."
-            : prompt === "gate-nowork"
-              ? "Checked the board: nothing in Ready.\n\n**no_work**"
-              : prompt === "gate-work"
-                ? "Ready ticket found: SL-9."
-                : prompt === "gate-mention"
-                  ? "Found SL-9 in Ready, so this is not NO_WORK"
-                  : prompt === "prose-exit"
-                    ? "The 503 retry test now passes; the not logged in banner is fixed."
-                    : prompt === "add-dirs"
-                      ? `add-dirs ${JSON.stringify(addDirsSeen)}`
-                      : prompt === "sandbox"
-                        ? `settings ${settingsSeen ?? "none"}`
-                        : prompt === "git-pr" || prompt === "git-pr-failed"
-                          ? "Opened https://github.com/example/demo/pull/8 from issue/7-fix-login."
-                          : "Done: created hello.txt";
+          : prompt === "env-endpoint"
+            ? // Endpoint accounts (#667): the server the run talks to, its token, and the budget flag.
+              `ANTHROPIC_BASE_URL ${process.env.ANTHROPIC_BASE_URL ?? "unset"}; ANTHROPIC_AUTH_TOKEN ${process.env.ANTHROPIC_AUTH_TOKEN ?? "unset"}; ANTHROPIC_API_KEY ${process.env.ANTHROPIC_API_KEY ? "set" : "unset"}; CLAUDE_CONFIG_DIR ${process.env.CLAUDE_CONFIG_DIR ?? "unset"}; ANTHROPIC_CUSTOM_HEADERS ${process.env.ANTHROPIC_CUSTOM_HEADERS ? "set" : "unset"}; CLAUDE_CODE_USE_FOUNDRY ${process.env.CLAUDE_CODE_USE_FOUNDRY ? "set" : "unset"}; max-budget-usd ${budgetIdx >= 0 ? args[budgetIdx + 1] : "none"}`
+            : prompt === "noop"
+              ? "Nothing to do: no tickets in Ready."
+              : prompt === "gate-nowork"
+                ? "Checked the board: nothing in Ready.\n\n**no_work**"
+                : prompt === "gate-work"
+                  ? "Ready ticket found: SL-9."
+                  : prompt === "gate-mention"
+                    ? "Found SL-9 in Ready, so this is not NO_WORK"
+                    : prompt === "prose-exit"
+                      ? "The 503 retry test now passes; the not logged in banner is fixed."
+                      : prompt === "add-dirs"
+                        ? `add-dirs ${JSON.stringify(addDirsSeen)}`
+                        : prompt === "sandbox"
+                          ? `settings ${settingsSeen ?? "none"}`
+                          : prompt === "git-pr" || prompt === "git-pr-failed"
+                            ? "Opened https://github.com/example/demo/pull/8 from issue/7-fix-login."
+                            : "Done: created hello.txt";
   out({
     type: "result",
     subtype: isError ? "error_during_execution" : "success",

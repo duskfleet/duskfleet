@@ -57,9 +57,15 @@ export interface ExecutionRequest {
   envPassthrough?: string[];
   /**
    * The named account's environment (issue #481, `accountEnv`): applied over the filtered child
-   * environment, `set` wins, `drop` names variables removed. Absent = no account, today's env.
+   * environment, `set` wins, `drop` names variables removed. Without an account it only removes an
+   * inherited base URL (`baseUrlGuard`, issue #667). Absent = the filtered env as it is.
    */
   accountEnv?: AccountEnv;
+  /**
+   * The run is on an endpoint account (issue #667): a local model server at `baseUrl`. A failed run
+   * probes it once, so a server that does not answer becomes `endpoint_unreachable`, naming both.
+   */
+  endpoint?: { account: string; baseUrl: string };
   /**
    * Run Bash inside Claude Code's native sandbox (`--settings` with `sandbox.enabled`, see
    * sandbox.ts), reaching only `allowedDomains`. `weakerNetworkIsolation` adds

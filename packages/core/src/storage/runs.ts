@@ -131,7 +131,10 @@ function rowToRun(r: RunRow): Run {
     reviewReasons: parseReasons(r.review_reasons_json),
     resumedFromRunId: r.resumed_from_run_id ?? null,
     kind: r.kind === "gate" ? "gate" : "run",
-    billingType: r.billing_type === "api" || r.billing_type === "subscription" ? r.billing_type : null,
+    billingType:
+      r.billing_type === "api" || r.billing_type === "subscription" || r.billing_type === "local"
+        ? r.billing_type
+        : null,
     costStatus: (COST_STATUSES as readonly string[]).includes(r.cost_status ?? "")
       ? (r.cost_status as CostStatus)
       : null,
@@ -478,6 +481,8 @@ export class RunRepository {
    * count (each agent CLI has its own account limit); it has no default on purpose (#615). Only
    * runs of `account` count too (#645: a named account is its own login or key, so its own limit;
    * null = the harness's default login, matched with `IS` so NULL equals NULL); no default either.
+   * Runs on an endpoint account (`billing_type = 'local'`, #667) use no vendor account: they never
+   * count, not even when the account of that name became a hosted one since.
    */
   lastQuotaSignalOnHost(host: string, harness: string, account: string | null): Run | null {
     const row = this.db
@@ -487,6 +492,7 @@ export class RunRepository {
            AND substr(owner, instr(owner, '@') + 1, length(?) + 1) = ? || ':'
            AND harness = ?
            AND account IS ?
+           AND COALESCE(billing_type, '') <> 'local'
            AND (status = 'completed' OR error_code = 'provider_quota')
          ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       )

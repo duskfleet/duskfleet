@@ -19,7 +19,14 @@ import {
   type EffortLevel,
   type ProjectDefinition,
 } from "../config/types.js";
-import { accountEnvFor, accountEnvRefusal, assertAgentAccount } from "../execution/account-env.js";
+import {
+  accountEnvFor,
+  accountEnvRefusal,
+  assertAgentAccount,
+  baseUrlGuard,
+  isEndpointAccount,
+  isEndpointAgent,
+} from "../execution/account-env.js";
 import { mergeEnvPassthrough } from "../execution/child-env.js";
 import {
   assertAgentFitsHarness,
@@ -255,17 +262,19 @@ export function budgetPlan(
 
 /**
  * The per-run dollar cap and wrap-up reserve an agent shows (list_agents, the dashboard), or null for
- * both when its harness cannot stop a run at a budget (#559): a cap nothing enforces is never shown.
- * An unknown harness is left to `harnessRefusal`; it shows the plan, as a Claude agent does.
+ * both when its harness cannot stop a run at a budget (#559) or it runs on an endpoint account (#667):
+ * a cap nothing enforces is never shown. An unknown harness is left to `harnessRefusal`; it shows the
+ * plan, as a Claude agent does.
  */
 export function agentBudget(
-  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness">,
-  config: Pick<DuskFleetConfig, "claude">,
+  agent: Pick<AgentDefinition, "maxBudgetUsd" | "wrapUpReserveUsd" | "harness" | "account">,
+  config: Pick<DuskFleetConfig, "claude" | "accounts">,
   harnesses: HarnessLookup = builtinHarnesses,
 ): { maxBudgetUsd: number | null; wrapUpReserveUsd: number | null } {
   const name = harnessOf(agent);
   const caps = harnesses(name) ?? builtinHarnesses(name);
-  if (caps && !caps.hardBudgetUsd) return { maxBudgetUsd: null, wrapUpReserveUsd: null };
+  if ((caps && !caps.hardBudgetUsd) || isEndpointAgent(agent, config.accounts))
+    return { maxBudgetUsd: null, wrapUpReserveUsd: null };
   const plan = budgetPlan(agent, config);
   return { maxBudgetUsd: plan.total, wrapUpReserveUsd: plan.reserve };
 }
@@ -562,8 +571,9 @@ export class RunManager {
     // honour, is refused here (no row, no spawn), as it was at create time.
     const harness = harnessOf(agent);
     assertAgentFitsHarness(agent, this.harnesses.lookup, project);
-    // The named account (issue #481): unknown, of another harness, or one the harness cannot honour = refused.
-    assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup);
+    // The named account (issue #481): unknown, of another harness, or one the harness or the run's
+    // project cannot honour = refused.
+    assertAgentAccount(agent, this.config.accounts, this.harnesses.lookup, project);
     const account = agent.account ?? null;
     // An account whose `env` credential is not set would run on the default login (#646): refused.
     const accountDef = account ? this.config.accounts?.get(account) : undefined;
@@ -578,7 +588,17 @@ export class RunManager {
     );
     if (effortError) throw new Error(effortError);
     const executor = this.harnesses.get(harness) as Executor;
-    const caps = this.harnesses.capabilities(harness) as HarnessCapabilities;
+    // An endpoint account (issue #667) runs on a local model server: nobody pays, so the run gets no
+    // dollar cap, no wrap-up reserve and no reported cost, whatever the harness could do elsewhere.
+    const endpoint = isEndpointAccount(accountDef) ? accountDef : null;
+    const harnessCaps = this.harnesses.capabilities(harness) as HarnessCapabilities;
+    const caps: HarnessCapabilities = endpoint
+      ? { ...harnessCaps, hardBudgetUsd: false, reportsCostUsd: false }
+      : harnessCaps;
+    if (endpoint && !(input.model?.trim() || agent.model?.trim()))
+      throw new Error(
+        `agent "${agent.id}": model is required on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): a local model server has no default model`,
+      );
     if (input.resume && !caps.resumeSession)
       throw new Error(`agent "${agent.id}": resuming a session is not supported by harness ${harness}`);
     // A session belongs to the harness that created it: never hand it to another one.
@@ -603,7 +623,9 @@ export class RunManager {
           : (input.resume?.budgetField ?? null);
       if (field)
         throw new Error(
-          `agent "${agent.id}": ${field} is not supported by harness ${harness} (it cannot stop a run at a dollar budget)`,
+          endpoint
+            ? `agent "${agent.id}": ${field} is not supported on endpoint account "${endpoint.id}" (${endpoint.baseUrl}): a local run costs nothing`
+            : `agent "${agent.id}": ${field} is not supported by harness ${harness} (it cannot stop a run at a dollar budget)`,
         );
     }
     if (agent.sandbox) {
@@ -694,14 +716,14 @@ export class RunManager {
     if (bundle) addDirs.push(bundle.dir);
     if (addDirs.length) request.addDirs = addDirs;
     // An account's `env` names reach this run only, through the same allow-list path (issue #481).
-    const accountEnv = accountDef ? accountEnvFor(accountDef, caps) : undefined;
-    const envPassthrough = mergeEnvPassthrough(
-      this.config.claude.envPassthrough,
-      agent.envPassthrough,
-      accountEnv?.passthrough,
-    );
+    const listed = mergeEnvPassthrough(this.config.claude.envPassthrough, agent.envPassthrough);
+    const accountEnv = accountDef ? accountEnvFor(accountDef, caps, listed) : undefined;
+    const envPassthrough = mergeEnvPassthrough(listed, accountEnv?.passthrough);
     if (envPassthrough.length) request.envPassthrough = envPassthrough;
-    if (accountEnv) request.accountEnv = accountEnv;
+    // No account: an inherited base URL never redirects the run unless a passthrough list names it (#667).
+    const runEnv = accountEnv ?? baseUrlGuard(caps, envPassthrough);
+    if (runEnv) request.accountEnv = runEnv;
+    if (endpoint) request.endpoint = { account: endpoint.id, baseUrl: endpoint.baseUrl };
     if (agent.sandbox) {
       request.sandbox = { allowedDomains: agent.sandboxAllowedDomains ?? [] };
       if (agent.sandboxWeakerNetworkIsolation) request.sandbox.weakerNetworkIsolation = true;
@@ -772,9 +794,11 @@ export class RunManager {
       reviewReasons: [],
       resumedFromRunId: resume?.fromRun.id ?? null,
       kind,
-      billingType: null,
+      // An endpoint run is billed to nobody from the start: budgets never count it at a stand-in (#667).
+      billingType: endpoint ? "local" : null,
       // The whole cap this run may spend (main pass plus reserve): a budget's stand-in while its cost is unknown.
-      maxBudgetUsd: budget.total,
+      // None on an endpoint run (#667): there is no dollar cap and nothing to stand in for.
+      maxBudgetUsd: endpoint ? null : budget.total,
       agentHash,
       projectAgentHash,
       claudeCodeVersion: null,
@@ -893,7 +917,7 @@ export class RunManager {
       this.transition(run, "running", {
         startedAt: new Date().toISOString(),
         command: handle.command,
-        billingType: handle.billingType ?? null,
+        billingType: endpoint ? "local" : (handle.billingType ?? null),
       });
     } catch (err) {
       // The child is up but the row could not be marked running (a locked database, typically).
@@ -1290,9 +1314,11 @@ export class RunManager {
    * The budgets that cover a run of `agent` on this project (global, the agent's, the
    * project's): why one more run is refused (the first spent hard-stop budget), or null. A
    * refusal pauses every enabled schedule of that scope, unless the budget is over only by the
-   * stand-ins of runs still going (`overByRunning`); a budget past warn_percent is logged.
+   * stand-ins of runs still going (`overByRunning`); a budget past warn_percent is logged. A run on
+   * an endpoint account costs nothing (#667): no budget refuses it.
    */
   private budgetError(agent: AgentDefinition, projectId: string | null, projectPath: string): string | null {
+    if (isEndpointAgent(agent, this.config.accounts)) return null;
     const budgets = this.runs.budgets.list();
     if (!budgets.length) return null;
     const now = new Date();
@@ -1330,9 +1356,10 @@ export class RunManager {
     return null;
   }
 
-  /** Pause the enabled schedules a budget covers; returns their names. */
+  /** Pause the enabled schedules a budget covers, those of endpoint agents (free, #667) aside; returns their names. */
   private pauseSchedulesOf(b: Budget): string[] {
     const hit = this.runs.budgets.enabledSchedules().filter((s) => {
+      if (isEndpointAgent(this.config.agents.get(s.agentId), this.config.accounts)) return false;
       if (b.scope === "global") return true;
       if (b.scope === "agent") return s.agentId === b.scopeId;
       return scheduleProjectId(s, this.config.agents.get(s.agentId)) === b.scopeId;

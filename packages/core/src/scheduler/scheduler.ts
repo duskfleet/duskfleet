@@ -20,7 +20,8 @@
  *  - A scheduled fire while the last run on this host hit the usage limit and its reset time
  *    (`retryNotBefore`) is still ahead is `skipped_quota`, before auto-pause and any gate; a run on
  *    this host that completed after it lifts the skip. Usage-limit runs with a reset time do not
- *    count in the auto-pause streak either; every other failure does.
+ *    count in the auto-pause streak either; every other failure does. The limit of a gate agent's
+ *    harness is checked too, right before the gate would start.
  *  - Only one process ticks: the SQLite lease (see ScheduleRepository) is renewed
  *    every tick and expires after 3 ticks without renewal. The `serve` role takes
  *    it from any other holder (`mcp`, `cli`, role-less) on its first tick: the
@@ -42,6 +43,7 @@
  */
 
 import { DEFAULT_HARNESS } from "../config/types.js";
+import { isEndpointAgent } from "../execution/account-env.js";
 import type { Run } from "../observability/run.js";
 import { BudgetError } from "../orchestration/budget.js";
 import { BusyError } from "../orchestration/busy.js";
@@ -405,19 +407,22 @@ export class Scheduler {
     // The account is on its usage limit until a known time: a run now would fail in seconds and
     // count as needs review. Skip this tick (not deferred: the next one after the reset fires).
     // A manual fire is the caller's explicit choice and is not held back.
-    if (!manual) {
+    // Nor is an agent on an endpoint account (#667): its runs use no vendor account.
+    const quotaSkip = (agentId: string): FireResult | null => {
+      const agent = this.runs.config.agents.get(agentId);
+      if (manual || isEndpointAgent(agent, this.runs.config.accounts)) return null;
       // An unknown agent (removed file) has no harness or account of its own: check the default
       // CLI's default login. A named account has its own limit (#645).
-      const agent = this.runs.config.agents.get(s.agentId);
       const harness = agent?.harness ?? DEFAULT_HARNESS;
       const resetAt = this.runs.quotaResetAt(this.now(), harness, agent?.account ?? null);
-      if (resetAt) {
-        const message = `usage limit until ${resetAt}`;
-        this.repo.recordFiring(s.id, "skipped_quota", null, message, nextAt());
-        log.info("schedule skipped: usage limit", { schedule: s.name, resetAt });
-        return { outcome: "skipped_quota", runId: null, error: message };
-      }
-    }
+      if (!resetAt) return null;
+      const message = `usage limit until ${resetAt}`;
+      this.repo.recordFiring(s.id, "skipped_quota", null, message, nextAt());
+      log.info("schedule skipped: usage limit", { schedule: s.name, agentId, resetAt });
+      return { outcome: "skipped_quota", runId: null, error: message };
+    };
+    const limited = quotaSkip(s.agentId);
+    if (limited) return limited;
     if (!manual && this.runs.config.scheduler.autoPause) {
       const reason = autoPauseReason(this.repo, s, this.runs.config.scheduler.autoPauseAfter);
       if (reason && this.repo.autoPause(s.id, reason, this.now().toISOString())) {
@@ -457,6 +462,10 @@ export class Scheduler {
       if (s.gate && !skipGate) {
         if (this.gating.has(s.id))
           throw new BusyError(`schedule "${s.name}" busy: its gate from an earlier fire is still running`);
+        // The gate's agent may run on another account than the schedule's (a hosted gate before a
+        // local agent, #667): its usage limit holds the tick back too, or the gate run would fail on it.
+        const gateLimited = s.gate.agent ? quotaSkip(s.gate.agent.agentId) : null;
+        if (gateLimited) return gateLimited;
         // Busy first: a gate costs time (and, for an agent gate, money) only when the run could start.
         const busy = this.runs.busyReason({ agentId: s.agentId, projectId: s.projectId });
         if (busy) throw new BusyError(busy);

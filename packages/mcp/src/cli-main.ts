@@ -112,6 +112,7 @@ import {
   type DoctorReport,
   linkModelOverrides,
   linkToolsReport,
+  probeEndpointAccounts,
   type RenderOpts,
   renderAgentCreated,
   renderAgents,
@@ -1065,7 +1066,14 @@ async function main(): Promise<void> {
         // a harness nobody registered. The claude version above is reused, not asked twice.
         harnesses: await harnessReport(app, { version, error }),
         // Named accounts (#481): harness, where the credentials come from, whether that place exists.
-        accounts: accountsReport(app.config, app.harnesses.lookup, existsSync),
+        // Endpoint accounts (#667): whether each local model server answers and has its agents' models.
+        accounts: accountsReport(
+          app.config,
+          app.harnesses.lookup,
+          existsSync,
+          process.env,
+          await probeEndpointAccounts(app.config),
+        ),
         // Link agents: allowed_tools entries the project agent's tools: does not declare (advice only).
         linkTools: linkToolsReport(
           [...app.config.agents.values()]
